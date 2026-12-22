@@ -5,7 +5,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -58,9 +61,11 @@ private fun Main(start: String, goto: MutableState<String?>) {
         Scaffold(
             snackbarHost = { SnackbarHost(snack) }, contentWindowInsets = WindowInsets(0.dp),
             bottomBar = {
-                if (!size.rail && (route == null || TABS.any { it.first == route })) NavigationBar {
-                    TABS.forEach { (r, l, i) ->
-                        NavigationBarItem(route == r, { go(r) }, { Icon(i, null) }, label = { Text(l) }, colors = NavigationBarItemDefaults.colors(indicatorColor = LocalAccent.current.strong, selectedIconColor = LocalAccent.current.on))
+                if (!size.rail && (route == null || TABS.any { it.first == route })) SlidingPill(tab(route), 64.dp, 32.dp, Modifier.background(MaterialTheme.colorScheme.surfaceContainer)) { mark ->
+                    NavigationBar(containerColor = Color.Transparent) {
+                        TABS.forEachIndexed { n, (r, l, i) ->
+                            NavigationBarItem(route == r, { go(r) }, { Icon(i, null, mark(n)) }, label = { Text(l) }, colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent, selectedIconColor = LocalAccent.current.on))
+                        }
                     }
                 }
             },
@@ -69,7 +74,9 @@ private fun Main(start: String, goto: MutableState<String?>) {
             // rögzítés közben a teljes képernyő a futásé
             if (size.rail && route != "record") Rail(route, size.short, ::go)
             NavHost(nav, start, Modifier.weight(1f),
-                enterTransition = { fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 12 } }, exitTransition = { fadeOut(tween(120)) },
+                // lapváltáskor abba az irányba csúszik az oldal, amerre a megnyomott gomb van
+                enterTransition = { val d = side(initialState.destination.route, targetState.destination.route); fadeIn(tween(240)) + slideInHorizontally(spring(0.9f, 500f)) { it * d / 5 } },
+                exitTransition = { val d = side(initialState.destination.route, targetState.destination.route); fadeOut(tween(140)) + slideOutHorizontally(tween(240)) { -it * d / 8 } },
                 popEnterTransition = { fadeIn(tween(220)) }, popExitTransition = { fadeOut(tween(120)) + slideOutHorizontally(tween(220)) { it / 12 } },
                 // az alapértelmezett visszalépés-animáció a képernyő közepére zsugorítaná az oldalt
                 predictivePopEnterTransition = { fadeIn(tween(220)) }, predictivePopExitTransition = { fadeOut(tween(120)) + slideOutHorizontally(tween(220)) { it / 12 } }) {
@@ -114,12 +121,17 @@ private fun Main(start: String, goto: MutableState<String?>) {
     }
 }
 
+private fun tab(route: String?) = TABS.indexOfFirst { it.first == route }
+
+/** 1: jobbról jön az új oldal, -1: balról. */
+private fun side(from: String?, to: String?) = if (tab(from) >= 0 && tab(to) in 0 until tab(from)) -1 else 1
+
 /** Oldalsó navigáció. Alacsony ablakban felirat nélkül, és ha így sem fér ki, görgethető. */
 @Composable
 private fun Rail(route: String?, short: Boolean, go: (String) -> Unit) = Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState())) {
-    NavigationRail {
-        TABS.forEach { (r, l, i) -> NavigationRailItem(route == r, { go(r) }, { Icon(i, if (short) l else null) }, label = if (short) null else ({ Text(l) }), colors = NavigationRailItemDefaults.colors(indicatorColor = LocalAccent.current.strong, selectedIconColor = LocalAccent.current.on)) }
-    }
+    SlidingPill(tab(route), 56.dp, if (short) 56.dp else 32.dp) { mark -> NavigationRail(containerColor = Color.Transparent) {
+        TABS.forEachIndexed { n, (r, l, i) -> NavigationRailItem(route == r, { go(r) }, { Icon(i, if (short) l else null, mark(n)) }, label = if (short) null else ({ Text(l) }), colors = NavigationRailItemDefaults.colors(indicatorColor = Color.Transparent, selectedIconColor = LocalAccent.current.on)) }
+    } }
 }
 
 private fun androidx.navigation.NavBackStackEntry.arg(k: String) = arguments?.getString(k).orEmpty()

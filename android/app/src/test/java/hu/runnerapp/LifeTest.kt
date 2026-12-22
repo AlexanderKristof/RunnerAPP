@@ -160,6 +160,15 @@ class LifeTest {
         wait("Vitamin"); assertTrue(Alarms.of(app.settings.value).any { it.text == "Vitamin" && it.at == 12 * 60 })
     }
 
+    @Test fun `a kijeloles atcsuszik es a kartya kinyilik`() {
+        rule.setContent { Root() }; wait("Összegzés"); rule.waitForIdle(); rule.mainClock.autoAdvance = false
+        rule.onNodeWithText("Étrend").performClick(); rule.mainClock.advanceTimeBy(130); captureScreenRoboImage("$shots/slide1.png"); rule.mainClock.autoAdvance = true; wait("Reggeli"); shot("slide2")
+        rule.onNode(hasText("Ma") and hasClickAction()).performClick(); wait("Összegzés")
+        rule.onNodeWithContentDescription("Profil és beállítások").performClick(); wait("Célok"); rule.onNodeWithText("Beállítások").performClick(); wait("Megjelenés"); rule.waitForIdle()
+        rule.mainClock.autoAdvance = false; rule.onNodeWithText("Értesítések").performClick(); rule.mainClock.advanceTimeBy(150); captureScreenRoboImage("$shots/slide3.png"); rule.mainClock.autoAdvance = true
+        wait("Hogyan jelezzen?"); rule.onNodeWithText("Értesítések").performClick(); rule.waitUntil(5000) { rule.onAllNodesWithText("Hogyan jelezzen?").fetchSemanticsNodes().isEmpty() }
+    }
+
     @Test fun `a menu a gombja alatt nyilik`() {
         rule.setContent { Root() }; wait("Összegzés"); rule.onNodeWithContentDescription("Profil és beállítások").performClick(); wait("Szünetek és ünnepek"); shot("menu")
         val btn = rule.onNodeWithContentDescription("Profil és beállítások").fetchSemanticsNode().let { it.positionOnScreen.x + it.size.width }
@@ -220,7 +229,7 @@ class LifeTest {
         rule.setContent { Root("profile") }
         wait("Személyes adatok"); shot("prof1"); rule.onAllNodesWithText("Lépések").assertCountEquals(0)
         rule.onNodeWithText("Eszközeim").performScrollTo().performClick(); rule.waitForIdle(); rule.waitUntil(5000) { "gear" !in app.settings.value.folded.split(',') }
-        scrollTo("Szünetek és ünnepek"); rule.onNodeWithText("Szünetek és ünnepek").performClick()
+        scrollTo("Szünetek és ünnepek"); shot("prof2"); rule.onNodeWithText("Szünetek és ünnepek").performScrollTo().performClick()
         wait("Közelgő ünnepek"); shot("breaks"); rule.onNode(hasText("Új időszak") and hasClickAction()).performClick(); wait("Fokozatos visszatérés"); shot("break_sheet")
         rule.onNode(hasText("Könnyebb edzések")).performClick(); rule.onNode(hasText("Mentés") and hasClickAction()).performScrollTo().performClick()
         rule.waitUntil(10000) { runBlocking { repo.dao.breaks().first().singleOrNull()?.mode == "LIGHT" } }

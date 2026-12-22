@@ -1,7 +1,7 @@
 """Profil és célok, beállítások."""
 import datetime as dt
 
-from PySide6.QtCore import QDate, Qt, QUrl
+from PySide6.QtCore import QDate, QEasingCurve, QPropertyAnimation, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QFileDialog, QHBoxLayout, QVBoxLayout, QWidget
 from qfluentwidgets import BodyLabel, CaptionLabel, CardWidget, CheckBox, DateEdit, FluentIcon as I, FlowLayout, PasswordLineEdit, SmoothScrollArea, StrongBodyLabel, SwitchButton, ToolButton, TransparentPushButton
@@ -43,11 +43,29 @@ class Fold(QWidget):
         v.addWidget(self.head, 0, Qt.AlignmentFlag.AlignLeft)
         v.addWidget(self.body)
         outer.addWidget(self)
+        self.slide = QPropertyAnimation(self.body, b"maximumHeight", self)
+        self.slide.setDuration(260)
+        self.slide.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.slide.finished.connect(self.settle)
         self.set_open(title in page.win.cfg["open"])
+
+    def settle(self):
+        self.body.setVisible(self.is_open)
+        self.body.setMaximumHeight(16777215)
 
     def set_open(self, on, keep=False):
         self.is_open = on
-        self.body.setVisible(on)
+        if keep:  # kattintásra a tartalom kicsúszik a fejléc alól
+            now = self.body.height() if self.body.isVisible() else 0
+            self.slide.stop()
+            self.body.setMaximumHeight(now)
+            self.body.setVisible(True)
+            self.slide.setStartValue(now)
+            self.slide.setEndValue(max(self.inner.sizeHint().height(), self.inner.heightForWidth(self.width())) if on else 0)
+            self.slide.start()
+        else:
+            self.slide.stop()
+            self.settle()
         self.head.setIcon(I.CHEVRON_DOWN_MED if on else I.CHEVRON_RIGHT_MED)
         self.head.setAccessibleDescription("nyitva" if on else "csukva")
         if keep:

@@ -1,5 +1,24 @@
 package hu.runnerapp.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -88,9 +107,9 @@ fun Screen(title: String, back: Boolean = true, actions: @Composable RowScope.()
 
 /** Alap kártya. brush: kiemelt, színátmenetes kártya világos szöveggel. */
 @Composable
-fun Tile(modifier: Modifier = Modifier, title: String? = null, onClick: (() -> Unit)? = null, color: Color = MaterialTheme.colorScheme.surfaceContainer, brush: Brush? = null, trailing: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun Tile(modifier: Modifier = Modifier, title: String? = null, onClick: (() -> Unit)? = null, color: Color = MaterialTheme.colorScheme.surfaceContainer, brush: Brush? = null, trailing: (@Composable () -> Unit)? = null, /** Hamis: a tartalom maga animálja a méretét. */ grow: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     val body: @Composable ColumnScope.() -> Unit = {
-        Column((if (brush != null) Modifier.background(brush) else Modifier).padding(16.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column((if (brush != null) Modifier.background(brush) else Modifier).padding(16.dp).then(if (grow) Modifier.animateContentSize(spring(0.85f, Spring.StiffnessMediumLow)) else Modifier), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (title != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium); trailing?.invoke() }
             content()
         }
@@ -160,12 +179,28 @@ fun FoldTile(id: String, title: String, note: String? = null, content: @Composab
     val set = app().settings; val p by set.flow.collectAsStateWithLifecycle()
     // az alapból csukott kártyáknál azt jegyezzük meg, ha nyitva van
     val mark = if (note != null) "+$id" else id; val marked = mark in p.folded.split(','); val shut = marked == (note == null)
-    Tile {
+    val turn by animateFloatAsState(if (shut) 0f else 180f, spring(0.7f, Spring.StiffnessMediumLow), label = "nyíl")
+    Tile(grow = false) {
         Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClickLabel = if (shut) "Kinyitás" else "Becsukás") { set.update { x -> x.copy(folded = x.folded.split(',').filter { it.isNotEmpty() }.let { if (marked) it - mark else it + mark }.joinToString(",")) } }.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.titleMedium); if (shut && note != null) Muted(note) }; Icon(if (shut) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, null)
+            Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.titleMedium); if (note != null) AnimatedVisibility(shut, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) { Muted(note) } }; Icon(Icons.Rounded.ExpandMore, null, Modifier.graphicsLayer { rotationZ = turn })
         }
-        if (!shut) content()
+        // a tartalom a fejléc alól csúszik elő, mint egy fiók
+        AnimatedVisibility(!shut, enter = expandVertically(spring(0.85f, Spring.StiffnessMediumLow), Alignment.Bottom) + fadeIn(tween(200)), exit = shrinkVertically(spring(1f, Spring.StiffnessMediumLow), Alignment.Bottom) + fadeOut(tween(160))) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        }
     }
+}
+
+/** A kijelölés háttere, amely az előző elemről az újra csúszik át. A content az elemek jelölőjét kapja: mark(i) kerül az ikonra. */
+@Composable
+fun SlidingPill(selected: Int, width: Dp, height: Dp, modifier: Modifier = Modifier, content: @Composable (mark: (Int) -> Modifier) -> Unit) {
+    val at = remember { mutableStateMapOf<Int, Offset>() }; var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val pos = remember { Animatable(Offset.Zero, Offset.VectorConverter) }; var ready by remember { mutableStateOf(false) }
+    val target = at[selected]; val color = LocalAccent.current.strong
+    LaunchedEffect(target) { if (target == null) ready = false else if (!ready) { pos.snapTo(target); ready = true } else pos.animateTo(target, spring(0.72f, 420f)) }
+    Box(modifier.onPlaced { root = it }.drawBehind {
+        if (ready) Size(width.toPx(), height.toPx()).let { drawRoundRect(color, pos.value - Offset(it.width / 2, it.height / 2), it, CornerRadius(it.height / 2)) }
+    }) { content { i -> Modifier.onGloballyPositioned { c -> root?.takeIf { it.isAttached && c.isAttached }?.let { at[i] = it.localPositionOf(c, Offset(c.size.width / 2f, c.size.height / 2f)) } } } }
 }
 
 @Composable

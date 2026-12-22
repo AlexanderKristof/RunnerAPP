@@ -229,9 +229,12 @@ class LifeTest {
         rule.setContent { Root("profile") }
         wait("Személyes adatok"); shot("prof1"); rule.onAllNodesWithText("Lépések").assertCountEquals(0)
         rule.onNodeWithText("Eszközeim").performScrollTo().performClick(); rule.waitForIdle(); rule.waitUntil(5000) { "gear" !in app.settings.value.folded.split(',') }
+        wait("Haskerék"); rule.waitForIdle() // a lista a kinyitás után, az adatbázisból töltődik be
         scrollTo("Szünetek és ünnepek"); shot("prof2"); rule.onNodeWithText("Szünetek és ünnepek").performScrollTo().performClick()
         wait("Közelgő ünnepek"); shot("breaks"); rule.onNode(hasText("Új időszak") and hasClickAction()).performClick(); wait("Fokozatos visszatérés"); shot("break_sheet")
         rule.onNode(hasText("Könnyebb edzések")).performClick(); rule.onNode(hasText("Mentés") and hasClickAction()).performScrollTo().performClick()
         rule.waitUntil(10000) { runBlocking { repo.dao.breaks().first().singleOrNull()?.mode == "LIGHT" } }
     }
 }
+
+

@@ -7,19 +7,25 @@ def selftest(app, win, out: pathlib.Path):
     """A kész csomag ellenőrzése a buildben: minden oldal megnyílik, a webes nézetek kirajzolódnak. 0-val lép ki, ha rendben."""
     from PySide6.QtCore import QTimer
     out.mkdir(parents=True, exist_ok=True)
-    left, t = list(win.pages), QTimer(win, interval=2500)
+    left, t = [(k, x) for k, p in win.pages.items() for x in getattr(p, "make", [None])], QTimer(win, interval=1500)
     state = {"k": None, "bad": []}
 
     def step():
         k = state["k"]
         if k:
-            app.primaryScreen().grabWindow(0).save(str(out / f"{k}.png"))
-            web = getattr(win.pages[k], "web", None)
+            page, name = win.pages[k[0]], "-".join(x for x in k if x)
+            app.primaryScreen().grabWindow(0).save(str(out / f"{name}.png"))
+            web = getattr(page.body.currentWidget() if k[1] else getattr(page, "tab", page), "web", None)
             if web and web.page().title() != "kész":
-                state["bad"].append(k)
+                state["bad"].append(name)
+            if not win.isVisible():
+                state["bad"].append(name + ": eltűnt az ablak")
+                win.show()
         if left:
             state["k"] = left.pop(0)
-            win.show_page(state["k"])
+            win.show_page(state["k"][0])
+            if state["k"][1]:
+                win.pages[state["k"][0]].select(state["k"][1])
         else:
             t.stop()
             (out / "eredmeny.txt").write_text(f"hibás oldalak: {state['bad']}\nszerver: {win.server_error or 'fut'}\n", "utf-8")

@@ -77,6 +77,7 @@ def test_minden_oldal_es_ful(win):
             if web:
                 assert pump(win, lambda: web.page().title() == "kész"), (k, tab)
                 assert js_eval(win, web, "document.querySelectorAll('.card').length") > 0, (k, tab)
+            assert win.isVisible(), (k, tab)
             shot(win, f"{k}_{tab}" if tab else k)
 
 

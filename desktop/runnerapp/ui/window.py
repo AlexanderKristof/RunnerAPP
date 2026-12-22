@@ -206,6 +206,9 @@ class MainWindow(FluentWindow):
         for k, p in self.pages.items():
             self.addSubInterface(p, p.icon, p.title, NavigationItemPosition.BOTTOM if k in ("profile", "settings") else NavigationItemPosition.TOP)
         self.navigationInterface.setExpandWidth(230)
+        if sys.platform == "win32":  # az első webes nézet új natív ablakot kér: a keretet és a Mica hátteret még megjelenítés előtt vissza kell állítani
+            self.updateFrameless()
+            self.setMicaEffectEnabled(True)
         self.stackedWidget.currentChanged.connect(lambda _: self.current().refresh())
         self.bus = Bus()
         self.bus.changed.connect(self.synced)

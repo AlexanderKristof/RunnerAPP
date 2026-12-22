@@ -4,10 +4,10 @@ import json
 from PySide6.QtCore import QLocale, QObject, QRunnable, Qt, QThreadPool, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWebEngineCore import QWebEnginePage
+from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QAbstractItemView, QHBoxLayout, QHeaderView, QTableWidgetItem, QVBoxLayout, QWidget
 from qfluentwidgets import (BodyLabel, CaptionLabel, ComboBox, CompactDoubleSpinBox, FluentIcon, InfoBar, InfoBarPosition, LineEdit, ListWidget, MessageBox, MessageBoxBase, PrimaryPushButton, PushButton, SearchLineEdit,
                             SegmentedWidget, SubtitleLabel, TableWidget, TitleLabel, TransparentToolButton, isDarkTheme)
-from qframelesswindow.webengine import FramelessWebEngineView
 from PySide6.QtWidgets import QStackedWidget
 
 from .. import views
@@ -89,8 +89,11 @@ class _Page(QWebEnginePage):
         return True
 
 
-class Web(FramelessWebEngineView):
-    """A views.py kártyáit rajzolja ki. A hivatkozások az ablak go() függvényéhez futnak."""
+class Web(QWebEngineView):
+    """A views.py kártyáit rajzolja ki. A hivatkozások az ablak go() függvényéhez futnak.
+
+    Nem FramelessWebEngineView: az minden példánynál újraállítja a főablak kereteit, ami Windowson elrejti a már látható ablakot.
+    Ezt a MainWindow egyszer, a megjelenítés előtt teszi meg."""
     link = Signal(str)
     base = ""  # http://127.0.0.1:<port>/ui/index.html, indításkor állítjuk be
 

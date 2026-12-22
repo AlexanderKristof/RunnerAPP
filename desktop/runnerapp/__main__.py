@@ -95,6 +95,7 @@ def main():
     if "--selftest" in sys.argv:
         selftest(app, win, pathlib.Path(sys.argv[sys.argv.index("--selftest") + 1]))
     code = app.exec()
+    win.keep_place()
     watch.terminate()
     watch.wait(1000)
     for x in (server, ui):

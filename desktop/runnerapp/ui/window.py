@@ -4,7 +4,7 @@ import pathlib
 import random
 import sys
 
-from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtCore import QObject, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QFileDialog, QLineEdit, QSystemTrayIcon, QTextEdit
 from qfluentwidgets import (Action, FluentIcon as I, FluentWindow, InfoBar, InfoBarIcon, InfoBarPosition, NavigationItemPosition, PrimaryPushButton, PushButton, SearchLineEdit,
@@ -154,6 +154,25 @@ class Bus(QObject):
     changed = Signal(list)  # a szerver szálából jön, a felület szálán kezeljük
 
 
+def fit(saved, screens):
+    """Az ablak helye: ahol legutóbb volt, de mindig egészben a képernyőn; elsőre, vagy ha az a képernyő már nincs meg, középen. Az első képernyő a fő."""
+    size, area = (1320, 860), screens[0]
+    middle = True
+    if saved:
+        old = QRect(*saved[:4])
+        size = (old.width(), old.height())
+        seen = [(x.width() * x.height(), -i) for i, s in enumerate(screens) for x in [s.intersected(old)] if not x.isEmpty()]
+        if seen:
+            area, middle = screens[-max(seen)[1]], False
+    r = QRect(0, 0, min(size[0], area.width()), min(size[1], area.height()))
+    if middle:
+        r.moveCenter(area.center())
+    else:
+        r.moveTo(old.topLeft())
+    r.moveTo(max(area.left(), min(r.left(), area.right() + 1 - r.width())), max(area.top(), min(r.top(), area.bottom() + 1 - r.height())))
+    return r
+
+
 class MainWindow(FluentWindow):
     def setMicaEffectEnabled(self, isEnabled):
         """Az áttetsző Windows 11-háttér helyett mindig tömör színt rajzolunk: sötét rendszeren a világos téma alatt fekete maradna."""
@@ -166,7 +185,8 @@ class MainWindow(FluentWindow):
         self.setWindowTitle(f"RunnerAPP {update.VERSION}")
         self.setWindowIcon(QIcon(str(ICON)))
         self.apply_theme()
-        self.resize(1320, 860)
+        self.moved = QTimer(self, singleShot=True, interval=800)
+        self.moved.timeout.connect(self.keep_place)
         self.pages = {p.objectName(): p for p in (HomePage(self), RunsPage(self, "runs", RunList), ComparePage(self), TrendsPage(self), TrainingPage(self), FoodPage(self), CoachPage(self), ProfilePage(self), CustomPage(self), SettingsPage(self))}
         for k, p in self.pages.items():
             self.addSubInterface(p, p.icon, p.title, NavigationItemPosition.BOTTOM if k in ("profile", "custom", "settings") else NavigationItemPosition.SCROLL)  # alacsony ablaknál a lista görgethető
@@ -176,6 +196,7 @@ class MainWindow(FluentWindow):
         if sys.platform == "win32":  # az első webes nézet új natív ablakot kér: a keretet és a Mica hátteret még megjelenítés előtt vissza kell állítani
             self.updateFrameless()
             self.setMicaEffectEnabled(True)
+        self.put()
         self.stackedWidget.currentChanged.connect(lambda _: self.current().refresh())
         self.qr = None
         self.bus = Bus()
@@ -447,10 +468,39 @@ class MainWindow(FluentWindow):
     def resizeEvent(self, e):
         """Széles ablaknál kinyílik a menü, keskenynél ikonokra csukódik; közte a felhasználó választása marad."""
         super().resizeEvent(e)
+        self.later()
         wide = self.width() >= 1200
         if hasattr(self, "pages") and wide != getattr(self, "wide", None):
             self.wide = wide
             self.navigationInterface.panel.expand(False) if wide else self.navigationInterface.panel.collapse()
+
+    def moveEvent(self, e):
+        super().moveEvent(e)
+        self.later()
+
+    def later(self):
+        if hasattr(self, "moved") and self.isVisible():
+            self.moved.start()
+
+    def put(self):
+        w, main = self.cfg["window"], QApplication.primaryScreen()
+        try:
+            r = fit(w, [s.availableGeometry() for s in [main] + [s for s in QApplication.screens() if s is not main]])
+        except (TypeError, ValueError):  # kézzel elrontott beállítás
+            w, r = None, fit(None, [main.availableGeometry()])
+        self.setGeometry(r)
+        if w and w[4:] == [True]:
+            self.setWindowState(Qt.WindowState.WindowMaximized)
+
+    def keep_place(self):
+        """Megjegyzi az ablak helyét és méretét; teljes méretnél az előtte lévőt is, hogy vissza lehessen térni rá."""
+        if self.isMinimized() or not self.isVisible():
+            return
+        big = self.isMaximized()
+        g = self.normalGeometry() if big else self.geometry()
+        new = [g.x(), g.y(), g.width(), g.height(), big]
+        if new != self.cfg["window"] and g.width() > 0:
+            self.set_cfg(window=new)
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -458,12 +508,15 @@ class MainWindow(FluentWindow):
             self.current().refresh(True)
 
     def bring_up(self):
-        self.showNormal() if self.isMinimized() else self.show()
+        if self.isMinimized():
+            self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)  # a teljes méret megmarad
+        self.show()
         self.raise_()
         self.activateWindow()
 
     def closeEvent(self, e):
         e.ignore()
+        self.keep_place()
         self.hide()
         if not self.told and hasattr(self, "tray"):
             self.told = True

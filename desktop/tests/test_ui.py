@@ -33,6 +33,7 @@ def win(tmp_path_factory):
     cfg["theme"] = os.environ.get("RUNNERAPP_TEST_THEME", "light")
     w = MainWindow(st, cfg)
     w.app, w.ids = app, ids
+    w.resize(1320, 860)  # a próbaképernyő kisebb
     w.show()
     yield w
     w.hide()
@@ -441,3 +442,30 @@ def test_szinkron_jelzes(win):
     assert d.pic.isHidden() and not d.done.isHidden() and d.done.state == "ok"
     win.qr = None
     d.deleteLater()
+
+
+def test_ablak_helye():
+    from PySide6.QtCore import QRect
+    from runnerapp.ui.window import fit
+    main, side = QRect(0, 0, 1920, 1032), QRect(1920, 0, 1280, 984)
+    r = fit(None, [main])
+    assert (r.width(), r.height()) == (1320, 860) and abs(r.center().x() - main.center().x()) <= 1 and abs(r.center().y() - main.center().y()) <= 1
+    assert fit([100, 50, 900, 700, False], [main]) == QRect(100, 50, 900, 700)
+    assert fit([633, 246, 1320, 860, False], [main]) == QRect(600, 172, 1320, 860)  # kilógott: visszacsúszik
+    assert fit([2000, 40, 900, 700, False], [main, side]) == QRect(2000, 40, 900, 700)
+    assert main.contains(fit([2000, 40, 900, 700, False], [main]))  # a második képernyőt kihúzták
+    small = QRect(0, 0, 1024, 720)
+    assert fit(None, [small]) == small
+
+
+def test_ablak_megjegyzi_a_helyet(win):
+    old = win.geometry()
+    win.setGeometry(40, 30, 700, 600)
+    assert pump(win, lambda: win.cfg["window"] == [40, 30, 700, 600, False], 5)
+    win.resize(1320, 860)
+    win.put()
+    assert win.geometry().getRect() == (40, 30, 700, 600)
+    win.cfg["window"] = ["x"]
+    win.put()
+    assert win.screen().availableGeometry().contains(win.geometry())
+    win.setGeometry(old)

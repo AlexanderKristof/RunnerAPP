@@ -1,4 +1,5 @@
 """Makrók, receptek, napi menü generálása, bevásárlólista."""
+from . import conf
 from .util import rint, rnd
 
 MACROS = ("kcal", "protein", "carbs", "fat", "fiber", "salt")
@@ -27,38 +28,15 @@ def recipe_per_100g(items):
 
 
 def role(f):
-    """Milyen szerepet tölthet be az étel a generált menüben."""
-    c, n, p = f["category"], f["name"], f.get("portion_label") or ""
-    kcal, prot, fat = f["kcal_100g"], f["protein_100g"], f["fat_100g"]
-    if c in ("hús", "hal") and prot >= 15 and fat <= 12:
-        return "main"
-    if c == "tejtermék" and prot >= 9 and fat <= 6:
-        return "dairy"
-    if n == "Tojás, egész":
-        return "egg"
-    if n in ("Burgonya, nyers", "Édesburgonya, nyers") or (c == "gabona" and "szárazon" in p):
-        return "garnish"
-    if c == "gabona" and fat <= 8 and ("szelet" in p or "darab" in p or "lap" in p or n == "Zabpehely"):
-        return "bread"
-    if c == "zöldség" and kcal <= 45 and prot < 5:
-        return "veg"
-    if c == "olajos mag":
-        return "nut"
-    if c == "gyümölcs" and kcal <= 100:
-        return "fruit"
-    if n in ("Olívaolaj", "Napraforgóolaj", "Repceolaj"):
-        return "oil"
+    """Milyen szerepet tölthet be az étel a generált menüben: a `food_roles` lista első illő sora dönt."""
+    part = lambda s: [x for x in (s or "").split("|") if x]
+    for r in conf.items("food_roles"):
+        cat, names, por = part(r["category"]), part(r["names"]), part(r["portion"])
+        if (cat and f["category"] not in cat) or (names and f["name"] not in names) or f["name"] in part(r["not_names"]) or (por and not any(x in (f.get("portion_label") or "") for x in por)):
+            continue
+        if (cat or names or por) and r["min_protein"] <= f["protein_100g"] <= r["max_protein"] and f["fat_100g"] <= r["max_fat"] and f["kcal_100g"] <= r["max_kcal"]:
+            return r["role"]
     return None
-
-
-# étkezésenként: (szerep, kiinduló gramm, melyik szorzó mozgatja: p fehérje / c szénhidrát / None rögzített)
-MEALS = {
-    "breakfast": [("egg|dairy", 165, "p"), ("bread", 60, "c"), ("veg", 100, None)],
-    "snack1": [("dairy", 200, "p"), ("fruit", 120, None), ("nut", 20, None)],
-    "lunch": [("main", 180, "p"), ("garnish", 80, "c"), ("veg", 150, None), ("oil", 10, None)],
-    "snack2": [("dairy", 150, "p"), ("fruit", 120, None), ("bread", 40, "c")],
-    "dinner": [("main", 150, "p"), ("garnish", 70, "c"), ("veg", 150, None), ("oil", 10, None)],
-}
 
 
 def generate_day(foods, kcal, protein, seed, fixed=None):
@@ -72,12 +50,15 @@ def generate_day(foods, kcal, protein, seed, fixed=None):
     for r, fs in pools.items():
         fav = [f for f in fs if f.get("favorite")]
         pools[r] = fav if fav else fs
+    meals = {}
+    for m in conf.items("menu"):
+        meals.setdefault(m["slot"], []).append((m["role"], m["grams"], m["scale"] or None))
     byid = {f["id"]: f for f in foods}
     x = (seed * 7919 + 17) % 2147483648
     best = None
     for _ in range(300):
         picks, used = [], set()
-        for slot, parts in MEALS.items():
+        for slot, parts in meals.items():
             kept = [byid[k["food_id"]] for k in (fixed or []) if k["slot"] == slot and k["food_id"] in byid]
             for roles, grams, scale in parts:
                 have = [r for r in roles.split("|") if r in pools]

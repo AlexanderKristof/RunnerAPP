@@ -1,0 +1,252 @@
+{
+ "comment": "Arany teszteset a 2026-12-22-i futásból. A séta, a futás, a részidők, a zónák, a terv és az előző futás mért adat; a heti terv hátralévő napjai, a testsúly és a napi kalóriacél a kezdő beállításokból felvett értékek.",
+ "input": {
+  "type": "EASY",
+  "date": "2026-12-22",
+  "start_min": 846,
+  "bounds": [
+   99,
+   119,
+   139,
+   159,
+   179,
+   198
+  ],
+  "max_hr": 198,
+  "weight_kg": 90,
+  "goal": "fat_loss",
+  "has_route": true,
+  "unwell": false,
+  "metrics": {
+   "distance_m": 5070,
+   "duration_s": 1721,
+   "moving_time_s": 1721,
+   "avg_pace": 339.4,
+   "avg_hr": 157,
+   "avg_cadence": 154,
+   "kcal": 344,
+   "stride_m": 1.146,
+   "splits": [
+    {
+     "km": 1,
+     "distance_m": 1000,
+     "duration_s": 325,
+     "avg_hr": 140
+    },
+    {
+     "km": 2,
+     "distance_m": 1000,
+     "duration_s": 309,
+     "avg_hr": 165
+    },
+    {
+     "km": 3,
+     "distance_m": 1000,
+     "duration_s": 344,
+     "avg_hr": 160
+    },
+    {
+     "km": 4,
+     "distance_m": 1000,
+     "duration_s": 356,
+     "avg_hr": 158
+    },
+    {
+     "km": 5,
+     "distance_m": 1000,
+     "duration_s": 361,
+     "avg_hr": 164
+    },
+    {
+     "km": 6,
+     "distance_m": 70,
+     "duration_s": 26,
+     "avg_hr": 159
+    }
+   ]
+  },
+  "plan": {
+   "kind": "EASY",
+   "distance_km": 5,
+   "pace": [
+    390,
+    410
+   ],
+   "hr": [
+    119,
+    145
+   ],
+   "sets": null,
+   "strides": 0,
+   "note": ""
+  },
+  "history": [
+   {
+    "id": "prev",
+    "date": "2026-12-19",
+    "type": "EASY",
+    "metrics": {
+     "distance_m": 4320,
+     "duration_s": 1676,
+     "moving_time_s": 1676,
+     "avg_pace": 388.0,
+     "avg_hr": 137,
+     "avg_cadence": 146,
+     "kcal": null,
+     "stride_m": null,
+     "splits": []
+    }
+   }
+  ],
+  "walks": [
+   {
+    "role": "before",
+    "gap_min": 1,
+    "distance_m": 2010,
+    "duration_s": 1233,
+    "avg_hr": 117,
+    "avg_cadence": 115
+   }
+  ],
+  "records": {},
+  "loads": [],
+  "daily": [],
+  "plan_days": [
+   {
+    "date": "2026-12-23",
+    "type": "RUN",
+    "run_plan": {
+     "kind": "EASY",
+     "distance_km": 4,
+     "pace": [
+      390,
+      410
+     ],
+     "hr": [
+      119,
+      145
+     ],
+     "sets": null,
+     "strides": 0,
+     "note": ""
+    }
+   },
+   {
+    "date": "2026-12-25",
+    "type": "RUN",
+    "run_plan": {
+     "kind": "TEMPO",
+     "distance_km": 5,
+     "pace": [
+      330,
+      345
+     ],
+     "hr": [
+      154,
+      174
+     ],
+     "sets": null,
+     "strides": 0,
+     "note": ""
+    }
+   }
+  ],
+  "food": {
+   "kcal_target": 2300,
+   "protein_target": 175,
+   "train_bonus": 200
+  }
+ },
+ "expected_findings": [
+  {
+   "what": "tempófutás lett könnyű helyett",
+   "rule": "R_HARDER",
+   "contains": [
+    "Könnyű futás",
+    "tempófutás"
+   ]
+  },
+  {
+   "what": "túl gyors kezdés, 2. km",
+   "rule": "R_START_FAST",
+   "contains": [
+    "2. km"
+   ]
+  },
+  {
+   "what": "pozitív split",
+   "rule": "R_POSITIVE",
+   "contains": []
+  },
+  {
+   "what": "fáradás, nem kondícióhiány",
+   "rule": "R_FATIGUE",
+   "contains": [
+    "kondíci"
+   ]
+  },
+  {
+   "what": "jobb kondíció: kb. 50 mp/km, 20 ütés, 5 km",
+   "rule": "R_FITTER",
+   "contains": [
+    "49 mp/km",
+    "5,07 km"
+   ]
+  },
+  {
+   "what": "kadencia 146 → 154",
+   "rule": "R_CAD_PREV",
+   "contains": [
+    "146 → 154"
+   ]
+  },
+  {
+   "what": "jó bemelegítő séta",
+   "rule": "R_WARM",
+   "contains": [
+    "séta"
+   ]
+  },
+  {
+   "what": "a hét kemény futása",
+   "rule": "K_CHANGE",
+   "contains": [
+    "kemény"
+   ]
+  },
+  {
+   "what": "kb. +450 kcal, étrendjavaslat",
+   "rule": "F_EAT",
+   "contains": [
+    "450 kcal",
+    "fehérj"
+   ]
+  },
+  {
+   "what": "tipp: lassabb első 2 km",
+   "rule": "X_START",
+   "contains": [
+    "első 2 km"
+   ]
+  }
+ ],
+ "expected_facts": {
+  "type.actual": "TEMPO",
+  "plan.harder": true,
+  "pacing.start_km": 2,
+  "pacing.kind": "fast_start",
+  "fatigue.flag": true,
+  "fatigue.from_km": 2,
+  "fatigue.to_km": 5,
+  "compare.prev.d_pace": -49,
+  "compare.prev.d_hr": 20,
+  "compare.prev.d_cadence": 8,
+  "walks.before.easy": true,
+  "week.hard_n": 1,
+  "week.change.to_type": "EASY",
+  "week.change.date": "2026-12-25",
+  "food.total": 453,
+  "zones.main": 4,
+  "next.type": "EASY"
+ }
+}

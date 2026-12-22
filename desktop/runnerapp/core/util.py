@@ -36,6 +36,14 @@ def mean(xs):
     return sum(xs) / len(xs) if xs else None
 
 
+def sd(xs):
+    """Tapasztalati szórás; egy elemnél 0."""
+    if len(xs) < 2:
+        return 0.0
+    m = mean(xs)
+    return math.sqrt(sum((x - m) ** 2 for x in xs) / (len(xs) - 1))
+
+
 def day(s):
     return dt.date.fromisoformat(s[:10])
 
@@ -56,8 +64,3 @@ def slope(xs, ys):
     mx, my = sum(xs) / n, sum(ys) / n
     d = sum((x - mx) ** 2 for x in xs)
     return sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / d if d > 0 else None
-
-
-def finding(rule, severity, text, why):
-    """severity: good / info / warn / alert"""
-    return {"rule": rule, "severity": severity, "text": text, "why": why}

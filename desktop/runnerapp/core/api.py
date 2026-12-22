@@ -1,9 +1,22 @@
 """Név szerinti hívás JSON-bemenettel – a közös tesztesetek (shared/testdata) ezen át futnak mindkét oldalon."""
-from . import coach, gpx, nutrition, plan, profile, run, strength
+from . import coach, conf, gpx, nutrition, plan, profile, rules, run, runfacts, strength
 
 
-def _run_report(i):
-    return coach.run_report({**i, "metrics": run.analyze(run.unpack(i["points"]), i["bounds"], i.get("weight_kg", 75.0))})
+def _with_metrics(i):
+    return {**i, "metrics": run.analyze(run.unpack(i["points"]), i["bounds"], i.get("weight_kg") or 75.0)} if i.get("points") else i
+
+
+def _configured(i, fn):
+    """Felülírt beállításokkal futtatva."""
+    conf.apply(i.get("config"))
+    try:
+        return fn(i)
+    finally:
+        conf.apply()
+
+
+def _expr(i):
+    return [rules.ev(rules.parse(e), i["facts"]) for e in i["exprs"]] + [rules.render(t, i["facts"]) for t in i["templates"]]
 
 
 CALLS = {
@@ -15,7 +28,12 @@ CALLS = {
     "same_route": lambda i: run.same_route(run.unpack(i["a"]), run.unpack(i["b"])),
     "z2_trend": lambda i: run.z2_trend(i["runs"], i["today"]),
     "load": lambda i: run.load(i["metrics"], i["type"]),
-    "run_report": _run_report,
+    "run_report": lambda i: _configured(i, lambda i: coach.run_report(_with_metrics(i))),
+    "run_facts": lambda i: {k: x for k, x in runfacts.facts(_with_metrics(i)).items() if k != "hist"},
+    "rule_engine": _expr,
+    "config": lambda i: _configured({"config": i}, lambda _: {"values": dict(conf.values()), "lists": {k: conf.items(k) for k in conf.SPEC["lists"]}}),
+    "food_report": lambda i: coach.food_report(i),
+    "food_week": lambda i: coach.food_week(i),
     "acwr": lambda i: coach.acwr(i["loads"], i["today"]),
     "daily_advice": lambda i: coach.daily_advice(i),
     "period_report": lambda i: coach.period_report(i),

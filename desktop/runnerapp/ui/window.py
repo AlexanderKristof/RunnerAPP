@@ -6,7 +6,7 @@ import sys
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QFileDialog, QHBoxLayout, QLineEdit, QSystemTrayIcon, QTextEdit
-from qfluentwidgets import Action, FluentIcon as I, FluentWindow, NavigationItemPosition, PlainTextEdit, SystemThemeListener, SystemTrayMenu, Theme, setTheme, setThemeColor
+from qfluentwidgets import Action, FluentIcon as I, FluentWindow, NavigationItemPosition, PlainTextEdit, SearchLineEdit, SystemThemeListener, SystemTrayMenu, Theme, setTheme, setThemeColor
 
 from .. import ai, config, views
 from ..core.util import num
@@ -282,9 +282,9 @@ class MainWindow(FluentWindow):
         self.wait.start()
 
     def soft_refresh(self):
-        """Frissítés szinkron után; gépelés vagy nyitott ablak közben megvárjuk a végét."""
+        """Frissítés szinkron után; gépelés vagy nyitott ablak közben megvárjuk a végét (a keresőmező nem számít, a szűrés megmarad)."""
         w = QApplication.focusWidget()
-        if QApplication.activeModalWidget() or (self.isVisible() and isinstance(w, (QLineEdit, QAbstractSpinBox, QTextEdit)) and not getattr(w, "isReadOnly", lambda: False)()):
+        if QApplication.activeModalWidget() or (self.isVisible() and isinstance(w, (QLineEdit, QAbstractSpinBox, QTextEdit)) and not isinstance(w, SearchLineEdit) and not getattr(w, "isReadOnly", lambda: False)()):
             self.wait.start(4000)
         elif self.isVisible():
             self.current().refresh(True)

@@ -169,7 +169,9 @@ def test_szinkron_frissit_es_a_bezaras_csak_elrejt(win):
     win.show_page("runs")
     n = win.pages["runs"].tab.list.count()
     row = {**win.st.db.get("runs", win.ids[0]), "id": "uj-futas", "updated_at": now_iso(), "start_time": "2024-05-01T10:00:00.000000Z"}
-    win.setFocus()
+    win.activateWindow()
+    win.pages["runs"].tab.q.setFocus()  # Windowson magától is ide kerül a fókusz
+    pump(win, lambda: win.app.focusWidget() is win.pages["runs"].tab.q, 2)
     win.st.db.sync("", {"runs": [row]})
     assert pump(win, lambda: win.pages["runs"].tab.list.count() == n + 1, 8)
     win.close()

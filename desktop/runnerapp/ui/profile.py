@@ -2,22 +2,57 @@
 import datetime as dt
 import socket
 
-from PySide6.QtCore import QDate, QUrl
+from PySide6.QtCore import QDate, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout, QWidget
-from qfluentwidgets import BodyLabel, CaptionLabel, CardWidget, CheckBox, DateEdit, FluentIcon as I, FlowLayout, PasswordLineEdit, SmoothScrollArea, StrongBodyLabel, SwitchButton
+from PySide6.QtWidgets import QApplication, QFileDialog, QHBoxLayout, QVBoxLayout, QWidget
+from qfluentwidgets import BodyLabel, CaptionLabel, CardWidget, CheckBox, DateEdit, FluentIcon as I, FlowLayout, PasswordLineEdit, SmoothScrollArea, StrongBodyLabel, SwitchButton, ToolButton, TransparentPushButton
 
-from .. import autostart, paths, update, views
+from .. import autostart, backup, paths, update, views
 from ..core import conf
-from ..core.util import clock, num
+from ..core.util import add_days, clock, num
 from ..db import uid
 from ..store import dumps, js, today
-from .common import Fields, Page, combo, dbl, info, line, seconds
+from . import life, theme
+from .common import Bar, Fields, Page, background, combo, confirm, dbl, info, line, seconds
+from .life import MODES
 
-MODES = [("RUN", "Csak futás"), ("STRENGTH", "Csak edzés"), ("BOTH", "Futás + edzés")]
 INJURIES = ("térd", "combhajlító", "váll", "hát")
 EQ = ("bodyweight", "dumbbell", "pullup_bar", "dip_bar", "band", "bench", "barbell", "kettlebell", "cable", "machine", "rope", "box", "ab_wheel")
 DISCLAIMER = "A tanácsok általános edzéselméleti útmutatások, nem orvosi tanácsok. Ha fájdalmad, mellkasi panaszod, szédülésed vagy tartós tüneted van, hagyd abba az edzést, és kérdezz orvost."
+
+
+class Fold(QWidget):
+    """Összecsukható szakasz: fejléc nyíllal, alatta a tartalom."""
+
+    def __init__(self, page, title, outer):
+        super().__init__(outer.parentWidget())
+        self.page, self.title = page, title
+        self.head = TransparentPushButton(title, self)
+        f = self.head.font()
+        f.setBold(True)
+        self.head.setFont(f)
+        self.head.clicked.connect(lambda: self.set_open(not self.is_open, True))
+        self.head.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.body = QWidget(self)
+        self.inner = QVBoxLayout(self.body)
+        self.inner.setContentsMargins(0, 0, 0, 0)
+        self.inner.setSpacing(8)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(8)
+        v.addWidget(self.head, 0, Qt.AlignmentFlag.AlignLeft)
+        v.addWidget(self.body)
+        outer.addWidget(self)
+        self.set_open(title in page.win.cfg["open"])
+
+    def set_open(self, on, keep=False):
+        self.is_open = on
+        self.body.setVisible(on)
+        self.head.setIcon(I.CHEVRON_DOWN_MED if on else I.CHEVRON_RIGHT_MED)
+        self.head.setAccessibleDescription("nyitva" if on else "csukva")
+        if keep:
+            o = [x for x in self.page.win.cfg["open"] if x != self.title]
+            self.page.win.set_cfg(open=o + [self.title] if on else o)
 
 
 class ScrollPage(Page):
@@ -26,22 +61,27 @@ class ScrollPage(Page):
         a = SmoothScrollArea(self)
         a.setWidgetResizable(True)
         a.setStyleSheet("QScrollArea,QScrollArea>QWidget>QWidget{border:none;background:transparent}")
-        self.host = QWidget(a)
+        self.host, self.folds = QWidget(a), []
         self.col = QVBoxLayout(self.host)
         self.col.setContentsMargins(24, 4, 24, 24)
         self.col.setSpacing(12)
         a.setWidget(self.host)
         self.box.addWidget(a, 1)
 
-    def card(self, title, note=None):
+    def card(self, title, note=None, fold=False):
+        """fold: a fejlécre kattintva be- és kicsukható; a program megjegyzi az állapotát."""
         c = CardWidget(self.host)
+        self.col.addWidget(c)
         v = QVBoxLayout(c)
         v.setContentsMargins(18, 14, 18, 16)
         v.setSpacing(8)
-        v.addWidget(StrongBodyLabel(title, c))
+        if fold:
+            self.folds.append(Fold(self, title, v))
+            v = self.folds[-1].inner
+        else:
+            v.addWidget(StrongBodyLabel(title, c))
         if note:
             self.note(v, note)
-        self.col.addWidget(c)
         return v
 
     def note(self, v, text):
@@ -72,15 +112,15 @@ class ProfilePage(ScrollPage):
         w = self.w = {k: line(hint=h) for k, h in (("age", "év"), ("height", "cm"), ("weight", "kg"), ("fat", "nem kötelező"), ("rest", "nem kötelező"), ("max", "220 − életkor"), ("history", "pl. foci, úszás"), ("years", "év"), ("weekly", "db"), ("run_km", "km"), ("run_time", "pl. 32:30"), ("run_hr", "nem kötelező"),
                                                  ("inj_note", "Megjegyzés (nem kötelező)"), ("minutes", "perc"), ("ev_km", "pl. 10"), ("ev_time", "pl. 50:00"), ("kcal_train", ""), ("kcal_rest", ""), ("protein_g", ""), ("carbs_g", ""), ("fat_g", ""))}
         self.sex = combo(self.host, [("M", "Férfi"), ("F", "Nő")])
-        v = self.card("Személyes adatok", "A nyugalmi pulzussal pontosabbak a pulzuszónák. Ha a maxpulzust üresen hagyod, az életkorodból becsüljük, és a futásaidban mért nagyobb érték később felülírja.")
+        v = self.card("Személyes adatok", "A nyugalmi pulzussal pontosabbak a pulzuszónák. Ha a maxpulzust üresen hagyod, az életkorodból becsüljük, és a futásaidban mért nagyobb érték később felülírja.", True)
         self.grid(v, [("Nem", self.sex), ("Életkor", w["age"]), ("Magasság (cm)", w["height"]), ("Testsúly (kg)", w["weight"]), ("Testzsír (%)", w["fat"]), ("Nyugalmi pulzus", w["rest"]), ("Maxpulzus", w["max"])])
-        v = self.card("Edzésmúlt", "A legutóbbi futásodból becsüljük a tempózónáidat, amíg nincs elég futásod az appban.")
+        v = self.card("Edzésmúlt", "A legutóbbi futásodból becsüljük a tempózónáidat, amíg nincs elég futásod az appban.", True)
         self.grid(v, [("Milyen sportokat űztél?", w["history"]), ("Mióta sportolsz (év)", w["years"]), ("Edzés hetente", w["weekly"])], 3)
         self.grid(v, [("Legutóbbi futás: táv (km)", w["run_km"]), ("Idő", w["run_time"]), ("Átlagpulzus", w["run_hr"])], 3)
         v.addWidget(BodyLabel("Sérülés vagy korlátozás", self.host))
         self.inj = self.checks(v, [(x, x) for x in INJURIES])
         v.addWidget(w["inj_note"])
-        v = self.card("Cél")
+        v = self.card("Cél", None, True)
         goals = [(x["code"], views.cap(x["name"])) for x in conf.items("goals")]
         self.mode, self.goal = combo(self.host, MODES), combo(self.host, goals)
         self.grid(v, [("Mód", self.mode), ("Elsődleges cél", self.goal)], 2)
@@ -89,10 +129,10 @@ class ProfilePage(ScrollPage):
         self.ev_date = DateEdit(self.host)
         self.ev_date.setDisplayFormat("yyyy. MM. dd.")
         self.grid(v, [("Célverseny távja (km), ha van", w["ev_km"]), ("Dátum", self.ev_date), ("Célidő (nem kötelező)", w["ev_time"])], 3)
-        v = self.card("Mikor érsz rá?")
+        v = self.card("Mikor érsz rá?", None, True)
         self.days = self.checks(v, [(i + 1, d) for i, d in enumerate(views.DAYS)])
         self.grid(v, [("Idő egy napon (perc)", w["minutes"])], 3)
-        v = self.card("Napi célértékek", "Kikapcsolva a Mifflin–St Jeor-képletből és a célodból számoljuk.")
+        v = self.card("Napi célértékek", "Kikapcsolva a Mifflin–St Jeor-képletből és a célodból számoljuk.", True)
         self.manual = SwitchButton("Saját célértékek", self.host)
         self.manual.setOnText("Saját célértékek")
         self.manual.setOffText("Számolt célértékek")
@@ -100,20 +140,85 @@ class ProfilePage(ScrollPage):
         self.nut = [w[k] for k in ("kcal_train", "kcal_rest", "protein_g", "carbs_g", "fat_g")]
         self.grid(v, list(zip(("kcal edzésnapon", "kcal pihenőnapon", "Fehérje (g)", "Szénhidrát (g)", "Zsír (g)"), self.nut)), 5)
         self.manual.checkedChanged.connect(lambda on: [x.setEnabled(on) for x in self.nut])
-        v = self.card("Eszközeim", "Az itt bejelölt eszközökhöz ajánlunk gyakorlatokat.")
+        v = self.card("Eszközeim", "Az itt bejelölt eszközökhöz ajánlunk gyakorlatokat.", True)
         self.eq = {}
         eq = sorted(self.st.db.rows("equipment"), key=lambda e: EQ.index(e["code"]) if e["code"] in EQ else 99)
         self.eq = self.checks(v, [(e["id"], e["name"]) for e in eq])
         self.eqnote = line(hint="pl. 2 × 12 kg")
         self.grid(v, [("Kézisúlyok", self.eqnote)], 3)
+        v = self.card("Szünetek és ünnepek", "Nyaralás, karácsony vagy épp több szabadidő: a terv ehhez igazodik. A magyar ünnepeket magától ismeri, és előttük rákérdez.", True)
+        self.breaks = QVBoxLayout()
+        v.addLayout(self.breaks)
+        row = Bar()
+        v.addLayout(row)
+        self.button("Új időszak", self.add_break, I.ADD, layout=row)
+        self.freq = combo(self.host, [("month", "Havonta"), ("week", "Hetente"), ("off", "Soha")], "month", lambda x: self.st.set_setting("s:plan_freq", x))
+        self.grid(v, [("Kérdezzen rá, hogy marad-e a terv", self.freq)], 2)
+        v = self.card("Cipőim", "Gyűjtsd a közös kilométereket: a program megünnepli a mérföldköveket és a rekordokat.", True)
+        self.shoes = QVBoxLayout()
+        v.addLayout(self.shoes)
+        row = Bar()
+        v.addLayout(row)
+        self.button("Új cipő", lambda: self.edit_shoe(None), I.ADD, layout=row)
         self.note(self.col, DISCLAIMER)
         self.col.addStretch(1)
         self.loaded = None
+
+    def lines(self, box, items, empty):
+        """items: [(szöveg, [(ikon, felirat, művelet)])]"""
+        while box.count():
+            if w := box.takeAt(0).widget():
+                w.deleteLater()
+        for text, acts in items or [(empty, [])]:
+            r = QWidget(self.host)
+            h = QHBoxLayout(r)
+            h.setContentsMargins(0, 0, 0, 0)
+            t = BodyLabel(text, r)
+            t.setWordWrap(True)
+            h.addWidget(t, 1)
+            for icon, tip, f in acts:
+                b = ToolButton(icon, r)
+                b.setToolTip(tip)
+                b.setAccessibleName(tip)
+                b.clicked.connect(lambda _=0, f=f: f())
+                h.addWidget(b)
+            box.addWidget(r)
+
+    def show_life(self):
+        self.freq.blockSignals(True)
+        self.freq.setCurrentIndex(self.freq.findData(self.st.setting("s:plan_freq", "month")))
+        self.freq.blockSignals(False)
+        old = add_days(today(), -30)
+        self.lines(self.breaks, [(f"{views.hu(b['date_from'])} – {views.hu(b['date_to'])}: {views.BREAKS.get(b['mode'], '')}" + (f" ({b['reason']})" if b["reason"] else ""), [(I.DELETE, "Időszak törlése", lambda b=b: self.drop_break(b["id"]))]) for b in self.st.breaks() if b["date_to"] >= old], "Nincs beállított időszak.")
+        self.lines(self.shoes, [(f"{x['name']}{' (nyugdíjas)' if x['retired'] else ''}: {num(x['stats']['km'], 0)} km. {' '.join(x['stats']['lines'])}", [(I.EDIT, "Cipő szerkesztése", lambda x=x: self.edit_shoe(x)), (I.HISTORY if x["retired"] else I.ACCEPT, "Újra használom" if x["retired"] else "Nyugdíjba megy", lambda x=x: self.retire(x)), (I.DELETE, "Cipő törlése", lambda x=x: self.drop_shoe(x))]) for x in self.st.shoes()], "Még nincs cipő.")
+
+    def add_break(self):
+        if life.new_break(self, self.st):
+            info(self, "Mentve, a terv igazodik hozzá.")
+            self.show_life()
+
+    def drop_break(self, i):
+        self.st.remove_break(i)
+        self.show_life()
+
+    def edit_shoe(self, x):
+        if life.new_shoe(self, self.st, x):
+            self.show_life()
+
+    def retire(self, x):
+        self.st.db.put("shoes", {"id": x["id"], "retired": int(not x["retired"])})
+        self.show_life()
+
+    def drop_shoe(self, x):
+        if confirm(self, "Törlöd a cipőt?", "A futásaid megmaradnak, csak a cipő neve tűnik el róluk."):
+            self.st.db.delete("shoes", x["id"])
+            self.show_life()
 
     def state(self):
         return [x.text() for x in self.w.values()] + [x.currentIndex() for x in (self.sex, self.mode, self.goal)] + [c.isChecked() for g in (self.inj, self.sec, self.days, self.eq) for c in g.values()] + [self.manual.isChecked(), self.ev_date.date(), self.eqnote.text()]
 
     def refresh(self, keep=False):
+        self.show_life()
         if self.loaded is not None and self.state() != self.loaded:
             return  # van nem mentett módosítás, nem írjuk felül
         s = self.st.snapshot()
@@ -167,6 +272,8 @@ class ProfilePage(ScrollPage):
         t = {k: x.text().strip() for k, x in self.w.items()}
         n = {k: dbl(v) for k, v in t.items()}
         if e := self.check(n, t):
+            for f in self.folds:  # a hibás mező ne maradjon becsukva
+                f.set_open(True)
             return info(self, e, False)
         s, on = self.st.snapshot(), lambda b: [k for k, c in b.items() if c.isChecked()]
         old, g0 = s.profile or {}, s.goal or {}
@@ -211,7 +318,11 @@ class SettingsPage(ScrollPage):
     def __init__(self, win):
         super().__init__(win, "settings")
         cfg = win.cfg
-        v = self.card("Szinkronizálás a telefonnal", "A telefonon a Beállításokban ezt a címet és tokent add meg. A Tailscale-cím 100-zal kezdődik, és otthonról meg útközben is működik.")
+        v = self.card("Szinkronizálás a telefonnal", "Mutasd meg a QR-kódot a telefonnak, és minden magától beáll. Kézzel is megadható: a Tailscale-cím 100-zal kezdődik, és otthonról meg útközben is működik.")
+        row = QHBoxLayout()
+        v.addLayout(row)
+        self.button("QR-kód megjelenítése", win.show_qr, I.QRCODE, True, row)
+        row.addStretch(1)
         self.addr = BodyLabel("", self.host)
         v.addWidget(self.addr)
         self.status = self.note(v, "")
@@ -230,7 +341,25 @@ class SettingsPage(ScrollPage):
         self.auto.checkedChanged.connect(self.set_auto)
         v.addWidget(self.auto)
         self.theme = combo(self.host, [("auto", "A rendszer szerint"), ("light", "Világos"), ("dark", "Sötét")], cfg["theme"], self.set_theme)
-        self.grid(v, [("Téma", self.theme)], 3)
+        self.scheme = combo(self.host, theme.names(), cfg["scheme"], self.set_scheme)
+        self.grid(v, [("Téma", self.theme), ("Színvilág", self.scheme)], 3)
+        self.tell = SwitchButton(self.host)
+        self.tell.setOnText("Tálcaértesítés: kérdések, heti összegzés")
+        self.tell.setOffText("Nincs tálcaértesítés")
+        self.tell.setChecked(cfg["notify"])
+        self.tell.checkedChanged.connect(lambda on: self.win.set_cfg(notify=on))
+        v.addWidget(self.tell)
+        v = self.card("Régi adatok törlése", "Csak a részletes adat törlődik: az útvonal és a másodperces mérések. A távok, idők, részidők, elemzések és rekordok örökre megmaradnak. Ez a beállítás erre a gépre vonatkozik, a telefonon külön állítható.")
+        self.keep = combo(self.host, [(0, "Soha"), (90, "90 nap után"), (60, "60 nap után"), (30, "30 nap után"), (15, "15 nap után"), (7, "7 nap után")], cfg["keep_days"], lambda n: self.win.set_cfg(keep_days=n))
+        self.grid(v, [("Részletes futásadatok törlése", self.keep)], 3)
+        v = self.card("Biztonsági mentés", "Naponta egy teljes másolat a választott mappába; a legutóbbi 14 marad meg. Ha a Google Drive, OneDrive vagy Dropbox mappáját választod, a mentés a felhőbe is felkerül.")
+        self.saved = self.note(v, "")
+        row = Bar()
+        v.addLayout(row)
+        self.button("Mappa választása", self.pick_folder, I.FOLDER_ADD, layout=row)
+        self.button("Mentés most", self.backup_now, I.SAVE, layout=row)
+        self.button("Visszaállítás", self.restore, I.HISTORY, layout=row)
+        self.off = self.button("Kikapcsolás", lambda: (self.win.set_cfg(backup_dir=""), self.show_backup()), I.CLOSE, layout=row)
         v = self.card("Verzió és frissítés")
         self.version = self.note(v, "")
         row = QHBoxLayout()
@@ -243,13 +372,49 @@ class SettingsPage(ScrollPage):
         self.look.setChecked(cfg["update_check"])
         self.look.checkedChanged.connect(lambda on: self.win.set_cfg(update_check=on))
         v.addWidget(self.look)
-        v = self.card("Adatok és licencek", f"Az adataid itt vannak: {paths.data_dir()}. A mentéshez elég ezt a mappát átmásolni.\nFelhasznált nyílt forrású elemek: PySide6 (LGPLv3), PySide6-Fluent-Widgets (GPLv3, nem kereskedelmi használatra), Leaflet (BSD-2), Apache ECharts (Apache-2.0). Térkép: © OpenStreetMap közreműködői. Termékadatok: Open Food Facts (ODbL).")
+        v = self.card("Adatok és licencek", f"Az adataid itt vannak: {paths.data_dir()}.\nFelhasznált nyílt forrású elemek: PySide6 (LGPLv3), PySide6-Fluent-Widgets (GPLv3, nem kereskedelmi használatra), Leaflet (BSD-2), Apache ECharts (Apache-2.0), segno (BSD-3). Időjárás: Open-Meteo.com (CC BY 4.0). Térkép: © OpenStreetMap közreműködői. Termékadatok: Open Food Facts (ODbL).")
         row = QHBoxLayout()
         v.addLayout(row)
         self.button("Mappa megnyitása", lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(paths.data_dir()))), I.FOLDER, layout=row)
         row.addStretch(1)
         self.note(self.col, DISCLAIMER)
         self.col.addStretch(1)
+
+    def show_backup(self):
+        c = self.win.cfg
+        self.saved.setText((f"Mappa: {c['backup_dir']}. " + (f"Utolsó mentés: {views.hu(c['backup_done'])}" if c["backup_done"] else "Még nem készült mentés.")) if c["backup_dir"] else "Nincs beállítva mappa.")
+        self.off.setVisible(bool(c["backup_dir"]))
+
+    def pick_folder(self):
+        if d := QFileDialog.getExistingDirectory(self, "Hova készüljön a mentés?", self.win.cfg["backup_dir"]):
+            self.win.set_cfg(backup_dir=d, backup_done="")
+            self.backup_now()
+
+    def backup_now(self):
+        if not self.win.cfg["backup_dir"]:
+            return self.pick_folder()
+
+        def done(p, e):
+            if e:
+                return info(self, f"A mentés nem sikerült: {e}", False)
+            self.win.set_cfg(backup_done=today())
+            self.show_backup()
+            info(self, f"Elmentve: {p.name}")
+        background(lambda: backup.run(paths.data_dir() / "runnerapp.db", self.win.cfg["backup_dir"]), done)
+
+    def restore(self):
+        f, _ = QFileDialog.getOpenFileName(self, "Melyik mentést állítsam vissza?", self.win.cfg["backup_dir"], "RunnerAPP-mentés (*.db)")
+        if not f or not confirm(self, "Visszaállítod ezt a mentést?", "A program most kilép. A következő indításkor a mentés adatai töltődnek be, a mostaniak pedig megmaradnak „runnerapp-visszaallitas-elott.db” néven. Ami a telefonon van, az a következő szinkronnál visszakerül ide.", "Visszaállítás"):
+            return
+        try:
+            backup.stage(f, paths.data_dir())
+        except (ValueError, OSError) as e:
+            return info(self, f"Nem sikerült: {e}", False)
+        QApplication.quit()
+
+    def set_scheme(self, x):
+        self.win.set_cfg(scheme=x)
+        self.win.apply_theme()
 
     def show_update(self):
         w = self.win
@@ -259,6 +424,7 @@ class SettingsPage(ScrollPage):
 
     def refresh(self, keep=False):
         self.show_update()
+        self.show_backup()
         port = self.win.cfg["port"]
         self.addr.setText("\n".join(f"http://{a}:{port}" + ("   (Tailscale)" if a.startswith("100.") else "") for a in addresses()) or f"http://(a gép címe):{port}")
         self.status.setText(self.win.server_error or (f"A szerver fut. Utolsó szinkron: {self.win.last_sync}." if self.win.last_sync else "A szerver fut, még nem jelentkezett be a telefon."))

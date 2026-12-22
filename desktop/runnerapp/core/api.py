@@ -1,5 +1,5 @@
 """Név szerinti hívás JSON-bemenettel – a közös tesztesetek (shared/testdata) ezen át futnak mindkét oldalon."""
-from . import coach, conf, gpx, nutrition, plan, profile, rules, run, runfacts, strength
+from . import coach, conf, gpx, life, nutrition, plan, planfile, profile, rules, run, runfacts, strength
 
 
 def _with_metrics(i):
@@ -45,6 +45,16 @@ CALLS = {
     "recipe": lambda i: nutrition.recipe_per_100g(i["items"]),
     "generate_day": lambda i: nutrition.generate_day(i["foods"], i["kcal"], i["protein"], i["seed"], i.get("fixed")),
     "shopping": lambda i: nutrition.shopping(i["items"]),
+    "holidays": lambda i: life.holidays(i["from"], i["to"]),
+    "weather_at": lambda i: life.weather_at(i),
+    "outfit": lambda i: life.outfit(i),
+    "meal_idea": lambda i: life.meal_idea(i),
+    "day_ideas": lambda i: life.day_ideas(i),
+    "shoe": lambda i: life.shoe(i),
+    "plan_file": lambda i: planfile.parse(i["sheets"]),
+    "plan_summary": lambda i: planfile.summary(i),
+    "match_exercise": lambda i: planfile.match_exercise(i),
+    "questions": lambda i: life.questions(i),
     "gpx_parse": lambda i: dict(zip(("start", "points"), gpx.parse(i["text"]))),
 }
 

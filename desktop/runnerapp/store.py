@@ -4,7 +4,7 @@ import json
 import re
 import uuid
 
-from .core import coach, conf, gpx, nutrition, plan, profile, run, strength
+from .core import coach, conf, gpx, life, nutrition, plan, planfile, profile, run, strength
 from .core.util import add_days, days_between, mean
 from .db import Database, iso, uid
 
@@ -153,6 +153,14 @@ class Store:
                 self.db.delete("settings", r["id"])
         self.apply_config()
 
+    def setting(self, key: str, default=None):
+        """Egyéb közös beállítás és válasz (s:… és q:… kulcsok); ezek is szinkronizálódnak."""
+        r = self.db.get("settings", uid("setting", key))
+        return js(r["value"], default) if r else default
+
+    def set_setting(self, key: str, value) -> None:
+        self.db.put("settings", {"id": uid("setting", key), "key": key, "value": dumps(value)})
+
     def snapshot(self) -> Snapshot:
         return Snapshot(self.db)
 
@@ -189,13 +197,27 @@ class Store:
         except (ValueError, OSError, EOFError):
             return []
 
+    def detail_deleted(self, run_id: str) -> bool:
+        p = next(iter(self.db.rows("run_points", run_id=run_id)), None)
+        return bool(p) and not p["data"]
+
+    def purge_details(self, days: int) -> int:
+        """A megadott napoknál régebbi futások útvonala és másodperces adatai; az összesítők, részidők és jelentések megmaradnak. 0: soha."""
+        if not days:
+            return 0
+        done = {r["ref_id"] for r in self.db.rows("coach_reports", scope="RUN") if (js(r["metrics"]) or {}).get("best_efforts") is not None}
+        old = [r["id"] for r in self.db.rows("runs") if r["id"] in done and days_between(local_date(r["start_time"]), today()) > days]
+        return self.db.drop_points(old)
+
     def build_run_report(self, run_id: str, s: Snapshot | None = None):
         """(futás, mérőszámok, jelentés) a mostani adatokból, mentés nélkül. Hiányzó adatnál is elkészül."""
-        r = self.db.get("runs", run_id)
+        r, gone = self.db.get("runs", run_id), False
         pts, s = self.points(run_id), s or self.snapshot()
         m = run.analyze(pts, s.bounds, s.weight, r["steps"], conf.run_type(r["run_type"])["kcal"]) if len(pts) >= 2 else None
         if m:
             r = {**r, **{k: m[k] for k in ("distance_m", "duration_s", "moving_time_s")}, **{k: m[k] if m[k] is not None else r[k] for k in ("avg_hr", "max_hr", "avg_cadence", "elevation_gain_m")}, "kcal": r["kcal"] or m["kcal"]}
+        elif gone := self.detail_deleted(run_id) and s.metrics(r).get("best_efforts") is not None:  # a részletes adatot már töröltük: a mentett elemzés számai érvényesek
+            m = {**s.metrics(r)}
         else:
             m = {**run.summary_only({**r, "distance_m": max(1.0, r["distance_m"] or 0), "duration_s": max(1.0, r["duration_s"] or 0)}), "zones_s": s.metrics(r).get("zones_s")}
         m["kcal"] = r["kcal"] or m.get("kcal")  # amit a karkötő mért, az az igazság
@@ -215,7 +237,7 @@ class Store:
                                 "records": {} if walk else {k: v["value"] for k, v in recs.items() if k != "longest"}, "unwell": s.unwell(date), "loads": [x for x in s.loads() if x["date"] <= date], "goal": g.get("primary_goal", ""),
                                 "plan": next((d["run_plan"] for d in days if d["date"] == date and d["type"] == "RUN" and d["run_plan"]), None) if not walk and main["id"] == run_id else None,
                                 "plan_days": [d for d in days if d["date"] > date], "walks": [] if walk else self._walks_near(s, r), "food": food, "weight_kg": s.weight, "daily": [d for d in s.daily if d["date"] <= date],
-                                "zones": profile.pace_zones(s.est_5k()) if s.runs or (s.profile or {}).get("last_run") else None, "has_route": len(pts) > 1, "start_min": t0.hour * 60 + t0.minute})
+                                "zones": profile.pace_zones(s.est_5k()) if s.runs or (s.profile or {}).get("last_run") else None, "has_route": len(pts) > 1 or bool(gone), "start_min": t0.hour * 60 + t0.minute})
         return r, {**m, "actual_type": rep["actual"]}, rep
 
     @staticmethod
@@ -320,6 +342,31 @@ class Store:
         for p in self.db.rows("run_points", run_id=run_id):
             self.db.delete("run_points", p["id"])
         self.db.delete("coach_reports", uid("report", f"RUN:{run_id}"))
+        self.db.delete("run_info", uid("run_info", run_id))
+
+    def run_info(self, run_id: str) -> dict:
+        """Időjárás, hőérzet és cipő egy futáshoz."""
+        return self.db.get("run_info", uid("run_info", run_id)) or {}
+
+    def set_run_info(self, run_id: str, **values) -> None:
+        self.db.put("run_info", {"id": uid("run_info", run_id), "run_id": run_id, **values})
+
+    def past_weather(self) -> list[dict]:
+        """A korábbi futások időjárása és hőérzete, időrendben."""
+        by = {x["run_id"]: x for x in self.db.rows("run_info")}
+        return [{"date": local_date(r["start_time"]), "temp": x["temp_c"], "feels": x["feels_c"], "feel": x["feel"]} for r in self.db.rows("runs", "start_time") if not conf.is_walk(r["run_type"]) and (x := by.get(r["id"])) and x["temp_c"] is not None]
+
+    def outfit(self, now: dict, plan_line: str | None = None) -> dict:
+        return life.outfit({"now": now, "past": self.past_weather(), "today": today(), "name": None, "plan": plan_line})
+
+    def shoes(self) -> list[dict]:
+        """A cipők a statisztikáikkal, a legutóbb használt elöl."""
+        by = {x["run_id"]: x["shoe_id"] for x in self.db.rows("run_info") if x["shoe_id"]}
+        rs, out = self.db.rows("runs", "start_time"), []
+        for x in self.db.rows("shoes", "name"):
+            mine = [{"date": local_date(r["start_time"]), "distance_m": r["distance_m"], "duration_s": r["duration_s"], "walk": conf.is_walk(r["run_type"])} for r in rs if by.get(r["id"]) == x["id"]]
+            out.append({**x, "stats": life.shoe({"name": x["name"], "start_km": x["start_km"], "runs": mine}), "last": mine[-1]["date"] if mine else ""})
+        return sorted(out, key=lambda x: (-(x["retired"] or 0), x["last"]), reverse=True)
 
     def same_route(self, r: dict, limit=60) -> list[dict]:
         pts = self.points(r["id"])
@@ -354,7 +401,7 @@ class Store:
                 "easy_too_hard": len(easy) >= 2 and sum(sum(z[2:]) / sum(z) > conf.v("zone_high_share") / 100 for z in easy) * 2 > len(easy), "improving": trend is not None and trend <= -1, "unwell": s.unwell(),
                 "acwr": coach.acwr(s.loads(), today())["ratio"], "week_index": max(0, days_between(first, start) // 7)}
         w = plan.generate({"week_start": start, "mode": g["mode"], "goal": g["primary_goal"], "available_days": js(p["available_days"], []), "minutes": p["minutes_per_day"] or 60, "zones": profile.pace_zones(s.est_5k()), "bounds": s.bounds,
-                           "history": hist, "templates": self._templates(), "edited": [self._core_day(d) for d in keep]})
+                           "history": hist, "templates": self._templates(), "breaks": self.breaks(), "edited": [self._core_day(d) for d in keep]})
         kept = {d["date"] for d in keep}
         for d in w["days"]:
             if d["date"] not in kept:
@@ -364,6 +411,61 @@ class Store:
         self.db.put("generated_plans", {"id": gid, "week_start": start, "goal_snapshot": dumps({"mode": g["mode"], "goal": g["primary_goal"]}), "days": dumps(w), "version": (old["version"] if old else 0) + 1})
         return w
 
+    def breaks(self) -> list[dict]:
+        return self.db.rows("breaks", "date_from")
+
+    def add_break(self, date_from: str, date_to: str, mode: str, reason: str = "") -> None:
+        self.db.put("breaks", {"date_from": date_from, "date_to": date_to, "mode": mode, "reason": reason, "note": ""})
+        self.replan(date_from, date_to)
+
+    def remove_break(self, id_: str) -> None:
+        if b := self.db.get("breaks", id_):
+            self.db.delete("breaks", id_)
+            self.replan(b["date_from"], b["date_to"])
+
+    def replan(self, date_from: str, date_to: str) -> None:
+        """Az érintett, már elkészült hetek terve újra; a későbbiek úgyis az új időszakkal készülnek."""
+        for w in (monday(), add_days(monday(), 7)):
+            if date_from <= add_days(w, 6) and date_to >= w and (w == monday() or self.week(w)):
+                self.generate_week(w)
+
+    def reschedule(self) -> list[dict]:
+        """A héten kimaradt edzések áttétele a hátralévő napokra. Csak kérésre fut."""
+        ds = self.week(monday())
+        if len(ds) != 7 or self.snapshot().unwell():
+            return []
+        br = self.breaks()
+        free = [n for n in js((self.snapshot().profile or {}).get("available_days"), []) or list(range(1, 8)) if life.day_factor(add_days(monday(), n - 1), br)[0] != "OFF"]
+        r = plan.reschedule({"days": [self._core_day(d) for d in ds], "today": today(), "done": [d["date"] for d in ds if d["status"] == "done"], "available_days": free})
+        new = {d["date"]: d for d in r["days"]}
+        for m in r["moved"]:
+            for d, status in ((new[m["to"]], "moved"), ({"date": m["from"], "type": "REST"}, "missed")):
+                self.set_plan_day(d["date"], d["type"], d.get("template_id"), d.get("run_plan"), edited=False)
+                self.db.put("plan_days", {"id": uid("plan_day", d["date"]), "status": status})
+        return r["moved"]
+
+    def questions(self) -> list[dict]:
+        s = self.snapshot()
+        if not s.goal:
+            return []
+        moves = [local_date(r["start_time"]) for r in s.runs + s.walks] + [x["date"] for x in s.sessions if x["id"] in s.sets]
+        return life.questions({"today": today(), "freq": self.setting("s:plan_freq", "month"), "answered": [r["key"][2:] for r in self.db.rows("settings") if (r["key"] or "").startswith("q:")], "last": max(moves, default=None), "breaks": self.breaks(),
+                               "plan": [{"date": d["date"], "type": d["type"], "done": d["status"] in ("done", "missed")} for d in self.db.rows("plan_days", "date") if add_days(today(), -7) <= d["date"] <= add_days(today(), 14)], "since": min(moves + [g["valid_from"] for g in self.db.rows("goals") if g["valid_from"]], default=None)})
+
+    def answer(self, key: str, value: str) -> str | None:
+        """Válasz egy kérdésre; visszaadja, mi történt. A terv csak igenre változik."""
+        kind, _, date = key.partition(":")
+        self.set_setting(f"q:{key}", value)
+        if kind == "away" and value in ("ill", "break"):
+            self.add_break(today(), add_days(today(), int(conf.v("return_days")) - 1), "RETURN", "betegség után" if value == "ill" else "szünet után")
+            return "Rendben, fokozatosan térünk vissza."
+        if kind == "missed" and value == "yes":
+            return "Átrendeztem a hetet." if self.reschedule() else "Erre a hétre már nem fér be jól, így inkább kihagyjuk."
+        if kind == "holiday" and value in ("OFF", "LIGHT"):
+            self.add_break(date, date, value, life.holiday(date) or "ünnep")
+            return "Átírtam a tervet az ünnepre."
+        return "Rendben, marad minden a terv szerint."
+
     def _templates(self) -> dict:
         """A felosztásokban szereplő kódok sablonjai: beépített kód vagy a saját sablon neve."""
         by = {t["name"]: t["id"] for t in self.db.rows("workout_templates")}
@@ -372,6 +474,73 @@ class Store:
 
     def set_plan_day(self, date, type_, template_id=None, run_plan=None, edited=True) -> None:
         self.db.put("plan_days", {"id": uid("plan_day", date), "date": date, "type": type_, "template_id": template_id if type_ == "WORKOUT" else None, "run_plan": dumps(run_plan) if type_ == "RUN" and run_plan else None, "status": "", "edited": int(edited)})
+
+    def import_plan(self, p: dict) -> None:
+        """Beolvasott terv mentése. Ugyanaz a fájl újra beolvasva frissít, nem kettőz; az elvégzett napok maradnak."""
+        s, t, tpl = self.snapshot(), today(), {}
+        names = [{"id": e["id"], "name": e["name"], "name_en": e["name_en"]} for e in self.db.rows("exercises")]
+        known = {e["id"]: e for e in self.db.rows("exercises")}
+        work = {w["code"]: w["items"] for w in p["workouts"]}
+
+        def template(code, most):
+            items = work.get(code)
+            if not items:
+                return self._templates().get(code) if code else None
+            if not most or most >= max(x["sets"] for x in items):
+                most = 0
+            if (code, most) in tpl:
+                return tpl[code, most]
+            tid = tpl[code, most] = uid("planfile", f"workout:{code}:{most}")
+            self.db.put("workout_templates", {"id": tid, "name": f"{code} edzés (terv{f', {most} sorozat' if most else ''})", "note": "Excel-tervből"})
+            for old in self.db.rows("template_items", template_id=tid):
+                self.db.delete("template_items", old["id"])
+            for n, x in enumerate(items):
+                eid = planfile.match_exercise({"name": x["name"], "exercises": names})
+                if not eid:
+                    eid = uid("planfile", "exercise:" + planfile.fold(x["name"]))
+                    known[eid] = self.db.put("exercises", {"id": eid, "slug": None, "name": x["name"], "name_en": "", "primary_muscles": "[]", "secondary_muscles": "[]", "equipment": "[]", "pattern": "isolation", "difficulty": 1, "measure_type": "time" if x["timed"] else "reps", "unilateral": 0, "instructions": "[]", "common_mistakes": "[]", "anim": "", "is_custom": 1})
+                self.db.put("template_items", {"id": uid("planfile", f"item:{tid}:{n}"), "template_id": tid, "exercise_id": eid, "position": n, "sets": min(x["sets"], most) if most else x["sets"], "rep_min": x["rep_min"], "rep_max": x["rep_max"], "rir": 2, "rest_s": 90 if known[eid]["pattern"] in ("core", "isolation") else 120, "superset_group": None, "note": x["note"]})
+            return tid
+
+        have = {x["date"]: x for x in self.db.rows("plan_days")}
+        for d in p["days"]:
+            if not planfile.usable(d, t) or have.get(d["date"], {}).get("status") == "done":
+                continue
+            rp = None
+            if d["run"]:
+                r = d["run"]
+                rp = planfile.run_plan(r, plan.build_run(r["kind"], r["km"] or 5.0, profile.pace_zones(s.est_5k()), s.bounds), d["text"])
+            self.set_plan_day(d["date"], d["type"], template(d["workout"], d["max_sets"]) if d["type"] == "WORKOUT" else None, rp)
+            if d["done"]:
+                self.db.put("plan_days", {"id": uid("plan_day", d["date"]), "status": "done"})
+
+        # az ismert kód hozzávalókra bontva kerül be, a tervben írt kalóriára igazítva; az ismeretlen egy adagként
+        foods, meals = {f["id"]: f for f in self.db.rows("foods")}, {m["code"].lower(): m for m in p["meals"]}
+        own = {m["code"].lower(): m["id"] for m in self.db.rows("meal_templates")}
+
+        def portion(m):
+            its = [i for i in self.db.rows("meal_template_items", meal_template_id=own[m["code"].lower()]) if i["food_id"] in foods] if m["code"].lower() in own else []
+            k = sum(foods[i["food_id"]]["kcal_100g"] * i["grams"] / 100 for i in its)
+            if k and abs(k / m["kcal"] - 1) <= 0.2:
+                return [(i["food_id"], float(round(i["grams"] * m["kcal"] / k))) for i in its]
+            fid = uid("planfile", f"food:{m['code']}:{m['name']}")
+            self.db.put("foods", {"id": fid, "name": f"{m['code']} – {m['name']}", "category": "saját terv", "kcal_100g": m["kcal"], "protein_100g": m["protein"], "carbs_100g": 0.0, "fat_100g": 0.0, "fiber_100g": 0.0, "salt_100g": 0.0, "source": "USER", "default_portion_g": 100.0, "portion_label": "100 g = 1 adag", "favorite": 0, "allowed": 1})
+            return [(fid, 100.0)]
+        cache = {}
+        for d in p["days"]:
+            if d["date"] >= t and d["meals"]:
+                for old in self.db.rows("planned_meals", date=d["date"]):
+                    self.db.delete("planned_meals", old["id"])
+                for x in d["meals"]:
+                    c = x["code"].lower()
+                    cache[c] = cache.get(c) or portion(meals[c])
+                    for fid, g in cache[c]:
+                        self.db.put("planned_meals", {"date": d["date"], "slot": x["slot"], "food_id": fid, "grams": g})
+            # amit az óra vagy kézzel már felvettünk, azt a táblázat nem írja felül
+            now = next(iter(self.db.rows("daily", date=d["date"])), {})
+            new = {k: v for k, v in (("steps", d["steps"]), ("weight_kg", d["weight"]), ("bloat_1_5", d["bloat"]), ("note", d["note"] or None)) if v is not None and not now.get(k)}
+            if new and d["date"] <= t:
+                self.edit_daily(d["date"], **new)
 
     # --- jelentések és tanács ---
     def period_report(self, scope: str, end: str) -> dict | None:
@@ -457,6 +626,19 @@ class Store:
                 self.db.put("planned_meals", {"date": d, "slot": i["slot"], "food_id": i["food_id"], "grams": i["grams"]})
             ok += 1
         return ok
+
+    def day_ideas(self, seed: int) -> dict:
+        """Egy teljes nap ötletei a mai célhoz; semmit nem ment."""
+        g = self.snapshot().goal
+        return life.day_ideas({"foods": self.db.rows("foods"), "kcal": float(self.kcal_target(today(), g)), "protein": float((g or {}).get("protein_g") or 130), "seed": seed})
+
+    def meal_idea(self, slot: str, seed: int, exclude=()) -> dict | None:
+        g = self.snapshot().goal
+        return life.meal_idea({"foods": self.db.rows("foods"), "slot": slot, "kcal": life.slot_kcal(slot, float(self.kcal_target(today(), g))), "seed": seed, "exclude": list(exclude)})
+
+    def log_idea(self, meal: dict, date: str) -> None:
+        for x in meal["items"]:
+            self.db.put("food_logs", {"date": date, "slot": meal["slot"], "food_id": x["food_id"], "grams": x["grams"]})
 
     def shopping(self, start: str, days=7) -> list[dict]:
         foods = {f["id"]: f for f in self.db.rows("foods")}

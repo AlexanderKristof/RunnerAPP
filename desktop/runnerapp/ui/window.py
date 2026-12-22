@@ -1,21 +1,23 @@
 """Főablak: navigáció, futások, összehasonlítás, trendek, Coach, tálcaikon."""
 import datetime as dt
 import pathlib
+import random
 import sys
 
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QFileDialog, QLineEdit, QSystemTrayIcon, QTextEdit
-from qfluentwidgets import (Action, FluentIcon as I, FluentWindow, InfoBar, InfoBarIcon, InfoBarPosition, NavigationItemPosition, PushButton, SearchLineEdit,
-                            SystemThemeListener, SystemTrayMenu, Theme, setTheme, setThemeColor)
+from qfluentwidgets import (Action, FluentIcon as I, FluentWindow, InfoBar, InfoBarIcon, InfoBarPosition, NavigationItemPosition, PrimaryPushButton, PushButton, SearchLineEdit,
+                            SystemThemeListener, SystemTrayMenu, Theme, setCustomStyleSheet, setTheme, setThemeColor)
 
-from .. import config, update, views
+from .. import backup, config, paths, update, views
 from ..core.util import num
-from ..store import Store, local_date, today
+from ..store import Store, local_date, monday, today
+from . import life, theme
 from .common import Form, Page, Tabs, WebPage, WebTab, background, combo, confirm, dbl, info, line, settle
 from .custom import CustomPage
 from .food import FoodPage
-from .profile import ProfilePage, SettingsPage
+from .profile import ProfilePage, SettingsPage, addresses
 from .training import ListWeb, TrainingPage
 
 ICON = pathlib.Path(__file__).resolve().parents[1] / "assets" / "icon.png"
@@ -185,6 +187,7 @@ class MainWindow(FluentWindow):
         self.midnight.timeout.connect(self.new_day)
         self.midnight.start()
         QTimer.singleShot(500, self.upgrade)
+        QTimer.singleShot(5000, self.daily_chores)
         self.new, self.busy = None, ""  # a talált frissítés, illetve ami épp folyik vele
         self.update_timer = QTimer(self, interval=12 * 3600 * 1000)
         self.update_timer.timeout.connect(self.auto_check)
@@ -216,6 +219,7 @@ class MainWindow(FluentWindow):
         x = PushButton("Frissítés most", b)
         x.clicked.connect(lambda: (b.close(), self.run_update()))
         b.addWidget(x)
+        theme.button(x)
         settle(b).show()  # csak a gombbal együtt mérve kerül jó helyre
 
     def run_update(self):
@@ -276,11 +280,60 @@ class MainWindow(FluentWindow):
             d = self.st.apply_change(a[0])
             info(self, f"Átírtam a tervet: {views.hu(d)}" if d else "A terv már rendben van.")
             src.refresh(True)
+        elif k == "range":
+            src.stack[-1] = (src.stack[-1][0], int(a[0]))
+            src.refresh(True)
+        elif k == "answer":
+            if a[0].startswith("plan:") and a[1] == "change" and not life.replan(self, self.st):
+                return
+            told = self.st.answer(a[0], a[1])
+            info(self, "Elkészült az új terv." if a[1] == "change" else told)
+            src.refresh(True)
+        elif k == "runtoday":
+            self.st.set_setting("s:run_today", {"date": today(), "run": a[0] == "yes"})
+            src.refresh(True)
+            if a[0] == "yes":
+                life.before_run(self, self.st)
+        elif k == "break":
+            if life.new_break(self, self.st):
+                info(self, "Mentve, a terv igazodik hozzá.")
+                src.refresh(True)
+        elif k == "qr":
+            self.show_qr()
+        elif k == "idea":
+            d = views.idea.get("day")
+            if a[0] == "day" or not d:
+                views.idea["day"] = self.st.day_ideas(random.randrange(1 << 30))
+            elif new := self.st.meal_idea(d["meals"][int(a[0])]["slot"], random.randrange(1 << 30), [m["code"] for m in d["meals"]]):
+                d["meals"][int(a[0])] = new
+                d["totals"] = {x: sum(m["totals"][x] for m in d["meals"]) for x in d["totals"]}
+            src.refresh(True)
+        elif k == "idealog":
+            m = views.idea["day"]["meals"][int(a[0])]
+            self.st.log_idea(m, today())
+            info(self, f"Naplózva: {m['name']}")
+            src.refresh(True)
+        elif k == "feel":
+            self.st.set_run_info(a[0], feel=int(a[1]))
+            src.refresh(True)
+        elif k == "shoe":
+            if a[0] == "new":
+                life.new_shoe(self, self.st)
+            else:
+                off = self.st.run_info(a[0]).get("shoe_id") == a[1]
+                self.st.set_run_info(a[0], shoe_id=None if off else a[1])
+            src.refresh(True)
+        elif k == "tab":
+            self.show_page("coach")
+            self.pages["coach"].select(a[0])
         elif k == "period":
             if self.st.period_report(a[0], today()):
                 self.open_view(src, "report", views.uid("report", f"{a[0]}:{today()}"))
         elif k in views.PAGES:
             self.open_view(src, k, *a)
+
+    def show_qr(self):
+        life.QrDialog(self, addresses(), self.cfg["port"], self.cfg["token"]).exec()
 
     def open_view(self, src, *view):
         if hasattr(src, "open"):
@@ -317,6 +370,47 @@ class MainWindow(FluentWindow):
         if self.day != today():
             self.day = today()
             self.soft_refresh()
+            self.daily_chores()
+        self.remind()
+
+    # --- napi teendők a háttérben ---
+    def daily_chores(self):
+        """Előbb mentés, és csak utána törlődnek a régi részletes adatok."""
+        db = paths.data_dir() / "runnerapp.db"
+
+        def work():
+            err = ""
+            if self.cfg["backup_dir"] and self.cfg["backup_done"] != today():
+                try:
+                    backup.run(db, self.cfg["backup_dir"])
+                except OSError as e:
+                    err = str(e.strerror or e)
+            return err, 0 if err else self.st.purge_details(self.cfg["keep_days"])
+
+        def done(r, e):
+            err = e or r[0]
+            if self.cfg["backup_dir"] and not err:
+                self.set_cfg(backup_done=today())
+            elif err:
+                info(self, f"A mai biztonsági mentés nem sikerült: {err}", False)
+            self.pages["settings"].show_backup()
+        background(work, done)
+
+    def remind(self):
+        """Tálcaüzenet: vasárnap este a heti összegzés, napközben a várakozó kérdés. Mindegyik legfeljebb egyszer."""
+        if not self.cfg["notify"] or not hasattr(self, "tray") or self.isActiveWindow():
+            return
+        now, told = dt.datetime.now(), dict(self.cfg["told"])
+        if now.weekday() == 6 and now.hour >= 18 and told.get("week") != monday():
+            if r := self.st.period_report("WEEK", today()):
+                told["week"] = monday()
+                m = r["metrics"]
+                self.tray.showMessage("A heted", f"{num(m['km'])} km futás, {m['workouts']} edzés. {r['title']}", QIcon(str(ICON)))
+        elif 9 <= now.hour < 21 and told.get("ask") != today() and (q := self.st.questions()):
+            told["ask"] = today()
+            self.tray.showMessage(q[0]["title"], q[0]["text"], QIcon(str(ICON)))
+        if told != self.cfg["told"]:
+            self.set_cfg(told=told)
 
     def set_cfg(self, **kw):
         self.cfg.update(kw)
@@ -327,7 +421,14 @@ class MainWindow(FluentWindow):
 
     def apply_theme(self):
         setTheme({"light": Theme.LIGHT, "dark": Theme.DARK}.get(self.cfg["theme"], Theme.AUTO))
-        setThemeColor("#0b6b62")
+        theme.use(self.cfg["scheme"])
+        setThemeColor(theme.colors()["strong"])
+        a, b = theme.colors(False), theme.colors(True)
+        self.setCustomBackgroundColor(a["bg"], b["bg"])
+        setCustomStyleSheet(self.stackedWidget, *(f"StackedWidget{{background:{x['bg']};border:none}}" for x in (a, b)))
+        for w in self.findChildren(PushButton):
+            if type(w) in (PushButton, PrimaryPushButton):
+                theme.button(w)
         if hasattr(self, "pages"):
             self.current().refresh(True)
 

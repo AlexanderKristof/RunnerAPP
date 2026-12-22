@@ -6,6 +6,7 @@ eltérése nem okoz kimaradást. Az ütközést az `updated_at` dönti el.
 """
 import datetime as dt
 import json
+import random
 import threading
 import uuid
 
@@ -65,8 +66,30 @@ class Database:
         with self.engine.connect() as c:
             self._last = max([c.execute(sa.select(sa.func.max(t.c.synced_at))).scalar() or "" for t in self.t.values()] + [""])
         self.listeners = []
+        self.serial = self._serial()
         if seed:
             self.seed()
+
+    def _serial(self) -> int:
+        """Az adatbázis egyedi száma. Ha a telefon mást lát, mint eddig (új gép, visszaállított mentés), mindent újra elküld."""
+        with self.engine.begin() as c:
+            n = c.exec_driver_sql("PRAGMA user_version").scalar()
+            if not n:
+                n = random.randrange(1, 2 ** 31)
+                c.exec_driver_sql(f"PRAGMA user_version={n}")
+        return n
+
+    def drop_points(self, run_ids) -> int:
+        """Részletes futásadatok törlése csak ezen a gépen: az időbélyeg nem változik, így a telefon a saját beállítása szerint dönt."""
+        t, n = self.t["run_points"], 0
+        with self.lock:
+            with self.engine.begin() as c:
+                for i in run_ids:
+                    n += c.execute(t.update().where(t.c.run_id == i, t.c.deleted == 0, t.c.data != "").values(data="")).rowcount
+            if n:
+                with self.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as c:
+                    c.exec_driver_sql("VACUUM")
+        return n
 
     def _add_missing_columns(self):
         insp = sa.inspect(self.engine)
@@ -165,7 +188,7 @@ class Database:
         if applied:
             for f in self.listeners:
                 f(sorted({t for t, _ in applied}))
-        return {"server_time": server_time, "changes": out, "has_more": more}
+        return {"db": self.serial, "server_time": server_time, "changes": out, "has_more": more}
 
     def _changes_since(self, since, limit, skip):
         found = []

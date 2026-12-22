@@ -1,15 +1,16 @@
 """Nézetek adatai a webes megjelenítőnek (web/app.js): kártyák listája, Qt nélkül, tesztelhetően."""
 import datetime as dt
 
-from .core import coach, conf, nutrition, profile, run, strength
+from .core import coach, conf, life, nutrition, profile, run, strength
 from .core.util import add_days, clock, day, days_between, mean, num, pace, rint, slope
-from .db import uid  # noqa: F401
+from .db import uid  # noqa: F401 (a window.py innen éri el)
 from .store import Snapshot, Store, js, local_date, monday, parse_time, today
 
 MONTHS = ("jan.", "febr.", "márc.", "ápr.", "máj.", "jún.", "júl.", "aug.", "szept.", "okt.", "nov.", "dec.")
 DAYS = ("hétfő", "kedd", "szerda", "csütörtök", "péntek", "szombat", "vasárnap")
 MUSCLES = {"chest": "mell", "upper_back": "felső hát", "lats": "széles hátizom", "lower_back": "alsó hát", "front_delts": "elülső váll", "side_delts": "oldalsó váll", "rear_delts": "hátsó váll", "biceps": "bicepsz", "triceps": "tricepsz", "forearms": "alkar",
            "abs": "has", "obliques": "ferde has", "glutes": "farizom", "quads": "combfeszítő", "hamstrings": "combhajlító", "adductors": "combközelítő", "abductors": "combtávolító", "calves": "vádli", "hip_flexors": "csípőhajlító", "traps": "csuklyásizom", "neck": "nyak"}
+BREAKS = {"OFF": "Szünet, nincs edzés", "LIGHT": "Könnyebb időszak", "MORE": "Több edzés", "RETURN": "Fokozatos visszatérés"}
 TABS = (("overview", "Áttekintés"), ("endurance", "Állóképesség"), ("speed", "Gyorsaság"), ("strength", "Erő"), ("fat_loss", "Fogyás"))
 SECTIONS = (("good", "Ami jól ment"), ("improve", "Amin javíts"), ("week", "Hatás a hétre"), ("food", "Evés"), ("next", "Következő futás"), ("missing", "Ezek az adatok hiányoznak"))
 
@@ -149,39 +150,151 @@ def moving_average(xs, n=7):
 
 
 # --- oldalak ---
-def home(st: Store) -> list:
-    s, t, tn = st.snapshot(), today(), templates(st)
-    if not s.goal:
-        return [card("Üdv a RunnerAPP-ban", text("Itt még nincs adat. Szinkronizáld a telefonodat, vagy töltsd ki a profilodat itt."), actions(["Profil és célok", "page/profile", True], ["Szerver címe és token", "page/settings"]), accent=True)]
+RANGES = ((7, "Ez a hét"), (30, "Utóbbi 30 nap"))
+SLOT = lambda code: next((x["name"] for x in conf.items("meal_slots") if x["code"] == code), "Egyéb")
+idea = {}  # a legutóbbi étrendötlet; csak memóriában él
+
+
+def choice(link, value):
+    """Legördülő választó a kártya címe mellett."""
+    return {"kind": "select", "value": value, "items": [[t, f"{link}/{n}", n] for n, t in RANGES]}
+
+
+def summary(st: Store, s: Snapshot, days: int) -> dict:
+    """A hét (hétfőtől) vagy az utóbbi 30 nap számai, az előző ugyanilyen hosszú időszakhoz mérve."""
+    t = today()
+    a = monday() if days == 7 else add_days(t, 1 - days)
+    n = days_between(a, t) + 1
+    b = add_days(a, -7 if days == 7 else -days)
+    inside = lambda d, x: x <= d < add_days(x, n)
+    runs, walks = ([(local_date(r["start_time"]), r) for r in xs] for xs in (s.runs, s.walks))
+    of = lambda xs, x: [r for d, r in xs if inside(d, x)]
+    km = lambda rs: sum(r["distance_m"] for r in rs) / 1000
+    r1, w1 = of(runs, a), of(walks, a)
+    done = lambda x: [y for y in s.sessions if y["id"] in s.sets and inside(y["date"], x)]
+    ses = done(a)
+    mins = lambda x: sum(r["duration_s"] for r in of(runs, x) + of(walks, x)) + sum((parse_time(y["end_time"]) - parse_time(y["start_time"])).total_seconds() for y in done(x) if y["end_time"])
+    fd = [f for f in st.food_days(a) if f["kcal"] > 0]
+    wt = [(d["date"], d["weight_kg"]) for d in s.daily if d["weight_kg"]]
+    m1, m0 = (mean([v for d, v in wt if inside(d, x)] or [0]) for x in (a, b))
+    k0, k1 = km(of(runs, b)), km(r1)
+    active = {local_date(r["start_time"]) for r in r1 + w1} | {y["date"] for y in ses}
+    planned = [d for d in st.week(monday()) if d["type"] != "REST"]
+    good = []
+    if k1 > k0 > 0:
+        good.append(f"{num(k1 - k0)} km-rel többet futottál, mint az előző időszak ugyanennyi napján.")
+    if days == 7 and planned:
+        ok = sum(d["status"] == "done" for d in planned)
+        if ok:
+            good.append(f"A heti tervből {ok}/{len(planned)} edzés megvan." + (" Teljes hét, gratulálok!" if ok == len(planned) else ""))
+    if (k := streak(s)) > 1:
+        good.append(f"{k} hete minden héten mozogsz.")
+    day_km = {}
+    for r in r1:
+        d = local_date(r["start_time"])
+        day_km[d] = day_km.get(d, 0) + r["distance_m"] / 1000
+    ds = [add_days(a, i) for i in range(7 if days == 7 else days)]
+    kcal = sum(r["kcal"] or 0 for r in r1 + w1)
+    return card(dict(RANGES)[days], choice("range", days),
+                stats([f"{num(k1)} km", f"{len(r1)} futás"], [f"{num(km(w1))} km", f"{len(w1)} séta"], [str(len(ses)), "edzés"], [clock(mins(a)), "mozgás"], [str(len(active)), "aktív nap"], kcal and [num(kcal, 0), "elégetett kcal"],
+                      fd and [num(mean([f["kcal"] for f in fd]), 0), "átlag kcal"], fd and [f"{num(mean([f['protein'] for f in fd]), 0)} g", "átlag fehérje"], m1 and [f"{num(m1)} kg", "átlagsúly"], m1 and m0 and [f"{'+' if m1 > m0 else ''}{num(m1 - m0)} kg", "súlyváltozás"]),
+                bars("Futott km naponta", [[("H", "K", "Sze", "Cs", "P", "Szo", "V")[i] if days == 7 else hu(d), day_km.get(d, 0)] for i, d in enumerate(ds)], height=150, unit=" km") if r1 else None, text(*good) if good else muted("Az első mozgásod után itt gyűlnek a számok."))
+
+
+def streak(s: Snapshot) -> int:
+    """Hány egymást követő héten volt mozgás; a még üres mostani hét nem szakítja meg."""
+    ws = {monday(local_date(r["start_time"])) for r in s.runs + s.walks} | {monday(x["date"]) for x in s.sessions if x["id"] in s.sets}
+    w = monday() if monday() in ws else add_days(monday(), -7)
+    n = 0
+    while w in ws:
+        n, w = n + 1, add_days(w, -7)
+    return n
+
+
+ANSWERS = {"away": (("Betegség volt, legyen könnyebb", "ill"), ("Szünet volt, legyen könnyebb", "break"), ("Mehet a rendes terv", "no")), "plan": (("Marad", "keep"), ("Változtatok", "change")),
+           "missed": (("Igen, rendezd át", "yes"), ("Nem kell", "no")), "holiday": (("Legyen pihenő", "OFF"), ("Legyen könnyebb", "LIGHT"), ("Marad az edzés", "keep"))}
+
+
+def question_card(q):
+    return card(q["title"], text(q["text"]), actions(*[[t, f"answer/{q['key']}/{v}", i == 0] for i, (t, v) in enumerate(ANSWERS[q["kind"]])]), accent=True)
+
+
+def run_question(st: Store, planned=False) -> dict:
+    a = st.setting("s:run_today") or {}
+    if a.get("date") != today():
+        return card("Ma futsz?", text("A mai tervben futás van." if planned else "", "Igen esetén megnézem az időjárást, és megmondom, hány réteget érdemes felvenni."), actions(["Igen, futok", "runtoday/yes", True], ["Ma nem", "runtoday/no"]), w=6, accent=True)
+    if not a.get("run"):
+        return card("Ma futsz?", text("Ma nem futsz, a pihenés is az edzés része."), actions(["Mégis futok", "runtoday/yes"]), w=6)
+    return card("Ma futsz", text("Jó futást! Az öltözési tanácsot újra megnézheted."), actions(["Időjárás és ruha", "runtoday/yes", True], ["Mégsem futok", "runtoday/no"]), w=6)
+
+
+def idea_card(st: Store) -> dict:
+    d = idea.get("day")
+    if not d:
+        return card("Mit ennél ma?", text("Dobj a kockával: egy teljes napnyi ötletet kapsz a kalóriacélodhoz igazítva."), muted("Nem muszáj megenned, csak ötletelni."), actions(["🎲 Napi ötletek", "idea/day", True]), w=6)
+    t = d["totals"]
+    return card("Mit ennél ma?", rows([{"title": f"{cap(SLOT(m['slot']))}: {m['name']}", "sub": ", ".join(f"{x['name']} {num(x['grams'], 0)} g" for x in m["items"]), "right": f"{num(m['totals']['kcal'], 0)} kcal", "acts": [["🎲", f"idea/{i}", "Másik ötlet"], ["+", f"idealog/{i}", "Naplózom"]]} for i, m in enumerate(d["meals"])]),
+                text(f"Összesen {num(t['kcal'], 0)} kcal, {num(t['protein'], 0)} g fehérje."), muted("Ötlet, nem előírás. A + naplózza, a kocka másikat dob."), actions(["🎲 Új nap", "idea/day", True]), w=6)
+
+
+def record_rows(s: Snapshot) -> list:
+    rec = run.records([{"id": r["id"], "start_time": r["start_time"], "metrics": s.metrics(r)} for r in s.runs_asc])
+    return [{"title": n, "sub": hu(rec[k]["date"]), "right": f"{num(rec[k]['value'] / 1000, 2)} km" if k == "longest" else clock(rec[k]["value"]), "link": f"run/{rec[k]['run_id']}"} for k, n in [(k, n) for k, n, _ in distances("record")] + [("longest", "Leghosszabb")] if k in rec]
+
+
+def lift_rows(s: Snapshot, n=5) -> list:
+    """Erőrekordok: gyakorlatonként a legjobb becsült 1RM (vagy ismétlés, idő)."""
     out = []
+    for e in s.exercises.values():
+        h = [(ses["date"], strength.stats(x, e["measure_type"])) for ses, x in s.history(e["id"])]
+        if h and (b := max(h, key=lambda x: x[1]["best"]))[1]["best"] > 0:
+            u = "mp" if e["measure_type"] == "time" else "kg 1RM" if b[1]["e1rm"] else "ism."
+            out.append((len(h), {"title": e["name"], "sub": hu(b[0]), "right": f"{num(b[1]['best'])} {u}", "link": f"exercise/{e['id']}"}))
+    return [x for _, x in sorted(out, key=lambda x: -x[0])[:n]]
+
+
+def shoe_card(st: Store, w=6):
+    xs = [x for x in st.shoes() if not x["retired"]]
+    if not xs:
+        return None
+    return card("Cipőid", rows([{"title": x["name"], "sub": " ".join(x["stats"]["lines"]), "right": f"{num(x['stats']['km'], 0)} km"} for x in xs[:3]]), actions(["Cipők", "page/profile"]), w=w)
+
+
+def home(st: Store, days=7) -> list:
+    s, t, tn, days = st.snapshot(), today(), templates(st), int(days)
+    next_free = life.holidays(t, add_days(t, 45))[:3]
+    free = card("Közelgő ünnepek", rows([{"title": cap(h["name"]), "sub": rel(h["date"])} for h in next_free]), actions(["Szünet beállítása", "break/new"]), w=6) if next_free else None
+    if not s.goal:
+        return [card("Üdv a RunnerAPP-ban", text("Két lépés, és indulhat:", cls="big"), rows([{"title": "1. Párosítsd a telefonodat", "sub": "A telefonos app beolvassa a QR-kódot, és minden adatod átjön.", "link": "qr"}, {"title": "2. Vagy töltsd ki a profilodat itt", "sub": "Ebből számoljuk a tervet, a pulzuszónákat és a kalóriacélt.", "link": "page/profile"}]),
+                     actions(["QR-kód a telefonhoz", "qr", True], ["Profil és célok", "page/profile"]), accent=True),
+                run_question(st), idea_card(st), card("Mit tud a program?", rows([{"title": "Heti terv", "sub": "Futás és erőedzés a célodhoz, a hetedhez és a szüneteidhez igazítva."}, {"title": "Performance Coach", "sub": "Minden futás után megmondja, mi ment jól és min javíts."}, {"title": "Étrend", "sub": "Napló, menü, bevásárlólista és ötletek."}]), w=6), *([free] if free else [])]
+    out = [summary(st, s, days)] + [question_card(q) for q in st.questions()[:2]]
     pl = {d["date"]: d for d in st.week(monday()) + st.week(add_days(monday(), 7))}
     p, nx = pl.get(t), pl.get(add_days(t, 1))
     a = plan_text(p, tn) if p else ("Nincs mára terv", "", "")
-    out.append(card("Ma", text(a[0], cls="big"), text(a[1], a[2], "Megvan, szép munka!" if p and p["status"] == "done" else "", "Betegséget vagy fájdalmat jeleztél: ma inkább pihenj." if s.unwell() else ""), muted(f"Holnap: {plan_text(nx, tn)[0]}" if nx else ""), actions(["Heti terv", "page/training"]), w=6, accent=True))
+    br = life.day_break(t, st.breaks())
+    out.append(card("Ma", text(a[0], cls="big"), text(a[1], a[2], "Megvan, szép munka!" if p and p["status"] == "done" else "", "Betegséget vagy fájdalmat jeleztél: ma inkább pihenj." if s.unwell() else "", f"{BREAKS[br['mode']]} {hu(br['date_to'])}-ig." if br else ""), muted(f"Holnap: {plan_text(nx, tn)[0]}" if nx else ""), actions(["Heti terv", "page/training"], ["Szünet beállítása", "break/new"]), w=6, accent=True))
+    out.append(run_question(st, bool(p) and p["type"] == "RUN" and p["status"] != "done"))
     look = st.food_lookup()
     tot = nutrition.total([i for x in st.db.rows("food_logs", date=t) if (i := look(x))])
     out.append(card("Mai étkezés", macros_bars(tot, st.kcal_target(t, s.goal), s.goal), finds(st.food_report(t)), actions(["Étrend", "page/food"]), w=6))
+    out.append(idea_card(st))
     adv = st.advice()
     out.append(card("Napi tanács", finds(adv) if adv else muted("Ma nincs külön teendő, haladj a terv szerint."), w=6))
-    ws = monday()
-    wr = [r for r in s.runs if local_date(r["start_time"]) >= ws]
-    ww = [r for r in s.walks if local_date(r["start_time"]) >= ws]
-    fd = [f for f in st.food_days(ws) if f["kcal"] > 0]
-    wt = [(d["date"], d["weight_kg"]) for d in s.daily if d["weight_kg"]]
-    w1, w0 = (mean([v for d, v in wt if a <= days_between(d, t) < a + 7]) for a in (0, 7))
-    out.append(card("Ez a hét", stats([str(sum(x["date"] >= ws and x["id"] in s.sets for x in s.sessions)), "edzés"], [f"{num(sum(r['distance_m'] for r in wr) / 1000)} km", f"{len(wr)} futás"], ww and [f"{num(sum(r['distance_m'] for r in ww) / 1000)} km", f"{len(ww)} séta"], fd and [num(mean([f["kcal"] for f in fd]), 0), "átlag kcal"], fd and [f"{num(mean([f['protein'] for f in fd]), 0)} g", "átlag fehérje"],
-                                         w1 and [f"{num(w1)} kg", "átlagsúly"], w1 and w0 and [f"{'+' if w1 > w0 else ''}{num(w1 - w0)} kg", "súlyváltozás"]), bars("Heti kilométerek", weekly([(local_date(r["start_time"]), r) for r in s.runs], lambda r: r["distance_m"] / 1000), height=150), w=6))
     if s.runs:
         r = s.runs[0]
         rep = st.fresh_run_report(r["id"])[1]
         out.append(card("Legutóbbi futás", rows([run_row(r)]), text(rep["title"], cls="big"), finds([{**f, "at": None} for f in rep["findings"] if f["main"]]), actions(["Teljes elemzés", f"run/{r['id']}"]), w=6))
     if s.sessions:
         out.append(card("Legutóbbi edzések", rows([session_row(x, s, tn) for x in s.sessions if x["id"] in s.sets][:4]), w=6))
+    if rs := record_rows(s) + lift_rows(s, 3):
+        out.append(card("Egyéni rekordjaid", rows(rs), w=6))
+    out += [x for x in (shoe_card(st), free) if x]
     loads = {}
     for x in s.loads():
         loads[x["date"]] = loads.get(x["date"], 0) + x["load"]
     start = add_days(monday(), -7 * 25)
-    out.append(card("Edzésnaptár", {"kind": "heat", "days": [[d, loads.get(d, 0)] for d in (add_days(start, i) for i in range(days_between(start, t) + 1))]}, muted("Az utolsó 26 hét napi terhelése, a sötétebb nap keményebb volt.")))
+    out.append(card("Edzésnaptár", {"kind": "heat", "days": [[d, loads.get(d, 0)] for d in (add_days(start, i) for i in range(days_between(start, t) + 1))]}, muted("Az utolsó 26 hét napi terhelése. Minél erősebb a szín, annál keményebb volt a nap.")))
     return out
 
 
@@ -223,6 +336,19 @@ def pace_hist(pts):
     return [[pace(k), round(b.get(k, 0) / 60, 2)] for k in range(min(keep), max(keep) + 15, 15)] if keep else []
 
 
+FEEL = ((1, "Melegem volt"), (0, "Jó volt"), (-1, "Fáztam"))
+
+
+def run_extra(st: Store, r) -> dict:
+    """Időjárás, hőérzet és cipő; mind utólag is megadható."""
+    x, rid = st.run_info(r["id"]), r["id"]
+    w = [x.get("temp_c") is not None and [f"{num(x['temp_c'], 0)} °C", "hőmérséklet"], x.get("feels_c") is not None and [f"{num(x['feels_c'], 0)} °C", "hőérzet"], x.get("wind_kmh") is not None and [f"{num(x['wind_kmh'], 0)} km/h", "szél"]]
+    shoes = [y for y in st.shoes() if not y["retired"] or y["id"] == x.get("shoe_id")]
+    mine = next((y for y in shoes if y["id"] == x.get("shoe_id")), None)
+    return card("Milyen volt a ruhád?", stats(*w) if any(w) else None, {"kind": "pick", "items": [[t, f"feel/{rid}/{v}", x.get("feel") == v] for v, t in FEEL]}, muted("Ebből tanulja meg az öltözési tanács, mi való neked."),
+                {"kind": "pick", "label": "Cipő", "items": [[y["name"], f"shoe/{rid}/{y['id']}", y["id"] == x.get("shoe_id")] for y in shoes]} if shoes else actions(["Cipő hozzáadása", "shoe/new"]), text(*mine["stats"]["lines"]) if mine else None)
+
+
 def run_page(st: Store, rid: str) -> list:
     s, r = st.snapshot(), st.db.get("runs", rid)
     if not r:
@@ -236,6 +362,9 @@ def run_page(st: Store, rid: str) -> list:
     ch = rep["change"]
     act = [[f"Terv átírása: {hu(ch['date'])} {type_name(ch['to_type']).lower()}", f"apply/{rid}", True]] if ch and ch["date"] >= today() else []
     out.append(card(None, report(rep, act), accent=True, w=12 if len(pts) < 2 else 5))
+    out.append(run_extra(st, r))
+    if st.detail_deleted(rid):
+        out.append(card(None, muted("Ennek a futásnak az útvonalát és másodperces adatait már töröltük a beállított idő után. Az összesítők, a részidők és az elemzés megmaradtak."), w=12))
     if len(pts) > 1:
         p, cap_ = series(pts)
         out.append(card(None, {"kind": "run", "pts": p, "cap": cap_, "bounds": s.bounds, "fast": m["fastest_km"], "slow": m["slowest_km"]}, w=7))
@@ -285,19 +414,19 @@ def compare(st: Store, a: str, b: str | None) -> list:
     return out + [card(None, *body, {"kind": "table", "head": ["", na, nb, "eltérés"], "rows": tb}, w=8), pick]
 
 
-def trends(st: Store) -> list:
-    s = st.snapshot()
+def trends(st: Store, days=30) -> list:
+    s, days = st.snapshot(), int(days)
     ms = [(local_date(r["start_time"]), r, s.metrics(r)) for r in s.runs_asc]
     recent = [x for x in ms if days_between(x[0], today()) <= 365]
     pt = lambda f: [[d, v] for d, r, m in recent if (v := f(r, m)) is not None]
     t = s.est_5k()
     z = run.z2_trend([{"date": d, "z2_pace": m.get("z2_pace")} for d, _, m in ms], today())
-    rec = run.records([{"id": r["id"], "start_time": r["start_time"], "metrics": m} for _, r, m in ms])
     months = {}
     for d, r, _ in ms:
         months[d[:7]] = months.get(d[:7], 0) + r["distance_m"] / 1000
     ends = [(dt.date.today().replace(day=15) - dt.timedelta(days=30 * i)).strftime("%Y-%m") for i in range(11, -1, -1)]
     return [
+        summary(st, s, days),
         card("Heti kilométerek", bars(None, weekly([(d, r) for d, r, _ in ms], lambda r: r["distance_m"] / 1000, 16), unit=" km"), w=6),
         card("Havi kilométerek", bars(None, [[MONTHS[int(k[5:]) - 1], months.get(k, 0)] for k in dict.fromkeys(ends)], unit=" km"), w=6),
         card("Aerob hatékonyság", muted(f"Átlagos tempó a Z2-ben ({s.bounds[1]}–{s.bounds[2]} bpm)."), line(None, ("Z2-tempó", pt(lambda r, m: m.get("z2_pace")), "blue", True), fmt="pace", invert=True, unit=" /km"), text(eff_text(z)), w=6),
@@ -306,7 +435,7 @@ def trends(st: Store) -> list:
         card("Kadencia", line(None, ("lépés/perc", pt(lambda r, m: m.get("avg_cadence")), "aqua", True)), w=4),
         card("Lépéshossz", line(None, ("méter", pt(lambda r, m: m.get("stride_m")), "aqua", True), fmt="num2"), w=4),
         card("Nyugalmi pulzus", line(None, ("bpm", [[d["date"], d["resting_hr"]] for d in s.daily if d["resting_hr"]], "red"), fmt="num0"), w=4),
-        card("Rekordok", rows([{"title": n, "sub": hu(rec[k]["date"]), "right": f"{num(rec[k]['value'] / 1000, 2)} km" if k == "longest" else clock(rec[k]["value"]), "link": f"run/{rec[k]['run_id']}"} for k, n in [(k, n) for k, n, _ in distances("record")] + [("longest", "Leghosszabb")] if k in rec])),
+card("Futórekordok", rows(record_rows(s)), w=6), card("Erőrekordok", rows(lift_rows(s, 10)), w=6), *([c] if (c := shoe_card(st, 12)) else []),
     ]
 
 
@@ -333,8 +462,9 @@ def goal_head(st, s, key, kinds):
     want_w = kinds is None
     nx = next((d for d in wk if (d["type"] == "WORKOUT" if want_w else d["type"] == "RUN" and (not kinds or (js(d["run_plan"]) or {}).get("kind") in kinds))), None)
     p = plan_text(nx, tn) if nx else None
-    return card("Következő lépés", text(f"{cap(rel(nx['date']))}: {p[0]}" if nx else "A tervben most nincs ilyen edzés.", cls="big"), text(p[1], p[2]) if nx else None,
-                muted("Ez az elsődleges célod.") if g["primary_goal"] == key else actions(["Legyen ez az elsődleges cél", f"goal/{key}", True]), accent=True)
+    tone = "first" if g["primary_goal"] == key else "second" if key in js(g["secondary_goals"], []) else None
+    return {**card("Következő lépés", text(f"{cap(rel(nx['date']))}: {p[0]}" if nx else "A tervben most nincs ilyen edzés.", cls="big"), text(p[1], p[2]) if nx else None,
+                {"kind": "goals", "items": [["Elsődleges cél" if tone == "first" else "Másodlagos cél", tone, "page/profile"]]} if tone else None, actions(["Legyen ez az elsődleges cél", f"goal/{key}", True]) if tone != "first" else None, accent=True), "tone": tone}
 
 
 def weight_card(s, w=6):
@@ -358,7 +488,10 @@ def coach_page(st: Store, tab: str) -> list:
         pts = [[d, coach.acwr([x for x in loads if x["date"] <= d], d)["ratio"]] for d in (add_days(today(), -i) for i in range(27, -1, -1))]
         adv, tn = st.advice(), templates(st)
         reps = [r for r in st.db.rows("coach_reports", "-date") if r["scope"] in ("WEEK", "MONTH")]
-        return [card("Mai tanácsok", finds(adv) if adv else muted("Ma nincs külön teendő."), w=6),
+        sec = js(s.goal["secondary_goals"], [])
+        kind = lambda k: "first" if k == s.goal["primary_goal"] else "second" if k in sec else "none"
+        order = sorted(conf.items("goals"), key=lambda x: ("first", "second", "none").index(kind(x["code"])))
+        return [card("Céljaid", {"kind": "goals", "items": [[cap(x["name"]) + {"first": " · elsődleges", "second": " · másodlagos", "none": ""}[kind(x["code"])], kind(x["code"]), f"tab/{x['code']}" if x["code"] in dict(TABS) else "page/profile"] for x in order]}, muted("Kék az elsődleges, lila a másodlagos célod.")), card("Mai tanácsok", finds(adv) if adv else muted("Ma nincs külön teendő."), w=6),
                 card("Terhelési arány", text(num(a, 2) if a else "–", cls="big"), text("Legalább két hét edzés kell hozzá." if a is None else "Kicsit sok, a hét hátralévő része legyen könnyebb." if a > hi else "Van tartalékod." if a < lo else "Biztonságos sávban vagy."),
                      line(None, ("arány", pts, "blue"), refs=[["felső határ", hi], ["alsó határ", lo]], fmt="num2", height=160), muted(f"Az utolsó 7 nap terhelése a 28 napos átlaghoz képest. {num(lo, 2)} és {num(hi, 2)} között a legkisebb a sérülésveszély."), w=6),
                 card("Heti terv", rows([{"title": f"{cap(DAYS[day(d['date']).weekday()])} · {(p := plan_text(d, tn))[0]}", "sub": p[1], "right": {"done": "kész", "moved": "áttéve", "missed": "kimaradt"}.get(d["status"])} for d in st.week(monday())], "Erre a hétre még nincs terv."), actions(["Szerkesztés", "page/training"]), w=6),
@@ -441,18 +574,18 @@ def exercise_page(st: Store, eid: str) -> list:
                         ch("Becsült 1RM (kg)", "e1rm"), ch("Volumen (kg)", "volume_kg", "num0"), ch("Legjobb sorozat", "best"), ch("Összes ismétlés", "total_reps", "num0")] if c]
 
 
-def food_stats(st: Store) -> list:
+def food_stats(st: Store, days=7) -> list:
     look = [card("A mai nap", finds(st.food_report(today())), w=6), card("Az utóbbi 7 nap", finds(st.food_week(today())), w=6)]
-    return look + _food_stats(st)
+    return look + _food_stats(st, int(days))
 
 
-def _food_stats(st: Store) -> list:
+def _food_stats(st: Store, n: int) -> list:
     s = st.snapshot()
-    by = {f["date"]: f for f in st.food_days(add_days(today(), -13))}
-    ds = [add_days(today(), -i) for i in range(13, -1, -1)]
+    by = {f["date"]: f for f in st.food_days(add_days(today(), -29))}
+    ds = [add_days(today(), -i) for i in range(max(14, n) - 1, -1, -1)]
     g = s.goal
-    last = [by[d] for d in ds[-7:] if d in by and by[d]["kcal"] > 0]
-    out = [card("Az utolsó 7 nap átlaga", stats(*[[f"{num(mean([f[k] for f in last]), 0)}{u}", n] for k, n, u in (("kcal", "kcal", ""), ("protein", "fehérje", " g"), ("carbs", "szénhidrát", " g"), ("fat", "zsír", " g"))]) if last else muted("Ezen a héten még nincs naplózott étkezés."))]
+    last = [by[d] for d in ds[-n:] if d in by and by[d]["kcal"] > 0]
+    out = [card(f"Az utolsó {n} nap átlaga", {**choice("range", n), "items": [["Utóbbi 7 nap", "range/7", 7], ["Utóbbi 30 nap", "range/30", 30]]}, stats(*[[f"{num(mean([f[k] for f in last]), 0)}{u}", n] for k, n, u in (("kcal", "kcal", ""), ("protein", "fehérje", " g"), ("carbs", "szénhidrát", " g"), ("fat", "zsír", " g"))]) if last else muted("Ebben az időszakban még nincs naplózott étkezés."))]
     if last:
         a = {k: mean([f[k] for f in last]) for k in ("protein", "carbs", "fat")}
         k = [a["protein"] * 4, a["carbs"] * 4, a["fat"] * 9]

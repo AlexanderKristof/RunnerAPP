@@ -297,7 +297,7 @@ def test_a_fulsor_nem_tartja_szelesen_az_oldalt(win):
         p.seg_w = p.seg.sizeHint().width()
 
 
-def test_a_tablazat_kitoltese_nem_mer_ujra_minden_cellanal(win, monkeypatch):
+def test_a_tablazat_kitoltese_nem_mer_ujra_minden_cellanal(win):
     """Az oszlopszélesség egyszer, a kitöltés végén számolódik, nem cellánként."""
     win.show_page("food")
     p = win.pages["food"]
@@ -306,7 +306,7 @@ def test_a_tablazat_kitoltese_nem_mer_ujra_minden_cellanal(win, monkeypatch):
     n = []
     d = type(t.itemDelegate())
     orig = d.sizeHint
-    monkeypatch.setattr(d, "sizeHint", lambda *a: (n.append(1), orig(*a))[1], raising=False)
+    d.sizeHint = lambda *a: (n.append(1), orig(*a))[1]  # nem vonjuk vissza: a PySide megjegyzi a függvényt, és a felszabadítottat hívná
     p.refresh()
     win.app.processEvents()
     assert t.rowCount() > 250
@@ -384,3 +384,29 @@ def test_ertesites_az_ablakban_marad(win):
         for b in win.findChildren(InfoBar):
             if b not in old:
                 b.close()
+
+
+def test_excel_terv_a_feluleten(win, tmp_path, monkeypatch):
+    import test_life
+    from runnerapp.store import today
+    from runnerapp.ui import training
+    from runnerapp.ui.training import PlanTab
+    f = tmp_path / "terv.xlsx"
+    f.write_bytes(test_life.book(today()))
+    win.show_page("training")
+    asked = []
+    monkeypatch.setattr(training, "confirm", lambda *a: asked.append(a) or True)
+    tab = win.findChild(PlanTab)
+    tab.load_file(str(f))
+    assert "4 nap terve" in asked[0][2]
+    assert win.st.db.rows("plan_days", date=today())[0]["edited"] == 1
+    (tmp_path / "rossz.xlsx").write_bytes(b"x")
+    tab.load_file(str(tmp_path / "rossz.xlsx"))
+    assert len(asked) == 1
+
+
+def test_qr_parositas(win):
+    from runnerapp.ui import life
+    t = life.qr_text(["100.64.0.1", "192.168.0.2"], 5000, "titok")
+    assert json.loads(t) == {"runnerapp": 1, "urls": ["http://100.64.0.1:5000", "http://192.168.0.2:5000"], "token": "titok"}
+    assert life.qr_pixmap(t).width() >= 200

@@ -9,7 +9,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "desktop"))
 sys.path.insert(0, str(ROOT / "shared/tools"))
 import scenarios  # noqa: E402
-from runnerapp.core import api, gpx, run  # noqa: E402
+from runnerapp.core import api, conf, gpx, run  # noqa: E402
 from runnerapp.core.profile import hr_bounds, pace_zones  # noqa: E402
 
 OUT = ROOT / "shared/testdata"
@@ -140,6 +140,42 @@ def cases():
     yield "generate_plan", "unwell", {**g0, "goal": "race", "history": {**H, "unwell": True}}
     yield "generate_plan", "sport_edited", {**g0, "goal": "sport", "history": {**H, "week_index": 4, "improving": False, "easy_too_hard": False}, "edited": [dict(date="2026-06-30", type="REST")]}
     yield "generate_plan", "cutback", {**g0, "goal": "endurance", "history": {**H, "week_index": 3}}
+    br = lambda a, b, m: dict(date_from=a, date_to=b, mode=m)
+    yield "generate_plan", "break_all", {**g0, "breaks": [br("2026-06-20", "2026-07-10", "OFF")]}
+    yield "generate_plan", "break_part", {**g0, "breaks": [br("2026-07-01", "2026-07-10", "OFF")]}
+    yield "generate_plan", "break_light", {**g0, "goal": "race", "breaks": [br("2026-06-20", "2026-07-10", "LIGHT")]}
+    yield "generate_plan", "break_more", {**g0, "breaks": [br("2026-06-29", "2026-07-05", "MORE")]}
+    yield "generate_plan", "return", {**g0, "history": {**H, "weeks_km": [15.0, 0, 0, 0]}, "breaks": [br("2026-06-29", "2026-07-12", "RETURN"), br("2026-06-01", "2026-06-30", "OFF")]}
+    yield "generate_plan", "return_unwell", {**g0, "history": {**H, "unwell": True}, "breaks": [br("2026-06-29", "2026-07-12", "RETURN")]}
+    yield "holidays", "2026", {"from": "2026-01-01", "to": "2027-04-30"}
+    yield "holidays", "2038", {"from": "2038-04-20", "to": "2038-06-20"}
+    hr0 = 1798000000 // 3600 * 3600
+    hourly = dict(time=[hr0 + 3600 * k for k in range(5)], temperature_2m=[3.1, 4.0, 5.2, None, 6.0], apparent_temperature=[0.5, 1.1, 2.9, 3.0, None], precipitation_probability=[5, 10, 55, 20, None], precipitation=[0, 0, 0.3, 0, 0], wind_speed_10m=[10, 12.5, 14, 15, 9])
+    for n, t in dict(first=hr0 + 100, middle=hr0 + 3600 + 1700, null_hour=hr0 + 3 * 3600, last=hr0 + 4 * 3600 + 900, outside=hr0 + 9 * 3600).items():
+        yield "weather_at", n, dict(hourly=hourly, t=t)
+    now = dict(temp=9.2, feels=7.4, wind=12, rain_pct=10, rain=0)
+    old = lambda d, t, f=None: dict(date=d, temp=t, feels=t - 1, feel=f)
+    for n, i in dict(first=dict(now=now), yesterday=dict(now=now, past=[old("2026-12-10", 6, 1), old("2026-12-21", 1.0, 1)], name="Alex", plan="Könnyű futás, 5 km"), cold=dict(now=dict(temp=-3, feels=-8, wind=32), past=[old("2026-12-18", 6, -1)]),
+                     hot=dict(now=dict(temp=29, feels=31, rain_pct=60), past=[old("2026-12-22", 30)]), rain=dict(now=dict(temp=12, rain=0.4, rain_pct=90), past=[dict(date="2026-12-01", temp=None, feels=None, feel=1), old("2026-12-20", 13, 0)])).items():
+        yield "outfit", n, dict(i, today="2026-12-22")
+    ALL = [{k: f[k] for k in ("id", "name", "category", "kcal_100g", "protein_100g", "carbs_100g", "fat_100g", "fiber_100g", "salt_100g", "allowed")} for f in json.loads((ROOT / "shared/seed/foods.json").read_text("utf-8"))["foods"]]
+    used = " | ".join(x["items"] for x in conf.items("meal_ideas"))
+    ALL = [{**f, "allowed": int(f["name"] != "Túró Rudi")} for f in ALL if f["name"] in used]
+    for sd, kc, pr in ((1, 2300, 175), (2, 2100, 175), (20261222, 1700, 110), (5, 3200, 150)):
+        yield "day_ideas", f"seed{sd}", dict(foods=ALL, kcal=kc, protein=pr, seed=sd)
+    yield "day_ideas", "nothing", dict(foods=ALL[:1], kcal=2000, protein=100, seed=1)
+    for sd, sl in ((1, "breakfast"), (2, "snack2"), (3, "dinner"), (4, "extra")):
+        yield "meal_idea", sl, dict(foods=ALL, slot=sl, kcal=520, seed=sd, exclude=["i1", "i2"])
+    sr = lambda d, km, p, w=False: dict(date=d, distance_m=km * 1000, duration_s=km * p, walk=w)
+    yield "shoe", "new", dict(name="Pegasus", start_km=0, runs=[])
+    yield "shoe", "milestone", dict(name="Pegasus", start_km=80, runs=[sr("2026-12-01", 8.2, 372), sr("2026-12-05", 5, 340), sr("2026-12-07", 3, 700, True), sr("2026-12-20", 6.1, 365)])
+    yield "shoe", "one", dict(name="Pegasus", start_km=None, runs=[sr("2026-12-01", 2.5, 372)])
+    q = dict(today="2026-12-17", freq="month", answered=[], last="2026-12-16", breaks=[], since="2026-10-02", plan=[dict(date="2026-12-15", type="RUN", done=False), dict(date="2026-12-16", type="RUN", done=True), dict(date="2026-12-26", type="WORKOUT", done=False)])
+    yield "questions", "all", q
+    yield "questions", "answered", {**q, "answered": ["plan:2026-12-01", "missed:2026-12-15"]}
+    yield "questions", "weekly_off", {**q, "freq": "week", "breaks": [br("2026-12-10", "2027-01-05", "OFF")]}
+    yield "questions", "away", {**q, "last": "2026-11-20", "freq": "off"}
+    yield "questions", "fresh", {**q, "last": None, "since": None, "plan": []}
     week = api.call("generate_plan", g0)["days"]
     yield "reschedule", "moves", dict(days=week, today="2026-07-02", done=["2026-06-30"], available=[1, 2, 3, 4, 5, 6, 7])
     yield "reschedule", "drops", dict(days=week, today="2026-07-05", done=[], available=[1, 2, 3, 4, 6])
@@ -147,6 +183,21 @@ def cases():
     foods = [{k: f[k] for k in keep} for f in json.loads((ROOT / "shared/seed/foods.json").read_text("utf-8"))["foods"]]
     by = {f["name"]: f for f in foods}
     items = [dict(food=by[n], grams=g) for n, g in (("Csirkemell filé, nyers", 200.0), ("Fehér rizs, nyers", 80.0), ("Brokkoli", 150.0), ("Olívaolaj", 10.0))]
+    head = ["Dátum", "Nap", "Edzés", "Részletek", "Séta / mozgás", "Reggeli", "Tízórai", "Ebéd", "Uzsonna", "Vacsora", "Extra", "kcal", "Fehérje (g)", "Edzés kész? (x)", "Lépésszám", "Reggeli súly (kg)", "Közérzet / puffadás (1–5)", "Megjegyzés"]
+    book = [dict(name="Napi terv", rows=[["Minta terv"], [], head,
+                 ["46400", "Hétfő", "A edzés (könnyített)", "2 sorozat/gyakorlat", "30 perc séta", "X1", "", "x2+", "", "X3 + X1", "BAN", "", "", "x", "10500", "80,4", "2", "Jól ment"],
+                 ["2027-01-13", "Kedd", "Futás 4,5 km + gyorsítások", "6:50–6:30/km, pulzus 130–145; a végén 4×20 mp laza gyorsítás", "", "X9"],
+                 ["46402.0", "Szerda", "Szakaszos futás ~6 km", "3×(3 perc 5:50–6:00/km, pulzus max ~160)"], ["46403", "", "Pihenőnap"], ["46404", "", "Úszás"], ["46405", "", "Hosszú futás"], ["", "", "", "", "Átlag"]]),
+            dict(name="Etkezesek", rows=[["Kód", "Típus", "Mit egyél", "kcal", "Fehérje (g)"], ["X1", "Reggeli", "2 tojás", "300", "20"], ["X2+", "Ebéd", "Csirke rizzsel", "700.5", "50"], ["X3", "Vacsora", "", "400"], ["BAN", "Extra", "Banán", "105", "1"], [], ["Megjegyzés:", "", "becslés"]]),
+            dict(name="Edzesek", rows=[["Edzés", "Gyakorlat", "Sorozat × ismétlés", "Megjegyzés"], ["A", "Guggolás vagy lábtoló", "3×8 lábanként", "Lassan"], ["", "Plank", "3×40 mp"], ["B", "Evezés", "3x8-10"], ["Szabályok"], ["Pihenő", "2 perc"]])]
+    yield "plan_file", "full", dict(sheets=book)
+    for t in ("2027-01-10", "2027-01-16", "2027-02-01"):
+        yield "plan_summary", t, dict(data=api.call("plan_file", dict(sheets=book)), today=t)
+    yield "plan_file", "no_plan", dict(sheets=book[1:])
+    yield "plan_file", "empty", dict(sheets=[])
+    exs = [dict(id=e["id"], name=e["name"], name_en=e["name_en"]) for e in json.loads((ROOT / "shared/seed/exercises.json").read_text("utf-8"))["exercises"]]
+    for n in ("Guggolás vagy lábtoló", "Fekvenyomás", "Döntött törzsű evezés", "Román felhúzás", "Vállból nyomás kézisúlyzóval", "Plank", "Bolgár guggolás", "Ferde pados nyomás kézisúlyzóval", "Mellhez húzás", "Hip thrust", "Combhajlítás gépen", "Oldalemelés", "Pallof press", "Sárkányrepülés"):
+        yield "match_exercise", n, dict(name=n, exercises=exs)
     yield "food_total", "e1", dict(items=items)
     yield "recipe", "e1", dict(items=items)
     yield "shopping", "twice", dict(items=items + items[:2])

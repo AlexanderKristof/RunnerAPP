@@ -295,3 +295,31 @@ Mérföldkövek (ebben a sorrendben, mindegyik után működő, buildelhető ál
 11. Heti/havi Coach-jelentés, terhelési arány, „Ma” kezdőképernyő véglegesítése.
 
 Minden mérföldkő után frissüljön a README, és legyenek egységtesztek az elemző logikára (hatékonyság, drift, rekordok, kalória- és makrószámítás).
+
+---
+
+# 1.1.0 – elfogadott lista (a felhasználó jóváhagyta)
+
+Mindegyik pont telefonon és PC-n is érvényes, ahol értelmes.
+
+1. **Havi (vagy heti) tervkérdés** értesítéssel: „marad az előző terv, vagy változtatsz?” Változtatásnál végigvezet az újratervezésen.
+2. **Szabadság, ünnep**: tól–ig időszak lazább / sűrűbb / szünet módban; a magyar munkaszüneti napokat magától ismeri.
+3. **Napi kérdés: „Ma futsz?”** Igen → felugró ablak és felolvasás: mai időjárás, öltözködési tanács a korábbi futások hőmérsékletéhez és a „melegem volt / jó volt / fáztam” válaszokhoz képest („tegnap 5 fok volt, ma 9: egy réteggel kevesebb”). Net nélkül kimarad.
+4. **Étrend-dobókocka**: teljes nap a kalóriacélhoz igazítva, étkezésenként is; értelmes, összeállított ételek (étkezésenként kb. 10), nem véletlen alapanyagok. Csak ötlet, külön gombbal naplózható.
+5. **Ma oldal**: legfelül összesítő 7 / 30 nap választóval (statisztikánál is); a PC-n adat nélkül is legyen tartalma.
+6. **Kinézet**: alapból sötét, kék és lila (eltérő árnyalatok), fehér szöveg; állítható színek. Kijelölések egyértelműek. Elsődleges cél kék, másodlagos lila.
+7. **Profil** összecsukható részekkel.
+8. Telefonon a visszalépésnél ne zsugorodjon össze a képernyő.
+9. Futásnál térkép (OpenStreetMap) és a korábban küldött Samsung Health-képeken látott adatok.
+10. **QR-kódos párosítás**: a PC minden címét és a tokent tartalmazza; a telefon az elsőt használja, amelyik válaszol.
+11. **Törlés**: csak a részletes adat (útvonal, másodpercenkénti minták) törlődik; az összesítések, jelentések maradnak. Soha / 90 / 60 / 30 / 15 / 7 nap, alap: 30. **Mentés**: a PC naponta biztonsági mentést tesz egy választott mappába (lehet a Google Drive mappája).
+12. „Melegem volt / jó volt / fáztam” futás után.
+13. Kihagyott edzésnél **rákérdez**, hogy átrendezze-e a hetet.
+14. Hosszabb kihagyás után **rákérdez** (betegség vagy szünet), és hogy könnyebb legyen-e a visszatérés.
+15. Vasárnapi összegzés értesítésben.
+16. Egyéni rekordok; cipőkövetés **dicséretként** és statisztikaként („ebben a cipőben már 300 km”), nem figyelmeztetésként.
+17. Összevetés másokkal: a felhasználó még gondolkodik rajta. Csak bátorító hangnemben, személyes adat küldése nélkül.
+
+### 1.1.0 kiegészítés
+18. A program logója is a kék–lila színvilágban, átrendezett rajzolattal.
+19. Excel-terv beolvasása (PC és telefon): napi terv, edzések, étkezéskódok és a kitöltött oszlopok átvétele a naptárba, az étrendbe és a naplóba. Beolvasás előtt összegzést mutat, és csak jóváhagyásra ment.

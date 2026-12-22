@@ -24,6 +24,10 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 /** A Python-maggal közös esetek (shared/testdata). */
+@Serializable data class SummaryIn(val data: PlanFileData, val today: String)
+@Serializable data class SheetsIn(val sheets: List<SheetData>)
+@Serializable data class MatchIn(val name: String, val exercises: List<ExerciseName>)
+
 class SharedCasesTest {
     @Serializable data class HrIn(val maxHr: Int, val restingHr: Double? = null)
     @Serializable data class PaceIn(val distanceM: Double, val durationS: Double, val avgHr: Double? = null, val maxHr: Int, val restingHr: Double? = null)
@@ -37,6 +41,8 @@ class SharedCasesTest {
     @Serializable data class ReschedIn(val days: List<PlanDay>, val today: String, val done: List<String>, val available: List<Int>)
     @Serializable data class Items(val items: List<FoodAmount>)
     @Serializable data class DayIn(val foods: List<FoodData>, val kcal: Double, val protein: Double, val seed: Long, val fixed: List<FixedItem>? = null)
+    @Serializable data class Span(val from: String, val to: String)
+    @Serializable data class IdeaIn(val foods: List<FoodData>, val slot: String = "", val kcal: Double, val protein: Double = 0.0, val seed: Long, val exclude: List<String> = emptyList())
     @Serializable data class GpxIn(val text: String)
 
     private inline fun <reified I, reified O> f(crossinline g: (I) -> O): (JsonElement) -> JsonElement = { CoreJson.encodeToJsonElement(g(CoreJson.decodeFromJsonElement<I>(it))) }
@@ -82,6 +88,16 @@ class SharedCasesTest {
         "recipe" to f<Items, Per100> { Nutrition.recipePer100(it.items) },
         "generate_day" to f<DayIn, DayMenu?> { Nutrition.generateDay(it.foods, it.kcal, it.protein, it.seed, it.fixed.orEmpty()) },
         "shopping" to f<Items, List<ShoppingItem>> { Nutrition.shopping(it.items) },
+        "holidays" to f<Span, List<Holiday>> { Life.holidays(it.from, it.to) },
+        "weather_at" to { e -> CoreJson.encodeToJsonElement(Life.weatherAt(e.obj().o("hourly")!!, e.obj().d("t")!!)) },
+        "outfit" to f<OutfitInput, Outfit> { Life.outfit(it) },
+        "meal_idea" to f<IdeaIn, MealIdea?> { Life.mealIdea(it.foods, it.slot, it.kcal, it.seed, it.exclude) },
+        "day_ideas" to f<IdeaIn, IdeaDay?> { Life.dayIdeas(it.foods, it.kcal, it.protein, it.seed) },
+        "shoe" to f<ShoeInput, ShoeStats> { Life.shoe(it) },
+        "plan_file" to f<SheetsIn, PlanFileData> { PlanFile.parse(it.sheets) },
+        "plan_summary" to f<SummaryIn, List<String>> { PlanFile.summary(it.data, it.today) },
+        "match_exercise" to f<MatchIn, String?> { PlanFile.matchExercise(it.name, it.exercises) },
+        "questions" to f<QuestionInput, List<Question>> { Life.questions(it) },
         "gpx_parse" to f<GpxIn, ParsedTrack> { Gpx.parse(it.text) },
     )
 

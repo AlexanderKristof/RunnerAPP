@@ -1,3 +1,4 @@
+import copy
 import json
 import os
 import secrets
@@ -5,7 +6,8 @@ import time
 
 from .paths import data_dir
 
-DEFAULTS = {"host": "0.0.0.0", "port": 5000, "token": "", "autostart": False, "theme": "auto", "update_check": True}
+DEFAULTS = {"host": "0.0.0.0", "port": 5000, "token": "", "autostart": False, "theme": "dark", "update_check": True,
+            "scheme": "blue_purple", "look": 1, "keep_days": 30, "backup_dir": "", "backup_done": "", "place": None, "notify": True, "told": {}, "open": ["Személyes adatok", "Cél"]}
 
 
 def config_path():
@@ -14,10 +16,13 @@ def config_path():
 
 def load() -> dict:
     p = config_path()
-    cfg = dict(DEFAULTS)
+    cfg = copy.deepcopy(DEFAULTS)
     if p.exists():
         try:
-            cfg.update({k: v for k, v in json.loads(_retry(lambda: p.read_text("utf-8"))).items() if k in DEFAULTS})
+            old = json.loads(_retry(lambda: p.read_text("utf-8")))
+            cfg.update({k: v for k, v in old.items() if k in DEFAULTS})
+            if "look" not in old:  # az 1.1.0 új kinézete alapból sötét; utána a saját választás marad
+                cfg["theme"] = "dark"
         except (ValueError, AttributeError):  # sérült fájl: félretesszük, és alapbeállításokkal indulunk
             _retry(lambda: os.replace(p, p.with_suffix(".hibas")))
     if not cfg["token"]:

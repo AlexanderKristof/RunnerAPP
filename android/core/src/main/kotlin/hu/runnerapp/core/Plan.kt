@@ -21,7 +21,7 @@ data class PlanHistory(
 @Serializable
 data class PlanInput(
     val weekStart: String, val mode: String, val goal: String, val availableDays: List<Int>, val minutes: Int, val zones: Map<String, List<Int>>, val bounds: List<Int>,
-    val history: PlanHistory, val templates: Map<String, String> = emptyMap(), val edited: List<PlanDay> = emptyList(),
+    val history: PlanHistory, val templates: Map<String, String> = emptyMap(), val edited: List<PlanDay> = emptyList(), val breaks: List<BreakSpan> = emptyList(),
 )
 
 @Serializable data class WeekPlan(val days: List<PlanDay>, val weeklyKm: Double, val notes: List<String>)
@@ -32,6 +32,7 @@ object Planner {
     fun quality(goal: String) = Conf.find("goals", goal)?.b("quality") == true
 
     private fun counts(mode: String, goal: String, n: Int): Pair<Int, Int> {
+        if (n == 0) return 0 to 0
         if (mode == "RUN") return min(n, 5) to 0
         if (mode == "STRENGTH") return 0 to min(n, 5)
         val share = Conf.goal(goal).d("run_share")!!
@@ -40,7 +41,7 @@ object Planner {
         return r to n - r
     }
 
-    private fun weeklyKm(h: PlanHistory, runs: Int): Pair<Double, String> {
+    private fun weeklyKm(h: PlanHistory, runs: Int, soft: Boolean): Pair<Double, String> {
         val past = h.weeksKm.filter { it > 0 }
         if (past.isEmpty()) return rnd(max(2.0, min(h.lastRunKm.nz() ?: 4.0, 8.0)) * 0.9 * runs, 1) to "Kezdő mennyiség a jelenlegi szintedből."
         val last = h.weeksKm.last().nz() ?: past.last()
@@ -48,7 +49,7 @@ object Planner {
         val base = max(min(last, 1.15 * avg), 0.7 * avg)
         val ratio = h.acwr.nz() ?: 1.0
         val (f, why) = when {
-            h.unwell -> 0.5 to "Nem voltál jól: fele mennyiség, csak könnyű futás."
+            h.unwell && !soft -> 0.5 to "Nem voltál jól: fele mennyiség, csak könnyű futás."
             ratio > Conf.v("acwr_high") -> 0.85 to "A terhelési arány ${num(ratio, 2)}, ezért 15%-kal kevesebb."
             h.completion < 0.5 -> 0.9 to "A múlt heti terv kevesebb mint fele készült el: visszaveszünk, nem pótlunk."
             h.weekIndex.mod(Conf.n("cutback_every")) == Conf.n("cutback_every") - 1 && past.size >= 3 -> 1 - Conf.v("cutback_pct") / 100 to "Minden ${num(Conf.v("cutback_every"), 0)}. hét könnyebb, hogy regenerálódj."
@@ -96,9 +97,13 @@ object Planner {
 
     fun generate(inp: PlanInput): WeekPlan {
         val goal = inp.goal
-        val h = inp.history
-        val avail = inp.availableDays.toSortedSet().toMutableList().ifEmpty { mutableListOf(1, 3, 6) }
+        val wanted = inp.availableDays.ifEmpty { listOf(1, 3, 6) }
         val notes = mutableListOf<String>()
+        val modes = (1..7).associateWith { Life.dayFactor(addDays(inp.weekStart, it - 1), inp.breaks) }
+        val avail = (1..7).filter { modes.getValue(it).first.let { m -> m != "OFF" && (it in wanted || m == "MORE") } }.toMutableList()
+        val f = if (avail.isEmpty()) 0.0 else avail.sumOf { modes.getValue(it).second } / avail.size
+        val soft = avail.count { modes.getValue(it).first in Life.SOFT } * 2 >= max(1, avail.size)
+        val h = if (soft) inp.history.copy(unwell = true) else inp.history // csak könnyű futás, de a mennyiséget a szünet szorzója adja
         if (avail.size == 7) {
             avail.remove(5)
             notes += "Heti egy pihenőnap mindig marad."
@@ -107,7 +112,11 @@ object Planner {
         var total = 0.0
         var why = ""
         if (nRun > 0) {
-            weeklyKm(h, nRun).let { total = it.first; why = it.second }
+            weeklyKm(h, max(1, nRun), soft && !inp.history.unwell).let { total = it.first; why = it.second }
+            if (f != 1.0) {
+                total = rnd(total * f, 1)
+                why = "A megadott időszak miatt a szokásos mennyiség ${num(f * 100, 0)}%-a${if (soft) ", csak könnyű futásokkal" else ""}."
+            }
             nRun = max(1, min(nRun, (total / 2.5).toInt())) // futásonként legalább 2,5 km jusson
         }
         val types = runTypes(goal, nRun, h, total)
@@ -160,6 +169,8 @@ object Planner {
             if (i in 0..6) days[i] = PlanDay(e.date, e.type, null, e.templateId, e.runPlan)
         }
         val km = rnd(days.sumOf { it.runPlan?.distanceKm ?: 0.0 }, 1)
+        val off = modes.values.count { it.first == "OFF" }
+        if (off > 0) notes += if (off == 7) "Ezen a héten szünetet tartasz." else "$off nap szünet: azokra nem kerül edzés."
         if (nRun > 0) {
             notes += "Heti terv: ${num(km)} km. $why"
             if (km < 0.9 * total && inp.edited.isEmpty()) notes += "Az emelés cél szerint ${num(total)} km lenne, de egy futás sem nőhet hirtelen, ezért a terv kevesebb."

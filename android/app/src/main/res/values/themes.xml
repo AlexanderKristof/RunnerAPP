@@ -1,4 +1,3 @@
 <resources>
     <style name="Theme.RunnerAPP" parent="android:Theme.Material.Light.NoActionBar" />
-    <color name="icon_bg">#0F5E57</color>
 </resources>

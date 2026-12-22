@@ -1,6 +1,6 @@
 {
  "comment": "A coach, a tervező és az étrend minden küszöbe és listája. Az appban a Beállításokban felülírható; itt az alapértékek vannak.",
- "groups": [{"key": "coach", "label": "Coach: általános"}, {"key": "pace", "label": "Coach: tempó és fáradás"}, {"key": "zones", "label": "Coach: pulzus és zónák"}, {"key": "plan", "label": "Coach: terv és terhelés"}, {"key": "daily", "label": "Coach: napi adatok"}, {"key": "body", "label": "Étrend és testsúly"}, {"key": "strength", "label": "Erőedzés"}, {"key": "model", "label": "Becslések"}],
+ "groups": [{"key": "coach", "label": "Coach: általános"}, {"key": "pace", "label": "Coach: tempó és fáradás"}, {"key": "zones", "label": "Coach: pulzus és zónák"}, {"key": "plan", "label": "Coach: terv és terhelés"}, {"key": "daily", "label": "Coach: napi adatok"}, {"key": "body", "label": "Étrend és testsúly"}, {"key": "strength", "label": "Erőedzés"}, {"key": "model", "label": "Becslések"}, {"key": "life", "label": "Szabadság, visszatérés, időjárás"}],
  "values": {
   "show_top": {"group": "coach", "label": "Ennyi megállapítás látszik alapból", "unit": "db", "value": 5, "min": 3, "max": 6},
   "baseline_days": {"group": "coach", "label": "Személyes alapszint: ennyi nap futásaiból", "unit": "nap", "value": 56, "min": 28, "max": 112},
@@ -96,7 +96,15 @@
   "default_max_hr": {"group": "model", "label": "Maxpulzus, ha kor sincs megadva", "unit": "ütés", "value": 190, "min": 140, "max": 220},
   "default_5k_s": {"group": "model", "label": "5 km-es idő, ha még nincs futás", "unit": "mp", "value": 1950, "min": 900, "max": 3600},
   "stand_kmh": {"group": "model", "label": "Állásnak számít ez alatt", "unit": "km/h", "value": 1.8, "min": 0.5, "max": 3},
-  "walk_kmh": {"group": "model", "label": "Sétának számít ez alatt", "unit": "km/h", "value": 6.666666666666667, "min": 4, "max": 8.5}
+  "walk_kmh": {"group": "model", "label": "Sétának számít ez alatt", "unit": "km/h", "value": 6.666666666666667, "min": 4, "max": 8.5},
+  "light_pct": {"group": "life", "label": "Könnyebb időszak: ennyi marad a heti kilométerből", "unit": "%", "value": 60, "min": 20, "max": 100},
+  "more_pct": {"group": "life", "label": "Több szabadidő: ennyi legyen a heti kilométer", "unit": "%", "value": 110, "min": 100, "max": 140},
+  "return_pct": {"group": "life", "label": "Visszatérés első hete: ennyi a megszokott mennyiségből", "unit": "%", "value": 50, "min": 20, "max": 100},
+  "return_days": {"group": "life", "label": "Visszatérés hossza", "unit": "nap", "value": 14, "min": 7, "max": 42},
+  "away_days": {"group": "life", "label": "Ennyi kihagyott nap után kérdez rá a visszatérésre", "unit": "nap", "value": 12, "min": 5, "max": 60},
+  "feel_step_c": {"group": "life", "label": "Egy „melegem volt” vagy „fáztam” ennyit tolódik az öltözéken", "unit": "°C", "value": 2, "min": 0, "max": 5},
+  "rain_pct": {"group": "life", "label": "Esőre ekkora eséllyel figyelmeztet", "unit": "%", "value": 40, "min": 10, "max": 95},
+  "shoe_step_km": {"group": "life", "label": "Cipő: ennyi kilométerenként jár dicséret", "unit": "km", "value": 100, "min": 25, "max": 500}
  },
  "lists": {
   "run_types": {"label": "Futás- és mozgástípusok", "fields": [{"key": "name", "label": "Név", "type": "text"}, {"key": "load", "label": "Terhelés percenként", "type": "num"}, {"key": "zone_lo", "label": "Célzóna alja", "type": "num"}, {"key": "zone_hi", "label": "Célzóna teteje", "type": "num"}, {"key": "hard", "label": "Kemény", "type": "flag"}, {"key": "steady", "label": "Egyenletes tempójú", "type": "flag"}, {"key": "walk", "label": "Séta jellegű", "type": "flag"}, {"key": "kcal", "label": "kcal / ttkg / km", "type": "num"}, {"key": "pace", "label": "Tempózóna", "type": "choice", "options": ["recovery", "easy", "long", "tempo", "interval", "rep"], "labels": ["regeneráló", "könnyű", "hosszú", "tempó", "intervall", "rövid ismétlés"]}], "new": {"name": "Új típus", "load": 2.5, "zone_lo": 1, "zone_hi": 2, "hard": 0, "steady": 1, "walk": 0, "kcal": 1.036, "pace": "easy"}, "items": [
@@ -108,13 +116,13 @@
     {"code": "RACE", "name": "Verseny", "load": 4.2, "zone_lo": 4, "zone_hi": 5, "hard": 1, "steady": 1, "walk": 0, "kcal": 1.036, "pace": "tempo", "locked": 1},
     {"code": "WALK", "name": "Séta", "load": 1, "zone_lo": 1, "zone_hi": 2, "hard": 0, "steady": 1, "walk": 1, "kcal": 0.6, "pace": "recovery", "locked": 1}
   ]},
-  "meal_slots": {"label": "Étkezések", "fields": [{"key": "name", "label": "Név", "type": "text"}, {"key": "main", "label": "Napi étkezés (hiányát jelzi)", "type": "flag"}], "new": {"name": "Új étkezés", "main": 0}, "items": [
-    {"code": "breakfast", "name": "Reggeli", "main": 1},
-    {"code": "snack1", "name": "Tízórai", "main": 1},
-    {"code": "lunch", "name": "Ebéd", "main": 1},
-    {"code": "snack2", "name": "Uzsonna", "main": 1},
-    {"code": "dinner", "name": "Vacsora", "main": 1},
-    {"code": "extra", "name": "Extra", "main": 0}
+  "meal_slots": {"label": "Étkezések", "fields": [{"key": "name", "label": "Név", "type": "text"}, {"key": "main", "label": "Napi étkezés (hiányát jelzi)", "type": "flag"}, {"key": "share", "label": "A napi kalória ekkora része (%)", "type": "num"}], "new": {"name": "Új étkezés", "main": 0, "share": 10}, "items": [
+    {"code": "breakfast", "name": "Reggeli", "main": 1, "share": 25},
+    {"code": "snack1", "name": "Tízórai", "main": 1, "share": 10},
+    {"code": "lunch", "name": "Ebéd", "main": 1, "share": 31},
+    {"code": "snack2", "name": "Uzsonna", "main": 1, "share": 10},
+    {"code": "dinner", "name": "Vacsora", "main": 1, "share": 24},
+    {"code": "extra", "name": "Extra", "main": 0, "share": 0}
   ]},
   "menu": {"label": "Étrendgenerátor: mi kerül egy étkezésbe", "fields": [{"key": "slot", "label": "Étkezés", "type": "ref", "list": "meal_slots"}, {"key": "role", "label": "Szerep (több: |)", "type": "text"}, {"key": "grams", "label": "Kiinduló gramm", "type": "num"}, {"key": "scale", "label": "Mihez igazodik", "type": "choice", "options": ["p", "c", ""], "labels": ["fehérjecél", "kalóriacél", "rögzített"]}], "new": {"slot": "extra", "role": "fruit", "grams": 120, "scale": ""}, "items": [
     {"code": "m1", "slot": "breakfast", "role": "egg|dairy", "grams": 165, "scale": "p"},
@@ -192,6 +200,61 @@
     {"code": "5000", "name": "5 km", "distance_m": 5000, "record": 1, "predict": 1},
     {"code": "10000", "name": "10 km", "distance_m": 10000, "record": 1, "predict": 1},
     {"code": "21097", "name": "félmaraton", "distance_m": 21097, "record": 1, "predict": 1}
+  ]},
+  "outfits": {"label": "Futóruha hőérzet szerint", "fields": [{"key": "name", "label": "Mit vegyél fel", "type": "text"}, {"key": "max_c", "label": "Eddig a hőérzetig (°C)", "type": "num"}, {"key": "layers", "label": "Rétegek felül", "type": "num"}], "new": {"name": "Új öltözék", "max_c": 10, "layers": 1}, "items": [
+    {"code": "o1", "name": "meleg aláöltözet, középréteg, szélálló kabát, vastag nadrág, sapka és kesztyű", "max_c": -6, "layers": 3},
+    {"code": "o2", "name": "hosszú ujjú aláöltözet, vékony futókabát, hosszú nadrág, sapka és kesztyű", "max_c": 3, "layers": 2},
+    {"code": "o3", "name": "hosszú ujjú futófelső, vékony mellény és hosszú nadrág", "max_c": 7, "layers": 2},
+    {"code": "o4", "name": "egy hosszú ujjú futófelső és hosszú vagy háromnegyedes nadrág", "max_c": 13, "layers": 1},
+    {"code": "o5", "name": "rövid ujjú póló és rövidnadrág", "max_c": 21, "layers": 1},
+    {"code": "o6", "name": "trikó vagy nagyon vékony póló, rövidnadrág és napszemüveg", "max_c": 60, "layers": 1}
+  ]},
+  "meal_ideas": {"label": "Ételötletek (dobókocka)", "fields": [{"key": "name", "label": "Név", "type": "text"}, {"key": "slot", "label": "Étkezés kódja (több: |)", "type": "text"}, {"key": "items", "label": "Gramm és étel (több: |)", "type": "text"}], "new": {"name": "Új ötlet", "slot": "dinner", "items": ""}, "items": [
+    {"code": "i1", "name": "Rántotta pirítóssal", "slot": "breakfast", "items": "165 Tojás, egész | 60 Pirítós (toast) kenyér | 120 Paradicsom | 5 Olívaolaj"},
+    {"code": "i2", "name": "Tükörtojás pirítóssal, hagymával és sonkával", "slot": "breakfast", "items": "110 Tojás, egész | 60 Pirítós (toast) kenyér | 60 Csirkemell sonka | 40 Lilahagyma | 5 Olívaolaj"},
+    {"code": "i3", "name": "Zabkása skyrrel és banánnal", "slot": "breakfast", "items": "50 Zabpehely | 200 Skyr natúr | 120 Banán"},
+    {"code": "i4", "name": "Tojásos tortilla paprikával", "slot": "breakfast", "items": "110 Tojás, egész | 62 Tortilla lap, búza | 150 Görög joghurt 0% | 100 Paprika, TV"},
+    {"code": "i5", "name": "Sonkás-sajtos melegszendvics", "slot": "breakfast", "items": "90 Teljes kiőrlésű kenyér | 75 Csirkemell sonka | 30 Trappista light | 120 Paradicsom"},
+    {"code": "i6", "name": "Túrókrém bogyós gyümölccsel és granolával", "slot": "breakfast", "items": "250 Túró, zsírszegény | 100 Mirelit bogyós gyümölcsmix | 35 Granola"},
+    {"code": "i7", "name": "Gombás omlett pirítóssal", "slot": "breakfast", "items": "165 Tojás, egész | 100 Champignon gomba | 60 Pirítós (toast) kenyér | 5 Olívaolaj"},
+    {"code": "i8", "name": "Füstölt lazacos pirítós krémsajttal", "slot": "breakfast", "items": "60 Pirítós (toast) kenyér | 80 Füstölt lazac | 25 Krémsajt natúr | 100 Kígyóuborka"},
+    {"code": "i9", "name": "Cottage cheese-es kenyér retekkel", "slot": "breakfast", "items": "90 Teljes kiőrlésű kenyér | 180 Cottage cheese | 60 Retek"},
+    {"code": "i10", "name": "Főtt tojás avokádós kenyérrel", "slot": "breakfast", "items": "110 Főtt tojás | 90 Teljes kiőrlésű kenyér | 60 Avokádó | 100 Koktélparadicsom"},
+    {"code": "i11", "name": "Fehérjés zabkása almával", "slot": "breakfast", "items": "60 Zabpehely | 30 Tejsavófehérje por | 200 Tej 1,5% | 120 Alma"},
+    {"code": "i12", "name": "Körözöttes kenyér paprikával", "slot": "breakfast", "items": "90 Rozskenyér | 100 Túró, zsírszegény | 15 Tejföl 12% | 100 Paprika, TV | 20 Újhagyma"},
+    {"code": "i13", "name": "Skyr banánnal", "slot": "snack1|snack2", "items": "250 Skyr natúr | 100 Banán"},
+    {"code": "i14", "name": "Túró Rudi, alma és joghurt", "slot": "snack1|snack2", "items": "30 Túró Rudi | 180 Alma | 150 Görög joghurt 0%"},
+    {"code": "i15", "name": "Görög joghurt mézzel és dióval", "slot": "snack1|snack2", "items": "200 Görög joghurt 0% | 10 Méz | 15 Dió"},
+    {"code": "i16", "name": "Fehérjeturmix banánnal", "slot": "snack1|snack2", "items": "30 Tejsavófehérje por | 250 Tej 1,5% | 80 Banán"},
+    {"code": "i17", "name": "Abonett sonkával és uborkával", "slot": "snack1|snack2", "items": "28 Abonett | 75 Pulykamell sonka | 100 Kígyóuborka"},
+    {"code": "i18", "name": "Cottage cheese paradicsommal", "slot": "snack1|snack2", "items": "180 Cottage cheese | 120 Koktélparadicsom"},
+    {"code": "i19", "name": "Alma mogyoróvajjal és skyrrel", "slot": "snack1|snack2", "items": "180 Alma | 20 Mogyoróvaj | 150 Skyr natúr"},
+    {"code": "i20", "name": "Fehérjepuding málnával", "slot": "snack1|snack2", "items": "200 Fehérjepuding | 125 Málna"},
+    {"code": "i21", "name": "Répa és paprika hummusszal", "slot": "snack1|snack2", "items": "120 Sárgarépa | 100 Paprika, TV | 50 Hummusz"},
+    {"code": "i22", "name": "Kefir egy marék mandulával", "slot": "snack1|snack2", "items": "250 Kefir 2,5% | 20 Mandula"},
+    {"code": "i23", "name": "Tonhalkrémes pirítós", "slot": "snack1|snack2", "items": "30 Pirítós (toast) kenyér | 80 Tonhal sós lében, lecsöpögtetve | 15 Majonéz light"},
+    {"code": "i24", "name": "Puffasztott rizs túrókrémmel és eperrel", "slot": "snack1|snack2", "items": "18 Pufasztott rizs szelet | 150 Túró, zsírszegény | 150 Eper"},
+    {"code": "i25", "name": "Grillcsirke rizzsel és brokkolival", "slot": "lunch|dinner", "items": "200 Csirkemell filé, nyers | 80 Fehér rizs, nyers | 150 Brokkoli | 10 Olívaolaj"},
+    {"code": "i26", "name": "Sült csirkemell burgonyával és uborkasalátával", "slot": "lunch|dinner", "items": "200 Csirkemell filé, nyers | 350 Burgonya, nyers | 150 Uborkasaláta | 10 Olívaolaj"},
+    {"code": "i27", "name": "Csirkepaprikás nokedlivel", "slot": "lunch|dinner", "items": "300 Csirkepaprikás tejföllel | 150 Nokedli | 150 Uborkasaláta"},
+    {"code": "i28", "name": "Bolognai tészta pulykahússal", "slot": "lunch|dinner", "items": "150 Darált pulykahús, nyers | 80 Száraztészta, nyers | 150 Passata | 10 Parmezán"},
+    {"code": "i29", "name": "Marhapörkölt burgonyával", "slot": "lunch|dinner", "items": "250 Marhapörkölt | 300 Burgonya, nyers | 100 Kovászos uborka"},
+    {"code": "i30", "name": "Sült lazac bulgurral és spárgával", "slot": "lunch|dinner", "items": "150 Lazacfilé, nyers | 70 Bulgur, nyers | 150 Spárga"},
+    {"code": "i31", "name": "Wok csirkével és rizzsel", "slot": "lunch|dinner", "items": "200 Csirkemell filé, nyers | 70 Basmati rizs, nyers | 200 Wok zöldségkeverék | 15 Szójaszósz | 10 Olívaolaj"},
+    {"code": "i32", "name": "Chilis bab marhahússal és rizzsel", "slot": "lunch|dinner", "items": "130 Darált marhahús 5%, nyers | 120 Vörösbab, konzerv | 50 Fehér rizs, nyers | 100 Passata"},
+    {"code": "i33", "name": "Rakott karfiol joghurttal", "slot": "lunch|dinner", "items": "400 Rakott karfiol | 150 Görög joghurt 0%"},
+    {"code": "i34", "name": "Pulykasteak édesburgonyával", "slot": "lunch|dinner", "items": "200 Pulykamell filé, nyers | 300 Édesburgonya, nyers | 80 Fejes saláta | 10 Olívaolaj"},
+    {"code": "i35", "name": "Lencsefőzelék grillezett csirkemellel", "slot": "lunch|dinner", "items": "350 Lencsefőzelék | 130 Csirkemell, grillezett"},
+    {"code": "i36", "name": "Sertésszűz kuszkusszal és grillzöldséggel", "slot": "lunch|dinner", "items": "180 Sertésszűz, nyers | 70 Kuszkusz, nyers | 150 Cukkini | 100 Kaliforniai paprika | 10 Olívaolaj"},
+    {"code": "i37", "name": "Gulyásleves kenyérrel, utána skyr", "slot": "lunch", "items": "500 Gulyásleves | 80 Félbarna kenyér | 150 Skyr natúr"},
+    {"code": "i38", "name": "Babgulyás, utána túrókrém", "slot": "lunch", "items": "450 Babgulyás | 150 Túró, zsírszegény"},
+    {"code": "i39", "name": "Töltött paprika burgonyával", "slot": "lunch", "items": "450 Töltött paprika szósszal | 200 Burgonya, főtt"},
+    {"code": "i40", "name": "Tonhalas tortilla zöldséggel", "slot": "dinner", "items": "130 Tonhal sós lében, lecsöpögtetve | 124 Tortilla lap, búza | 100 Paprika, TV | 80 Jégsaláta | 30 Tejföl 12%"},
+    {"code": "i41", "name": "Tonhalas saláta tojással és kenyérrel", "slot": "dinner", "items": "130 Tonhal sós lében, lecsöpögtetve | 110 Főtt tojás | 100 Jégsaláta | 120 Paradicsom | 10 Olívaolaj | 60 Teljes kiőrlésű kenyér"},
+    {"code": "i42", "name": "Caprese pirítóssal és sonkával", "slot": "dinner", "items": "125 Mozzarella light | 200 Paradicsom | 60 Pirítós (toast) kenyér | 60 Csirkemell sonka | 5 Olívaolaj"},
+    {"code": "i43", "name": "Csirkés wrap", "slot": "dinner", "items": "150 Csirkemell, grillezett | 124 Tortilla lap, búza | 80 Jégsaláta | 100 Paradicsom | 30 Tejföl 12%"},
+    {"code": "i44", "name": "Lecsó tojással és kenyérrel", "slot": "dinner", "items": "300 Lecsó | 165 Tojás, egész | 60 Félbarna kenyér"},
+    {"code": "i45", "name": "Görög saláta csirkével és pitával", "slot": "dinner", "items": "150 Csirkemell, grillezett | 50 Feta | 150 Kígyóuborka | 150 Paradicsom | 20 Olívabogyó | 5 Olívaolaj | 50 Pita"}
   ]}
  }
 }

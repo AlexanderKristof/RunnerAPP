@@ -316,6 +316,40 @@ data class SettingRow(
     override var updated_at: String = "", override var deleted: Int = 0, override var dirty: Int = 0,
 ) : Row
 
+@Entity(tableName = "breaks")
+data class BreakRow(
+    @PrimaryKey override val id: String = UUID.randomUUID().toString(),
+    val date_from: String = "",
+    val date_to: String = "",
+    val mode: String = "",
+    val reason: String = "",
+    val note: String = "",
+    override var updated_at: String = "", override var deleted: Int = 0, override var dirty: Int = 0,
+) : Row
+
+@Entity(tableName = "shoes")
+data class Shoe(
+    @PrimaryKey override val id: String = UUID.randomUUID().toString(),
+    val name: String = "",
+    val start_km: Double = 0.0,
+    val retired: Int = 0,
+    val note: String = "",
+    override var updated_at: String = "", override var deleted: Int = 0, override var dirty: Int = 0,
+) : Row
+
+@Entity(tableName = "run_info", indices = [Index("run_id")])
+data class RunInfo(
+    @PrimaryKey override val id: String = UUID.randomUUID().toString(),
+    val run_id: String = "",
+    val temp_c: Double? = null,
+    val feels_c: Double? = null,
+    val wind_kmh: Double? = null,
+    val rain_pct: Double? = null,
+    val feel: Int? = null,
+    val shoe_id: String? = null,
+    override var updated_at: String = "", override var deleted: Int = 0, override var dirty: Int = 0,
+) : Row
+
 @Dao
 interface UpsertDao {
     @Upsert suspend fun put(r: Equipment)
@@ -342,6 +376,9 @@ interface UpsertDao {
     @Upsert suspend fun put(r: CoachReport)
     @Upsert suspend fun put(r: AdviceLog)
     @Upsert suspend fun put(r: SettingRow)
+    @Upsert suspend fun put(r: BreakRow)
+    @Upsert suspend fun put(r: Shoe)
+    @Upsert suspend fun put(r: RunInfo)
 }
 
 suspend fun UpsertDao.putAny(r: Row) = when (r) {
@@ -369,7 +406,10 @@ suspend fun UpsertDao.putAny(r: Row) = when (r) {
     is CoachReport -> put(r)
     is AdviceLog -> put(r)
     is SettingRow -> put(r)
+    is BreakRow -> put(r)
+    is Shoe -> put(r)
+    is RunInfo -> put(r)
     else -> error("ismeretlen sor: ${r::class}")
 }
 
-val SYNC_TABLES = listOf("equipment", "exercises", "workout_templates", "template_items", "plan_days", "workout_sessions", "workout_sets", "runs", "run_points", "run_splits", "foods", "recipes", "recipe_items", "meal_templates", "meal_template_items", "food_logs", "planned_meals", "daily", "profile", "goals", "generated_plans", "coach_reports", "advice_log", "settings")
+val SYNC_TABLES = listOf("equipment", "exercises", "workout_templates", "template_items", "plan_days", "workout_sessions", "workout_sets", "runs", "run_points", "run_splits", "foods", "recipes", "recipe_items", "meal_templates", "meal_template_items", "food_logs", "planned_meals", "daily", "profile", "goals", "generated_plans", "coach_reports", "advice_log", "settings", "breaks", "shoes", "run_info")

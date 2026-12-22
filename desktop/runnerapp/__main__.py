@@ -40,7 +40,7 @@ def main():
     from PySide6.QtNetwork import QLocalServer, QLocalSocket
     from PySide6.QtWidgets import QApplication
 
-    from . import config
+    from . import backup, config
     from .db import Database
     from .paths import data_dir
     from .server import ServerThread, create_app
@@ -70,6 +70,7 @@ def main():
     single.listen("RunnerAPP")
 
     cfg = config.load()
+    backup.apply_staged(data_dir())
     db = Database(f"sqlite:///{data_dir() / 'runnerapp.db'}")
     err, server = "", None
     try:

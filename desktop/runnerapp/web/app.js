@@ -1,8 +1,8 @@
 "use strict";
 // A Python-oldal (views.py) kártyák listáját adja át: render({dark, cards:[…]}). A /go/… hivatkozásokat az ablak kezeli.
-const C = d => ({blue: d ? "#338ced" : "#257de0", orange: "#f47230", aqua: "#00b894", yellow: "#f2a600", magenta: "#d6569b", red: "#ec4747", gray: "#8a8a8a", good: "#0aac23", warn: "#fbb315",
+const C = d => ({blue: d ? "#6f86ff" : "#3f5be0", purple: d ? "#a874f5" : "#7d43d8", orange: "#f47230", aqua: "#00b894", yellow: "#f2a600", magenta: "#d6569b", red: "#ec4747", gray: "#8a8a8a", good: "#0aac23", warn: "#fbb315",
   ink: d ? "#f3f3f3" : "#1b1b1b", muted: d ? "#b9b9b9" : "#5d5d5d", grid: d ? "#3a3a3a" : "#e3e3e3"});
-const ZONES = ["#257de0", "#00b894", "#f2a600", "#f47230", "#ec4747"], RAMP = ["#9dc8f7", "#519ced", "#2370cd", "#1757ac", "#0e3d7e"];
+const ZONES = ["#4d7cf0", "#00b894", "#f2a600", "#f47230", "#ec4747"], RAMP = ["#b9c4ff", "#8b9bff", "#6a6cf2", "#7440d6", "#4c1d95"];
 let last = null, dark = false, charts = [], maps = [], timer = null;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const num = (x, n = 1) => { const s = (Math.floor(x * 10 ** n + 0.5) / 10 ** n).toFixed(n); return (s.includes(".") ? s.replace(/\.?0+$/, "") : s).replace(".", ","); };
@@ -12,18 +12,19 @@ const MON = ["jan.", "febr.", "márc.", "ápr.", "máj.", "jún.", "júl.", "aug
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
 function render(p) {
-  last = p; jump = null; const y = p.keep ? scrollY : 0; dark = !!p.dark; document.body.className = dark ? "dark" : "";
+  last = p; jump = null; const y = p.keep ? scrollY : 0; dark = !!p.dark; document.body.className = dark ? "dark" : ""; for (const [n, v] of Object.entries(p.colors || {})) document.body.style.setProperty("--" + n, v);
   charts.forEach(c => c.dispose()); maps.forEach(m => { m.ro?.disconnect(); m.remove(); }); charts = []; maps = []; clearInterval(timer);
   const root = document.getElementById("page"); root.replaceChildren();
   for (const c of p.cards) {
-    const e = el("section", "card" + (c.accent ? " accent" : "")); e.style.gridColumn = `span ${c.w || 12}`;
+    const e = el("section", "card" + (c.accent ? " accent" : "") + (c.tone ? " " + c.tone : "")); e.style.gridColumn = `span ${c.w || 12}`;
     if (c.title) e.append(el("h2", "", esc(c.title)));
     root.append(e); (c.parts || [c]).forEach(x => K[x.kind](e, x));
   }
   window.scrollTo(0, y); document.title = "kész";
 }
 
-const row = r => `<${r.link ? `a href="/go/${esc(r.link)}"` : "div"} class="row"><div>${esc(r.title)}${r.sub ? `<small>${esc(r.sub)}</small>` : ""}</div>${r.right != null ? `<b>${esc(r.right)}</b>` : ""}</${r.link ? "a" : "div"}>`;
+const acts = r => (r.acts || []).map(([t, l, h]) => `<a class="btn mini" title="${esc(h)}" aria-label="${esc(h)}" href="/go/${esc(l)}">${esc(t)}</a>`).join("");
+const row = r => `<${r.link ? `a href="/go/${esc(r.link)}"` : "div"} class="row"><div>${esc(r.title)}${r.sub ? `<small>${esc(r.sub)}</small>` : ""}</div>${r.right != null ? `<b>${esc(r.right)}</b>` : ""}${acts(r)}</${r.link ? "a" : "div"}>`;
 // Egy megállapítás: a szöveg a hozzá tartozó szakaszra ugrik, a „Miért?” kinyitja az indoklást.
 function found(f) {
   const x = el("div", "find " + f.severity, `<i>${{good: "✓", info: "i", num: "#"}[f.severity] || "!"}</i><div><span>${esc(f.text)}</span>${f.why ? `<details><summary>Miért?</summary><small>${esc(f.why)}</small></details>` : ""}</div>`);
@@ -55,6 +56,9 @@ const K = {
   list: (e, c) => e.append(el("div", "", c.rows.map(row).join("") || `<p class="muted">${esc(c.empty || "Még nincs adat.")}</p>`)),
   table: (e, c) => e.append(el("div", "scroll", "<table>" + `<tr>${c.head.map(h => `<th>${esc(h)}</th>`).join("")}</tr>` + c.rows.map((r, i) => `<tr${c.keys ? ` data-key="${esc(c.keys[i])}"` : ""}>${r.map(x => `<td>${esc(x)}</td>`).join("")}</tr>`).join("") + "</table>")),
   actions: (e, c) => e.append(el("div", "tools", c.items.map(([t, l, p]) => `<a class="btn${p ? " primary" : ""}" href="/go/${esc(l)}">${esc(t)}</a>`).join(""))),
+  goals: (e, c) => e.append(el("div", "", c.items.map(([t, k, l]) => `<a class="tag ${k}" href="/go/${esc(l)}">${esc(t)}</a>`).join(""))),
+  pick: (e, c) => e.append(el("div", "tools", (c.label ? `<span class="muted">${esc(c.label)}</span>` : "") + c.items.map(([t, l, on]) => `<a class="btn pick${on ? " on" : ""}"${on ? ' aria-current="true"' : ""} href="/go/${esc(l)}">${on ? "✓ " : ""}${esc(t)}</a>`).join(""))),
+  select(e, c) { const s = el("select", "", c.items.map(([t, l, v]) => `<option value="${esc(l)}"${v === c.value ? " selected" : ""}>${esc(t)}</option>`).join("")); s.setAttribute("aria-label", "Időszak"); s.onchange = () => location.href = "/go/" + s.value; const h = e.querySelector("h2"); if (h) { h.replaceChildren(s); h.className = "pickhead"; } else e.append(s); },
   bars: (e, c) => c.items.forEach(b => e.append(el("div", "bar", `<div>${esc(b.label)}<span>${num(b.value, 0)} / ${num(b.goal, 0)} ${esc(b.unit)}</span></div><u><i style="width:${Math.min(100, b.value / Math.max(1, b.goal) * 100)}%;background:${C(dark)[b.color || "blue"]}"></i></u>`))),
   heat: (e, c) => { const hi = Math.max(1, ...c.days.map(d => d[1])); e.append(el("div", "heat", c.days.map(([d, v]) => `<i title="${esc(huDay(d))}: terhelés ${num(v, 0)}"${v > 0 ? ` style="background:${(dark ? [...RAMP].reverse() : RAMP)[Math.min(4, Math.floor(v / hi * 5))]}"` : ""}></i>`).join(""))); },
   chart: (e, c) => { if (c.name) e.append(el("h3", "", esc(c.name))); mkChart(e, c); },

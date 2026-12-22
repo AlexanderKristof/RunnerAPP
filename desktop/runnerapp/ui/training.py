@@ -1,10 +1,12 @@
 """Edzés: heti terv, sablonszerkesztő, naplózott edzések, gyakorlatok."""
+import pathlib
+
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QGridLayout, QWidget
+from PySide6.QtWidgets import QFileDialog, QGridLayout, QWidget
 from qfluentwidgets import BodyLabel, CaptionLabel, CardWidget, FluentIcon as I, ListWidget, SearchLineEdit, SmoothScrollArea, StrongBodyLabel, SubtitleLabel, TransparentToolButton
 
 from .. import views
-from ..core import conf, plan, profile
+from ..core import conf, plan, planfile, profile
 from ..core.util import add_days
 from ..store import js, monday, today
 from .common import Picker, Split, Tab, Tabs, Web, ask_text, combo, confirm, dbl, fill, info, selected, spin, table
@@ -24,6 +26,7 @@ class PlanTab(Tab):
         self.label = SubtitleLabel("", self)
         self.bar.addWidget(self.label)
         self.bar.addStretch(1)
+        self.button("Excel-terv", self.load, I.FOLDER)
         self.button("Terv készítése", self.generate, I.SYNC, True)
         area = SmoothScrollArea(self)
         area.setWidgetResizable(True)
@@ -43,6 +46,25 @@ class PlanTab(Tab):
         w = self.st.generate_week(self.start)
         info(self, "Elkészült a heti terv. A kézzel módosított napok megmaradtak." if w else "Előbb töltsd ki a profilodat és a célodat.", bool(w))
         self.refresh()
+
+    def load(self):
+        f, _ = QFileDialog.getOpenFileName(self, "Melyik tervet olvassam be?", "", "Excel-táblázat (*.xlsx)")
+        if f:
+            self.load_file(f)
+
+    def load_file(self, f):
+        try:
+            p = planfile.parse(planfile.read(pathlib.Path(f).read_bytes()))
+        except (ValueError, OSError) as e:
+            return info(self, f"Nem sikerült: {e}", False)
+        text = "\n".join(planfile.summary({"data": p, "today": today()}))
+        if not p["days"]:
+            return info(self, text, False)
+        if confirm(self, "Beolvassam ezt a tervet?", text + "\n\nAz érintett napok mostani terve és étrendje erre cserélődik. Az elvégzett napok megmaradnak.", "Beolvasás"):
+            self.st.import_plan(p)
+            self.start = monday(max(today(), p["days"][0]["date"]) if p["days"][-1]["date"] >= today() else p["days"][-1]["date"])
+            info(self, "A terv bekerült a naptárba és az étrendbe.")
+            self.refresh()
 
     def set_day(self, d, value, km):
         kind, x = value.split(":", 1)

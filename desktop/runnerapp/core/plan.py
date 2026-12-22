@@ -1,5 +1,5 @@
 """Heti terv generálása és alkalmazkodása."""
-from . import conf
+from . import conf, life
 from .profile import hr_band
 from .util import add_days, days_between, num, rint, rnd
 
@@ -11,6 +11,8 @@ def quality(goal):
 
 
 def _counts(mode, goal, n):
+    if n == 0:
+        return 0, 0
     if mode == "RUN":
         return min(n, 5), 0
     if mode == "STRENGTH":
@@ -30,7 +32,7 @@ def weekly_km(h, runs):
     last = h["weeks_km"][-1] or past[-1]
     base = min(last, 1.15 * sum(past[-4:]) / len(past[-4:]))  # egy kiugró hétre nem építünk
     base = max(base, 0.7 * sum(past[-4:]) / len(past[-4:]))
-    if h.get("unwell"):
+    if h.get("unwell") and not h.get("soft"):
         f, why = 0.5, "Nem voltál jól: fele mennyiség, csak könnyű futás."
     elif (h.get("acwr") or 1.0) > v("acwr_high"):
         f, why = 0.85, f"A terhelési arány {num(h['acwr'], 2)}, ezért 15%-kal kevesebb."
@@ -99,16 +101,25 @@ def _run_types(goal, n, h, total):
 
 
 def generate(inp):
-    """inp: week_start (hétfő), mode, goal, available_days [1–7], minutes, zones (tempózónák), bounds, history, templates {kód: id},
+    """inp: week_start (hétfő), mode, goal, available_days [1–7], minutes, zones (tempózónák), bounds, history, templates {kód: id}, breaks [{date_from, date_to, mode}],
     edited [{date, …}] (kézzel módosított napok, ezek maradnak). -> {days, weekly_km, notes}"""
     ws, goal, h = inp["week_start"], inp["goal"], inp["history"]
     avail = sorted(set(inp["available_days"])) or [1, 3, 6]
     notes = []
+    breaks = inp.get("breaks") or []
+    modes = {i + 1: life.day_factor(add_days(ws, i), breaks) for i in range(7)}
+    avail = [d for d in range(1, 8) if modes[d][0] != "OFF" and (d in avail or modes[d][0] == "MORE")]
+    f = sum(modes[d][1] for d in avail) / len(avail) if avail else 0.0
+    soft = sum(modes[d][0] in life.SOFT for d in avail) * 2 >= max(1, len(avail))
+    if soft:
+        h = {**h, "unwell": True, "soft": not h.get("unwell")}  # csak könnyű futás, de a mennyiséget a szünet szorzója adja
     if len(avail) == 7:
         avail.remove(5)
         notes.append("Heti egy pihenőnap mindig marad.")
     n_run, n_str = _counts(inp["mode"], goal, len(avail))
     total, why = weekly_km(h, max(1, n_run)) if n_run else (0.0, "")
+    if n_run and f != 1:
+        total, why = rnd(total * f, 1), f"A megadott időszak miatt a szokásos mennyiség {num(f * 100, 0)}%-a{', csak könnyű futásokkal' if soft else ''}."
     if n_run:
         n_run = max(1, min(n_run, int(total // 2.5)))  # futásonként legalább 2,5 km jusson
     types = _run_types(goal, n_run, h, total)
@@ -168,6 +179,9 @@ def generate(inp):
         if 0 <= i < 7:
             days[i] = {"date": e["date"], "type": e["type"], "template": None, "template_id": e.get("template_id"), "run_plan": e.get("run_plan")}
     km = rnd(sum(d["run_plan"]["distance_km"] for d in days if d["run_plan"]), 1)
+    off = sum(m == "OFF" for m, _ in modes.values())
+    if off:
+        notes.append("Ezen a héten szünetet tartasz." if off == 7 else f"{off} nap szünet: azokra nem kerül edzés.")
     if n_run:
         notes.append(f"Heti terv: {num(km)} km. {why}")
         if km < 0.9 * total and not inp.get("edited"):

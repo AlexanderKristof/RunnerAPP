@@ -1,16 +1,17 @@
 """Közös felületelemek: webes nézet, táblázat, ablakok, háttérfeladat."""
 import json
 
-from PySide6.QtCore import QLocale, QObject, QPoint, QRect, QRunnable, QSize, Qt, QThreadPool, QTimer, QUrl, Signal
+from PySide6.QtCore import QDate, QLocale, QObject, QPoint, QRect, QRunnable, QSize, Qt, QThreadPool, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWebEngineCore import QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QAbstractItemView, QGridLayout, QHBoxLayout, QHeaderView, QLayout, QSplitter, QTableWidgetItem, QVBoxLayout, QWidget, QWidgetItem
-from qfluentwidgets import (BodyLabel, CaptionLabel, ComboBox, CompactDoubleSpinBox, FluentIcon, InfoBar, InfoBarManager, InfoBarPosition, LineEdit, ListWidget, MessageBox, MessageBoxBase, PrimaryPushButton, PushButton, SearchLineEdit,
+from qfluentwidgets import (BodyLabel, CaptionLabel, CheckBox, ComboBox, CompactDoubleSpinBox, DateEdit, FlowLayout, FluentIcon, InfoBar, InfoBarManager, InfoBarPosition, LineEdit, ListWidget, MessageBox, MessageBoxBase, PrimaryPushButton, PushButton, SearchLineEdit,
                             SegmentedWidget, SubtitleLabel, TableWidget, TitleLabel, TransparentToolButton, isDarkTheme)
 from PySide6.QtWidgets import QStackedWidget
 
 from .. import views
+from . import theme
 
 QLocale.setDefault(QLocale(QLocale.Language.Hungarian, QLocale.Country.Hungary))  # tizedesvessző a számmezőkben
 
@@ -52,6 +53,8 @@ def confirm(w, title, text, yes="Törlés") -> bool:
     m = MessageBox(title, text, w.window())
     m.yesButton.setText(yes)
     m.cancelButton.setText("Mégse")
+    theme.button(m.yesButton)
+    theme.button(m.cancelButton)
     return bool(m.exec())
 
 
@@ -121,7 +124,7 @@ class Web(QWebEngineView):
         self.load(QUrl(self.base))
 
     def _bg(self):
-        self.page().setBackgroundColor(QColor("#272727" if isDarkTheme() else "#f9f9f9"))
+        self.page().setBackgroundColor(QColor(theme.colors()["bg"]))
 
     def _loaded(self, ok):
         self.ready = ok
@@ -132,7 +135,7 @@ class Web(QWebEngineView):
         self.cards = cards
         self._bg()
         if self.ready:
-            self.page().runJavaScript("render(%s)" % json.dumps({"dark": isDarkTheme(), "cards": cards, "keep": keep}))
+            self.page().runJavaScript("render(%s)" % json.dumps({"dark": isDarkTheme(), "cards": cards, "keep": keep, "colors": theme.colors()}))
 
 
 class Bar(QLayout):
@@ -294,8 +297,10 @@ class Page(QWidget):
 
     def button(self, text, f, icon=None, primary=False, layout=None):
         cls = PrimaryPushButton if primary else PushButton
+        if primary and icon:
+            icon = icon.colored(QColor("white"), QColor("white"))
         b = cls(icon, text, self) if icon else cls(text, self)
-        b.clicked.connect(lambda: f())
+        theme.button(b).clicked.connect(lambda: f())
         (layout or self.head).addWidget(b)
         return b
 
@@ -473,7 +478,16 @@ def selected(t):
     return i.data(Qt.ItemDataRole.UserRole) if i else None
 
 
-class Picker(MessageBoxBase):
+class Dialog(MessageBoxBase):
+    """Ablak a színvilág gombjaival."""
+
+    def __init__(self, win):
+        super().__init__(win)
+        theme.button(self.yesButton)
+        theme.button(self.cancelButton)
+
+
+class Picker(Dialog):
     """Kereshető lista; items: [(érték, szöveg)], amount: mennyiségmező (címke, alapérték függvénye)."""
 
     def __init__(self, win, title, items, amount=None, slots=None, slot=None, online=None):
@@ -502,7 +516,7 @@ class Picker(MessageBoxBase):
         row.addStretch(1)
         if online:
             self.ob = PushButton(FluentIcon.GLOBE, "Keresés az Open Food Facts-ban", self)
-            self.ob.clicked.connect(lambda: online(self))
+            theme.button(self.ob).clicked.connect(lambda: online(self))
             row.addWidget(self.ob)
         self.yesButton.setText("Hozzáadás")
         self.cancelButton.setText("Mégse")
@@ -528,7 +542,7 @@ class Picker(MessageBoxBase):
         return self.value() is not None
 
 
-class Form(MessageBoxBase):
+class Form(Dialog):
     """Egyszerű űrlap; fields: [(kulcs, címke, widget)]"""
 
     def __init__(self, win, title, fields, check=None, yes="Mentés"):
@@ -558,6 +572,31 @@ class Form(MessageBoxBase):
         self.err.setVisible(bool(e))
         self.err.setText(e or "")
         return not e
+
+
+class Checks(QWidget):
+    """Több választható elem egy űrlapmezőben."""
+
+    def __init__(self, items, on=()):
+        super().__init__()
+        f = FlowLayout(self)
+        f.setContentsMargins(0, 0, 0, 0)
+        f.setHorizontalSpacing(16)
+        self.box = {}
+        for k, t in items:
+            self.box[k] = CheckBox(t, self)
+            self.box[k].setChecked(k in on)
+            f.addWidget(self.box[k])
+
+    def value(self):
+        return [k for k, c in self.box.items() if c.isChecked()]
+
+
+def date_edit(d=None):
+    w = DateEdit()
+    w.setDisplayFormat("yyyy. MM. dd.")
+    w.setDate(QDate.fromString(d, "yyyy-MM-dd") if d else QDate.currentDate())
+    return w
 
 
 def line(text="", hint=""):

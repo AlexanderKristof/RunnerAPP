@@ -8,11 +8,11 @@ NULLABLE = {  # a többi oszlop NOT NULL, üres alapértékkel
     "workout_sets": "reps weight_kg duration_s distance_m rir", "runs": "avg_hr max_hr avg_cadence steps elevation_gain_m kcal source_id",
     "run_splits": "avg_hr avg_cadence", "foods": "barcode portion_label", "food_logs": "food_id recipe_id",
     "daily": "weight_kg steps sleep_min resting_hr bloat_1_5", "profile": "body_fat_pct resting_hr max_hr last_run", "goals": "target_event",
-    "coach_reports": "ref_id ai_text", "advice_log": "related_id",
+    "run_info": "temp_c feels_c wind_kmh rain_pct feel shoe_id", "coach_reports": "ref_id ai_text", "advice_log": "related_id",
 }
 INDEX = {"template_items": "template_id", "workout_sets": "session_id exercise_id", "run_points": "run_id", "run_splits": "run_id", "food_logs": "date", "plan_days": "date",
-         "daily": "date", "recipe_items": "recipe_id", "meal_template_items": "meal_template_id", "coach_reports": "ref_id", "foods": "barcode", "planned_meals": "date"}
-NAMES = {"equipment": "Equipment", "daily": "Daily", "profile": "ProfileRow", "advice_log": "AdviceLog", "goals": "Goal", "plan_days": "PlanRow", "settings": "SettingRow"}
+         "daily": "date", "recipe_items": "recipe_id", "meal_template_items": "meal_template_id", "coach_reports": "ref_id", "foods": "barcode", "planned_meals": "date", "run_info": "run_id"}
+NAMES = {"equipment": "Equipment", "daily": "Daily", "profile": "ProfileRow", "advice_log": "AdviceLog", "goals": "Goal", "plan_days": "PlanRow", "settings": "SettingRow", "breaks": "BreakRow", "shoes": "Shoe", "run_info": "RunInfo"}
 KT = {"text": ("String", '""'), "int": ("Int", "0"), "real": ("Double", "0.0")}
 
 

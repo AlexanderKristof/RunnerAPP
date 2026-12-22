@@ -25,6 +25,9 @@
     "generated_plans": {"week_start": "text", "goal_snapshot": "text", "days": "text", "version": "int"},
     "coach_reports": {"date": "text", "scope": "text", "ref_id": "text", "metrics": "text", "findings": "text", "ai_text": "text"},
     "advice_log": {"date": "text", "rule_id": "text", "text": "text", "related_id": "text"},
-    "settings": {"key": "text", "value": "text"}
+    "settings": {"key": "text", "value": "text"},
+    "breaks": {"date_from": "text", "date_to": "text", "mode": "text", "reason": "text", "note": "text"},
+    "shoes": {"name": "text", "start_km": "real", "retired": "int", "note": "text"},
+    "run_info": {"run_id": "text", "temp_c": "real", "feels_c": "real", "wind_kmh": "real", "rain_pct": "real", "feel": "int", "shoe_id": "text"}
   }
 }

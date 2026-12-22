@@ -3,13 +3,14 @@ import random
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QGridLayout
-from qfluentwidgets import Action, BodyLabel, CaptionLabel, FluentIcon as I, ListWidget, ProgressBar, RoundMenu, SearchLineEdit, SubtitleLabel, TransparentToolButton
+from qfluentwidgets import Action, BodyLabel, CaptionLabel, FluentIcon as I, ListWidget, ProgressBar, PushButton, RoundMenu, SearchLineEdit, SubtitleLabel, TransparentToolButton
 
 from .. import off, views
 from ..core import nutrition
 from ..core.util import add_days, num, rint
 from ..store import slots, today
-from .common import Form, Picker, Split, Tab, Tabs, WebTab, background, combo, confirm, dbl, fill, info, line, selected, spin, table
+from . import theme
+from .common import Dialog, Form, Picker, Split, Tab, Tabs, WebTab, background, combo, confirm, dbl, fill, info, line, selected, spin, table
 
 NUT = ("kcal_100g", "protein_100g", "carbs_100g", "fat_100g", "fiber_100g", "salt_100g")
 
@@ -79,10 +80,45 @@ class DayTab(Tab):
         self.refresh()
 
 
+class Dice(Dialog):
+    """Ételötlet egy étkezésre; csak a „Naplózom” gomb ment."""
+
+    def __init__(self, win, st, slot):
+        super().__init__(win)
+        self.st, self.seen, self.meal = st, [], None
+        self.viewLayout.addWidget(SubtitleLabel("Mit ennél?", self))
+        self.slot = combo(self, slots(), slot, lambda _: self.roll(True))
+        self.viewLayout.addWidget(self.slot)
+        self.name, self.what = BodyLabel("", self), CaptionLabel("", self)
+        for x in (self.name, self.what):
+            x.setWordWrap(True)
+            self.viewLayout.addWidget(x)
+        again = theme.button(PushButton("🎲 Másikat", self))
+        again.clicked.connect(lambda: self.roll())
+        self.viewLayout.addWidget(again)
+        self.widget.setMinimumWidth(min(440, win.width() - 80))
+        self.yesButton.setText("Naplózom")
+        self.cancelButton.setText("Csak ötlet volt")
+        self.roll()
+
+    def roll(self, fresh=False):
+        self.seen = [] if fresh else self.seen
+        self.meal = self.st.meal_idea(self.slot.currentData(), random.randrange(1 << 30), self.seen)
+        self.yesButton.setEnabled(bool(self.meal))
+        if not self.meal:
+            self.name.setText("Ehhez az étkezéshez nincs ötletem.")
+            return self.what.setText("")
+        self.seen = (self.seen + [self.meal["code"]])[-6:]
+        t = self.meal["totals"]
+        self.name.setText(self.meal["name"])
+        self.what.setText(", ".join(f"{x['name']} {num(x['grams'], 0)} g" for x in self.meal["items"]) + f"\n{num(t['kcal'], 0)} kcal, {num(t['protein'], 0)} g fehérje")
+
+
 class LogTab(DayTab):
     def __init__(self, page):
         super().__init__(page)
         self.button("Étel hozzáadása", self.add, I.ADD, True)
+        self.button("🎲 Ötlet", self.dice)
         self.tpl = self.button("Étkezés-sablon", self.template, I.DICTIONARY_ADD)
         self.button("Mentés sablonként", self.save_template, I.SAVE)
         self.button("Tegnapi másolása", self.copy, I.COPY)
@@ -136,6 +172,12 @@ class LogTab(DayTab):
     def add(self):
         if r := pick_food(self, "Étel hozzáadása", slot=self.slot()):
             self.st.db.put("food_logs", {"date": self.date, "slot": r[3], r[0]: r[1], "grams": r[2]})
+            self.refresh()
+
+    def dice(self):
+        d = Dice(self.window(), self.st, self.slot())
+        if d.exec() and d.meal:
+            self.st.log_idea(d.meal, self.date)
             self.refresh()
 
     def template(self):

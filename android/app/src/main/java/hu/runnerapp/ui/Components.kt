@@ -1,5 +1,12 @@
 package hu.runnerapp.ui
 
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -187,6 +194,23 @@ fun FoldTile(id: String, title: String, note: String? = null, content: @Composab
         // a tartalom a fejléc alól csúszik elő, mint egy fiók
         AnimatedVisibility(!shut, enter = expandVertically(spring(0.85f, Spring.StiffnessMediumLow), Alignment.Bottom) + fadeIn(tween(200)), exit = shrinkVertically(spring(1f, Spring.StiffnessMediumLow), Alignment.Bottom) + fadeOut(tween(160))) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        }
+    }
+}
+
+/** Rövid visszajelzés; külön példány, hogy ugyanaz a szöveg kétszer is megjelenhessen. */
+class Note(val text: String)
+
+/** Üveges, lekerekített üzenet a képernyő tetején, az állapotsor alatt; magától vagy koppintásra eltűnik. */
+@Composable
+fun NoteHost(note: Note?, modifier: Modifier = Modifier, onDone: () -> Unit) {
+    var last by remember { mutableStateOf(note) }; if (note != null) last = note
+    LaunchedEffect(note) { if (note != null) { kotlinx.coroutines.delay(3000L + note.text.length * 40L); onDone() } }
+    AnimatedVisibility(note != null, modifier, enter = slideInVertically(spring(0.75f, Spring.StiffnessMediumLow)) { -it } + fadeIn(), exit = slideOutVertically(tween(220)) { -it } + fadeOut(tween(200))) {
+        val a = LocalAccent.current; val shape = RoundedCornerShape(24.dp)
+        Row(Modifier.statusBarsPadding().padding(16.dp, 8.dp).widthIn(max = 520.dp).shadow(12.dp, shape).clip(shape).background(MaterialTheme.colorScheme.surface).background(Brush.horizontalGradient(listOf(a.strong.copy(0.88f), a.strong2.copy(0.88f))))
+            .background(Brush.verticalGradient(listOf(Color.White.copy(0.16f), Color.Transparent))).border(1.dp, Color.White.copy(0.28f), shape).clickable(onClick = onDone).semantics { liveRegion = LiveRegionMode.Polite }.padding(20.dp, 14.dp)) {
+            Text(last?.text.orEmpty(), color = a.on, style = MaterialTheme.typography.bodyLarge)
         }
     }
 }

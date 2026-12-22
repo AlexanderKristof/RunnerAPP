@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -24,7 +25,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import kotlinx.coroutines.launch
 
 private val TABS = listOf(Triple("today", "Ma", Icons.Rounded.WbSunny), Triple("train", "Edzés", Icons.Rounded.FitnessCenter), Triple("runs", "Futás", Icons.AutoMirrored.Rounded.DirectionsRun),
     Triple("coach", "Coach", Icons.Rounded.Insights), Triple("food", "Étrend", Icons.Rounded.Restaurant))
@@ -44,8 +44,7 @@ fun Root(start: String = "today", goto: MutableState<String?> = remember { mutab
 private fun Main(start: String, goto: MutableState<String?>) {
     val app = app(); val nav = rememberNavController()
     fun go(r: String) = nav.navigate(r) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
-    val snack = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+    var note by remember { mutableStateOf<Note?>(null) }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     LaunchedEffect(goto.value, route) { if (route != null) goto.value?.let { g ->
@@ -57,9 +56,9 @@ private fun Main(start: String, goto: MutableState<String?>) {
     val config by repo.config.collectAsStateWithLifecycle()
     LaunchedEffect(repo) { repo.dao.overrides().collect { repo.applyConfig(it) } } // szinkronnal érkezett módosításnál is
     val size = windowSize()
-    CompositionLocalProvider(LocalConfig provides config, LocalNav provides nav, LocalSnack provides { t -> scope.launch { snack.currentSnackbarData?.dismiss(); snack.showSnackbar(t) } }) {
-        Scaffold(
-            snackbarHost = { SnackbarHost(snack) }, contentWindowInsets = WindowInsets(0.dp),
+    CompositionLocalProvider(LocalConfig provides config, LocalNav provides nav, LocalSnack provides { t -> note = Note(t) }) {
+        Box { Scaffold(
+            contentWindowInsets = WindowInsets(0.dp),
             bottomBar = {
                 if (!size.rail && (route == null || TABS.any { it.first == route })) SlidingPill(tab(route), 64.dp, 32.dp, Modifier.background(MaterialTheme.colorScheme.surfaceContainer)) { mark ->
                     NavigationBar(containerColor = Color.Transparent) {
@@ -118,6 +117,7 @@ private fun Main(start: String, goto: MutableState<String?>) {
             }
             }
         }
+        NoteHost(note, Modifier.align(Alignment.TopCenter)) { note = null } }
     }
 }
 

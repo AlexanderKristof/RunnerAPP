@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -24,6 +25,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -123,7 +125,24 @@ object Alarms {
         set(ctx, at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), intent(ctx, false))
     }
 
-    fun test(ctx: Context) = set(ctx, System.currentTimeMillis() + 10_000, intent(ctx, true))
+    /** A próba állapota: 0 = nincs, ASK = lement, megkérdezzük az eredményét, egyébként az az időpont, amikor jelezni fog. */
+    val trial = MutableStateFlow(0L)
+    const val ASK = -1L
+    private const val STUCK = 60_000L // ha a rendszer elnyelte az időzítést, ennyi után újra lehet próbálni
+
+    /** Egyszerre csak egy próba futhat: amíg az előző nem ért véget, az újabb koppintás nem csinál semmit. */
+    fun test(ctx: Context, now: Long = System.currentTimeMillis()): Boolean {
+        val old = trial.value
+        if (old > 0 && now < old + STUCK || !trial.compareAndSet(old, now + 10_000)) return false
+        set(ctx, now + 10_000, intent(ctx, true)); return true
+    }
+
+    /** Ami a telefonon elnyomhatja az óra rezgését is; null, ha nincs ilyen. */
+    fun muted(ctx: Context): String? = when {
+        ctx.getSystemService(NotificationManager::class.java).currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL -> "A telefonodon be van kapcsolva a Ne zavarjanak: ilyenkor az óra is néma maradhat."
+        ctx.getSystemService(AudioManager::class.java).ringerMode == AudioManager.RINGER_MODE_SILENT -> "A telefonod most némítva van, és ez az óra rezgését is elnyomhatja. Tedd rezgőre: a gyorsbeállításoknál a hangszóró ikon."
+        else -> null
+    }
 
     const val TEST = "hu.runnerapp.PROBA"; const val TICK = "hu.runnerapp.EMLEKEZTETO"
 }
@@ -134,7 +153,7 @@ class AlarmReceiver : BroadcastReceiver() {
         val app = ctx.applicationContext as App; val r = goAsync()
         app.scope.launch {
             try {
-                if (i.action == Alarms.TEST) Alarms.show(app, app.settings.value, "proba", "Próba értesítés", "Ha ezt az órádon érezted, minden rendben.", "today")
+                if (i.action == Alarms.TEST) try { Alarms.show(app, app.settings.value, "proba", "Próba értesítés", "Ha ezt az órádon érezted, minden rendben.", "today") } finally { Alarms.trial.value = Alarms.ASK }
                 else { Alarms.schedule(app, app.settings.value); if (i.action == Alarms.TICK) { Alarms.run(app); Reminders.run(app) } }
             } finally { r.finish() }
         }

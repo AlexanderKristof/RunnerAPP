@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import hu.runnerapp.data.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val DAY = listOf("H", "K", "Sze", "Cs", "P", "Szo", "V")
@@ -50,8 +51,13 @@ fun RemindTile() {
         Text("Hogyan jelezzen?", style = MaterialTheme.typography.titleSmall)
         ChipFlow(listOf("watch" to "Csak az óra rezeg", "phone" to "A telefon is rezeg", "sound" to "Hanggal"), { p.alarmMode == it }) { v -> put { it.copy(alarmMode = v) } }
         SwitchRow("Erősebb jelzés", "Az emlékeztető háromszor egymás után jelez", p.alarmStrong) { v -> put { it.copy(alarmStrong = v) } }
-        BigButton("Próba 10 másodperc múlva", icon = Icons.Rounded.Watch, enabled = can, tonal = true) { Alarms.test(ctx); snack("Zárd le a telefont, és figyeld az órát.") }
-        Muted("Ha az óra nem rezeg: a Galaxy Wearable appban az értesítéseknél kapcsold be a RunnerAPP-ot, és nézd meg, hogy az órán nincs-e bekapcsolva a Ne zavarjanak.")
+        val trial by Alarms.trial.collectAsStateWithLifecycle(); var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+        LaunchedEffect(trial) { while (trial > 0) { now = System.currentTimeMillis(); delay(500) } }
+        val left = (trial - now + 999) / 1000; val busy = trial > 0 && left > -60
+        fun start() { if (Alarms.test(ctx)) { now = System.currentTimeMillis(); snack("Zárd le a telefont, és figyeld az órát.") } }
+        BigButton(if (!busy) "Próba 10 másodperc múlva" else if (left > 0) "Jelzés $left másodperc múlva" else "Most jelez…", icon = Icons.Rounded.Watch, enabled = can && !busy, tonal = true) { start() }
+        remember(trial, p) { Alarms.muted(ctx) }?.let { Text(it, color = MaterialTheme.colorScheme.tertiary) }
+        if (trial == Alarms.ASK) TrialSheet({ Alarms.trial.value = 0 }, { put { it.copy(alarmMode = "phone") }; Alarms.trial.value = 0; start() }, { Alarms.trial.value = 0; start() }, p.alarmMode == "watch")
         HorizontalDivider()
         Text("Kérdések", style = MaterialTheme.typography.titleSmall)
         SwitchRow("„Ma futsz?”", "Naponta egyszer, időjárással és öltözési tanáccsal", p.notifyRun) { v -> put { it.copy(notifyRun = v) } }
@@ -66,6 +72,30 @@ fun RemindTile() {
         AlertDialog({ pick = false }, { TextButton({ put { it.copy(notifyAt = st.hour * 60 + st.minute) }; pick = false }) { Text("Kész") } }, dismissButton = { TextButton({ pick = false }) { Text("Mégse") } }, text = { TimeInput(st) })
     }
     edit?.let { a -> AlarmSheet(a, alarms.any { it.id == a.id }) { edit = null } }
+}
+
+/** A próba után megkérdezi, mi történt az órán, és a válasz szerint mondja meg a teendőt. */
+@Composable
+private fun TrialSheet(onDone: () -> Unit, stronger: () -> Unit, again: () -> Unit, canStronger: Boolean) = Sheet(onDone) {
+    val ctx = LocalContext.current; val snack = LocalSnack.current; var seen by remember { mutableStateOf<Boolean?>(null) }
+    if (seen == null) {
+        Text("Mi történt az órán?", style = MaterialTheme.typography.titleLarge)
+        BigButton("Rezgett") { onDone(); snack("Szuper, az emlékeztetők is így fognak jelezni.") }
+        BigButton("Megjelent, de nem rezgett", tonal = true) { seen = true }
+        BigButton("Nem jelent meg rajta", tonal = true) { seen = false }
+    } else {
+        Text(if (seen == true) "Megjelent, de nem rezgett" else "Nem jelent meg az órán", style = MaterialTheme.typography.titleLarge)
+        val steps = listOfNotNull(
+            Alarms.muted(ctx),
+            if (seen == true) "Galaxy Wearable → Az óra beállításai → Rezgés: legyen bekapcsolva az értesítések rezgése, és ne a leggyengébb legyen." else "Galaxy Wearable → Az óra beállításai → Értesítések → Alkalmazásértesítések: kapcsold be a RunnerAPP-ot.",
+            "Az órán húzd le a felső sávot: a Ne zavarjanak és az Alvás mód legyen kikapcsolva.",
+            "A próba alatt legyen lezárva a telefon, és legyen a csuklódon az óra.",
+        )
+        steps.forEachIndexed { i, s -> Text("${i + 1}. $s") }
+        ctx.packageManager.getLaunchIntentForPackage("com.samsung.android.app.watchmanager")?.let { w -> BigButton("Galaxy Wearable megnyitása", tonal = true) { ctx.startActivity(w) } }
+        BigButton("Új próba") { again() }
+        if (seen == true && canStronger) { Muted("Ha így sem rezeg, jelezzen a telefon is egy rövidet: lehet, hogy az óra ezt már átveszi."); OutlinedButton(stronger) { Text("Próba telefonrezgéssel") } }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

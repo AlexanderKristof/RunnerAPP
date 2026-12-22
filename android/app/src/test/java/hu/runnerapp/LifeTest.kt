@@ -169,6 +169,22 @@ class LifeTest {
         wait("Hogyan jelezzen?"); rule.onNodeWithText("Értesítések").performClick(); rule.waitUntil(5000) { rule.onAllNodesWithText("Hogyan jelezzen?").fetchSemanticsNodes().isEmpty() }
     }
 
+    @Test fun `a proba egyszer fut es segit`() {
+        Alarms.trial.value = 0; val t = System.currentTimeMillis()
+        assertTrue(Alarms.test(app, t)); repeat(10) { assertFalse(Alarms.test(app, t + it * 1000)) }; assertTrue(Alarms.test(app, t + 90_000)); Alarms.trial.value = 0
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        app.getSystemService(android.media.AudioManager::class.java).ringerMode = android.media.AudioManager.RINGER_MODE_SILENT
+        rule.setContent { Root("settings") }; wait("Megjelenés"); rule.onNodeWithText("Értesítések").performClick(); wait("Hogyan jelezzen?"); rule.waitForIdle()
+        rule.onNodeWithText("Próba 10 másodperc múlva").performScrollTo(); rule.waitForIdle(); rule.mainClock.autoAdvance = false
+        rule.onNodeWithText("Próba 10 másodperc múlva").performClick(); rule.mainClock.advanceTimeBy(700); captureScreenRoboImage("$shots/trial1.png")
+        rule.onNodeWithText("Zárd le a telefont, és figyeld az órát.").assertIsDisplayed(); rule.onAllNodesWithText("Próba 10 másodperc múlva").assertCountEquals(0)
+        assertTrue(rule.onNodeWithText("Zárd le a telefont, és figyeld az órát.").fetchSemanticsNode().boundsInRoot.bottom < 300)
+        Alarms.trial.value = Alarms.ASK; rule.mainClock.autoAdvance = true; wait("Mi történt az órán?"); shot("trial2")
+        rule.onNodeWithText("Megjelent, de nem rezgett").performClick(); wait("Új próba"); wait("némítva"); shot("trial3")
+        rule.onNodeWithText("Próba telefonrezgéssel").performScrollTo().performClick(); rule.waitUntil(5000) { app.settings.value.alarmMode == "phone" && Alarms.trial.value > 0 }
+        Alarms.trial.value = 0
+    }
+
     @Test fun `a menu a gombja alatt nyilik`() {
         rule.setContent { Root() }; wait("Összegzés"); rule.onNodeWithContentDescription("Profil és beállítások").performClick(); wait("Szünetek és ünnepek"); shot("menu")
         val btn = rule.onNodeWithContentDescription("Profil és beállítások").fetchSemanticsNode().let { it.positionOnScreen.x + it.size.width }

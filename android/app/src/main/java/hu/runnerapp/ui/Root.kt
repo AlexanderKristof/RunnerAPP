@@ -57,14 +57,23 @@ private fun Main(start: String) {
                 enterTransition = { fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 12 } }, exitTransition = { fadeOut(tween(120)) },
                 popEnterTransition = { fadeIn(tween(220)) }, popExitTransition = { fadeOut(tween(120)) + slideOutHorizontally(tween(220)) { it / 12 } }) {
                 composable("today") { TodayScreen() }
-                composable("train") { Screen("Edzés", false) {} }
+                composable("train") { TrainScreen() }
                 composable("runs") { Screen("Futás", false) {} }
                 composable("coach") { Screen("Coach", false) {} }
                 composable("food") { Screen("Étrend", false) {} }
                 composable("profile") { ProfileScreen() }
                 composable("goals") { GoalsScreen() }
                 composable("settings") { SettingsScreen() }
+                composable("plan") { PlanScreen() }
+                composable("library") { ExerciseLibrary() }
+                composable("exercise/{id}") { ExerciseScreen(it.arg("id")) }
+                composable("exercise_edit/{id}") { ExerciseEdit(it.arg("id")) }
+                composable("template/{id}") { TemplateScreen(it.arg("id")) }
+                composable("workout/{id}") { WorkoutScreen(it.arg("id")) }
+                composable("report/{id}") { ReportScreen(it.arg("id")) }
             }
         }
     }
 }
+
+private fun androidx.navigation.NavBackStackEntry.arg(k: String) = arguments?.getString(k).orEmpty()

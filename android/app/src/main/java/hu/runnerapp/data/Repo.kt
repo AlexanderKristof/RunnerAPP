@@ -169,7 +169,7 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
     suspend fun saveRun(run: Run, points: List<Point>): String {
         if (points.size >= 2) save(run, RunPoint(uid("points", run.id), run.id, RunAnalysis.pack(points))) else save(run)
         processRun(run.id)
-        markPlanDone(localDate(run.start_time))
+        markPlanDone(localDate(run.start_time), "RUN")
         return run.id
     }
 
@@ -229,13 +229,16 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
         val r = Strength.workoutReport(inp)
         val id = uid("report", "WORKOUT:$sessionId")
         save(CoachReport(id, ses.date, "WORKOUT", sessionId, CoreJson.encodeToString(r.metrics), CoreJson.encodeToString(r.findings), updated_at = dao.report(id).first()?.updated_at.orEmpty()))
-        markPlanDone(ses.date)
+        markPlanDone(ses.date, "WORKOUT", ses.template_id)
         return id
     }
 
     // --- terv ---
-    private suspend fun markPlanDone(date: String) {
-        dao.planDays(date, date).first().firstOrNull { it.type != "REST" && it.status != "done" }?.let { save(it.copy(status = "done")) }
+    /** A tervből a megfelelő típusú nap lesz kész: a mai, vagy ha ma más volt a terv, a legközelebbi hasonló a héten (hogy ne duplázódjon). */
+    private suspend fun markPlanDone(date: String, type: String, templateId: String? = null) {
+        val ws = monday(date)
+        dao.planDays(ws, addDays(ws, 6)).first().filter { it.type == type && it.status != "done" && kotlin.math.abs(daysBetween(it.date, date)) <= 2 }
+            .minWithOrNull(compareBy({ it.date != date }, { templateId != null && it.template_id != templateId }, { kotlin.math.abs(daysBetween(it.date, date)) }))?.let { save(it.copy(status = "done")) }
     }
 
     fun planHistory(s: Snapshot, weekStart: String, prev: List<PlanRow>): PlanHistory {

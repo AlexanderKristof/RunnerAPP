@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "comment": "Minden tábla közös oszlopai: id (UUID), updated_at (ISO UTC), deleted (0/1). A telefonon plusz egy helyi dirty. A Room entitásoknak és az SQLAlchemy tábláknak ezzel kell egyezniük (teszt ellenőrzi).",
+  "tables": {
+    "equipment": {"code": "text", "name": "text", "owned": "int", "note": "text"},
+    "exercises": {"slug": "text", "name": "text", "name_en": "text", "primary_muscles": "text", "secondary_muscles": "text", "equipment": "text", "pattern": "text", "difficulty": "int", "measure_type": "text", "unilateral": "int", "instructions": "text", "common_mistakes": "text", "anim": "text", "is_custom": "int"},
+    "workout_templates": {"name": "text", "note": "text"},
+    "template_items": {"template_id": "text", "exercise_id": "text", "position": "int", "sets": "int", "rep_min": "int", "rep_max": "int", "rir": "int", "rest_s": "int", "superset_group": "text", "note": "text"},
+    "plan_days": {"date": "text", "type": "text", "template_id": "text", "run_plan": "text", "status": "text", "edited": "int"},
+    "workout_sessions": {"date": "text", "template_id": "text", "start_time": "text", "end_time": "text", "note": "text"},
+    "workout_sets": {"session_id": "text", "exercise_id": "text", "set_no": "int", "reps": "int", "weight_kg": "real", "duration_s": "int", "distance_m": "real", "rir": "int"},
+    "runs": {"start_time": "text", "end_time": "text", "distance_m": "real", "duration_s": "real", "moving_time_s": "real", "avg_hr": "real", "max_hr": "real", "avg_cadence": "real", "steps": "int", "elevation_gain_m": "real", "kcal": "real", "run_type": "text", "source": "text", "source_id": "text", "hr_matched": "int", "note": "text"},
+    "run_points": {"run_id": "text", "data": "text"},
+    "run_splits": {"run_id": "text", "km": "int", "distance_m": "real", "duration_s": "real", "avg_hr": "real", "avg_cadence": "real"},
+    "foods": {"name": "text", "category": "text", "kcal_100g": "real", "protein_100g": "real", "carbs_100g": "real", "fat_100g": "real", "fiber_100g": "real", "salt_100g": "real", "barcode": "text", "source": "text", "default_portion_g": "real", "portion_label": "text", "favorite": "int", "allowed": "int"},
+    "recipes": {"name": "text", "servings": "real", "note": "text"},
+    "recipe_items": {"recipe_id": "text", "food_id": "text", "grams": "real"},
+    "meal_templates": {"code": "text", "name": "text", "slot": "text"},
+    "meal_template_items": {"meal_template_id": "text", "food_id": "text", "grams": "real"},
+    "food_logs": {"date": "text", "slot": "text", "food_id": "text", "recipe_id": "text", "grams": "real"},
+    "planned_meals": {"date": "text", "slot": "text", "food_id": "text", "grams": "real"},
+    "daily": {"date": "text", "weight_kg": "real", "steps": "int", "sleep_min": "int", "resting_hr": "real", "bloat_1_5": "int", "unwell": "int", "note": "text"},
+    "profile": {"sex": "text", "birth_year": "int", "height_cm": "real", "body_fat_pct": "real", "sport_history": "text", "years_training": "real", "weekly_sessions": "int", "resting_hr": "real", "max_hr": "int", "max_hr_measured": "int", "last_run": "text", "injuries": "text", "available_days": "text", "minutes_per_day": "int"},
+    "goals": {"valid_from": "text", "mode": "text", "primary_goal": "text", "secondary_goals": "text", "target_event": "text", "kcal_train": "int", "kcal_rest": "int", "protein_g": "int", "carbs_g": "int", "fat_g": "int", "hr_zones": "text", "pace_zones": "text", "manual_targets": "int"},
+    "generated_plans": {"week_start": "text", "goal_snapshot": "text", "days": "text", "version": "int"},
+    "coach_reports": {"date": "text", "scope": "text", "ref_id": "text", "metrics": "text", "findings": "text", "ai_text": "text"},
+    "advice_log": {"date": "text", "rule_id": "text", "text": "text", "related_id": "text"}
+  }
+}

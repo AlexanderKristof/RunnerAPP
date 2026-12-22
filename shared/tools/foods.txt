@@ -1,0 +1,396 @@
+# név;kcal;fehérje;szénhidrát;zsír;rost;só;adag g;adag neve  (100 g ehető részre)
+[hús]
+Csirkemell filé, nyers;110;23;0;1.7;0;0.15;200;1 nagy szelet
+Csirkemell, grillezett;165;31;0;3.6;0;0.2;150;1 adag
+Csirkecomb bőr nélkül, sült;190;25;0;10;0;0.25;120;1 comb
+Csirkecomb bőrrel, sült;232;23;0;15.5;0;0.25;140;1 comb
+Csirkeszárny, sült;266;24;0;18.5;0;0.25;90;3 szárny
+Csirkemáj, nyers;119;17;0.7;4.8;0;0.18;150;1 adag
+Pulykamell filé, nyers;109;24;0;1.2;0;0.15;200;1 nagy szelet
+Pulykacomb filé, sült;172;27;0;7;0;0.2;150;1 adag
+Darált pulykahús, nyers;148;19.7;0;7.7;0;0.18;150;1 adag
+Darált marhahús 20%, nyers;254;17.2;0;20;0;0.17;150;1 adag
+Darált marhahús 5%, nyers;137;21.4;0;5;0;0.17;150;1 adag
+Marhahátszín, nyers;155;22;0;7.1;0;0.13;200;1 steak
+Marhalábszár, nyers;128;21.8;0;4;0;0.16;200;1 adag
+Sertéskaraj, nyers;143;21.4;0;5.9;0;0.14;150;1 szelet
+Sertésszűz, nyers;109;21;0;2.2;0;0.13;150;1 adag
+Sertéstarja, nyers;205;18;0;14.7;0;0.16;150;1 szelet
+Sertéscomb, nyers;136;20.5;0;5.4;0;0.14;150;1 szelet
+Darált sertéshús, nyers;263;16.9;0;21.2;0;0.15;150;1 adag
+Kacsamell bőrrel, nyers;202;18;0;14;0;0.16;200;1 mell
+Kacsacomb, sült;217;29;0;11;0;0.27;150;1 comb
+Libamáj;133;16.4;6.3;4.3;0;0.35;80;1 szelet
+Báránycomb, nyers;162;20;0;9;0;0.15;150;1 adag
+Nyúlhús, nyers;136;20;0;5.6;0;0.1;150;1 adag
+Szarvashús, nyers;120;23;0;2.4;0;0.13;150;1 adag
+[felvágott]
+Csirkemell sonka;98;19;1.5;1.8;0;2;50;3 szelet
+Pulykamell sonka;100;19;1.7;2;0;2;50;3 szelet
+Gépsonka;115;17;1.5;4.5;0;2.2;50;3 szelet
+Prágai sonka;128;19;1;5.3;0;2.4;50;3 szelet
+Parasztsonka;195;26;0.5;9.8;0;4.5;30;3 szelet
+Bacon, nyers;393;13.7;0.8;37;0;1.7;30;2 szelet
+Kolozsvári szalonna;430;14;0.5;41;0;2.8;30;2 szelet
+Téliszalámi;500;24;1;44.5;0;4;30;6 szelet
+Csabai kolbász;480;22;1.5;43;0;4;40;8 karika
+Sütőkolbász, sült;310;16;1.5;26.7;0;2;150;1 pár
+Virsli, baromfi;225;12;3;18.3;0;2;100;1 pár
+Párizsi;240;11.5;3;20.2;0;2.1;50;3 szelet
+Májkrém;300;11;4;26.7;0;1.8;30;1 adag
+Májas hurka, sült;290;12;13;21;0.5;1.7;150;1 darab
+Véres hurka, sült;300;13;11;22.7;0.5;1.8;150;1 darab
+Disznósajt;290;20;0.5;23;0;2;50;2 szelet
+[hal]
+Lazacfilé, nyers;208;20.4;0;13.4;0;0.15;150;1 szelet
+Füstölt lazac;117;18.3;0;4.3;0;3;50;2 szelet
+Tonhal sós lében, lecsöpögtetve;116;25.5;0;0.8;0;0.9;130;1 konzerv
+Tonhal olajban, lecsöpögtetve;198;29;0;8.2;0;0.9;130;1 konzerv
+Ponty, nyers;127;17.8;0;5.6;0;0.12;200;1 szelet
+Harcsafilé, nyers;95;16.4;0;2.8;0;0.11;200;1 filé
+Afrikai harcsa, nyers;119;15.2;0;5.9;0;0.2;200;1 filé
+Tőkehal, nyers;82;18;0;0.7;0;0.14;150;1 filé
+Hekk, nyers;86;17.5;0;1.6;0;0.25;250;1 darab
+Pisztráng, nyers;141;19.9;0;6.2;0;0.13;200;1 darab
+Tilápia, nyers;96;20;0;1.7;0;0.13;150;1 filé
+Makréla, füstölt;305;20.7;0;24.7;0;2;100;1 filé
+Szardínia olajban;208;24.6;0;11.5;0;1.2;90;1 konzerv
+Hering, pácolt;262;14.2;9.6;18;0;2.2;80;1 adag
+Garnéla, nyers;85;20.1;0;0.5;0;0.6;120;1 adag
+Surimi rúd;99;8;15;0.6;0;1.8;50;3 rúd
+Halrudacska, sült;250;12;22;12.7;1.5;0.9;120;4 rúd
+[tojás]
+Tojás, egész;143;12.6;0.7;9.5;0;0.36;55;1 tojás
+Tojásfehérje;52;10.9;0.7;0.2;0;0.42;33;1 fehérje
+Tojássárgája;322;15.9;3.6;26.5;0;0.12;18;1 sárgája
+Főtt tojás;155;12.6;1.1;10.6;0;0.31;55;1 tojás
+Tojásrántotta zsiradékkal;175;12;1.5;13.4;0;0.7;150;1 adag
+[tejtermék]
+Tej 1,5%;46;3.4;4.8;1.5;0;0.1;250;1 pohár
+Tej 2,8%;58;3.3;4.7;2.8;0;0.1;250;1 pohár
+Tej 3,5%;64;3.3;4.7;3.5;0;0.1;250;1 pohár
+Laktózmentes tej 1,5%;46;3.4;4.8;1.5;0;0.1;250;1 pohár
+Natúr joghurt 3%;61;3.8;4.7;3;0;0.12;150;1 pohár
+Görög joghurt 10%;124;5.2;3.8;9.8;0;0.1;150;1 pohár
+Görög joghurt 0%;57;10;3.8;0.2;0;0.1;150;1 pohár
+Skyr natúr;63;11;4;0.2;0;0.13;250;1 nagy pohár
+Skyr gyümölcsös;78;8.8;9.8;0.2;0.2;0.12;150;1 pohár
+Gyümölcsjoghurt;93;3.5;14.5;2.3;0.2;0.12;150;1 pohár
+Fehérjepuding;80;10;7;1.5;0.5;0.15;200;1 pohár
+Kefir 2,5%;52;3.3;4;2.5;0;0.1;175;1 pohár
+Tejföl 12%;133;3;3.7;12;0;0.1;30;1 púpozott ek.
+Tejföl 20%;204;2.7;3.4;20;0;0.1;30;1 púpozott ek.
+Főzőtejszín 20%;205;2.7;3.8;20;0;0.1;50;fél dl
+Habtejszín 30%;292;2.3;3.2;30;0;0.08;50;fél dl
+Túró, zsírszegény;75;13;3.7;0.7;0;0.1;250;1 csomag
+Túró, félzsíros;123;14;3.5;5.8;0;0.1;250;1 csomag
+Cottage cheese;98;11.5;3;4.3;0;0.8;180;1 pohár
+Cottage cheese light;72;12;3.3;1.2;0;0.8;180;1 pohár
+Trappista sajt;356;25;0.5;28.2;0;1.7;30;2 szelet
+Trappista light;270;29;0.5;16.8;0;1.8;30;2 szelet
+Edami sajt;345;25;0.7;27;0;2;30;2 szelet
+Gouda;356;25;2.2;27.4;0;2;30;2 szelet
+Cheddar;403;24.9;1.3;33.1;0;1.6;30;1 szelet
+Mozzarella;250;18.5;1.5;19;0;0.6;125;1 gombóc
+Mozzarella light;165;19;1.5;9;0;0.6;125;1 gombóc
+Parmezán;392;35.8;3.2;25.8;0;1.6;10;1 ek. reszelt
+Feta;264;14.2;4.1;21.3;0;2.8;50;1 szelet
+Camembert;300;19.8;0.5;24.3;0;2.1;40;1/3 korong
+Mackósajt;240;11;6;19;0;2.2;17;1 cikk
+Krémsajt natúr;245;5.5;4;23.5;0;0.8;30;1 ek.
+Vaj;735;0.7;0.6;81;0;0.03;10;1 vékony kenés
+Túró Rudi;365;9.5;38;19.3;1;0.1;30;1 darab
+Juhtúró;285;17.5;2;23;0;2.5;50;1 adag
+[gabona]
+Fehér rizs, nyers;355;7;79;0.7;1.3;0.01;80;1 adag szárazon
+Fehér rizs, főtt;130;2.7;28.2;0.3;0.4;0;200;1 adag
+Barna rizs, nyers;362;7.5;76;2.7;3.5;0.01;80;1 adag szárazon
+Basmati rizs, nyers;352;8.5;77;0.9;1.2;0.01;80;1 adag szárazon
+Jázmin rizs, nyers;351;7;79;0.6;1;0.01;80;1 adag szárazon
+Bulgur, nyers;342;12.3;69;1.3;12.5;0.04;70;1 adag szárazon
+Kuszkusz, nyers;364;12.8;74;0.8;5;0.03;70;1 adag szárazon
+Quinoa, nyers;368;14.1;59;6.1;7;0.01;70;1 adag szárazon
+Köles, nyers;370;11;70;4.2;8.5;0.01;70;1 adag szárazon
+Hajdina, nyers;343;13.3;64;3.4;10;0;70;1 adag szárazon
+Zabpehely;372;13.5;58.7;7;10;0.01;50;5 ek.
+Müzli, natúr;365;10;62;6.5;8;0.1;50;1 adag
+Granola;450;9;62;17;7;0.3;50;1 adag
+Kukoricapehely;378;7;84;0.9;3;1.8;30;1 adag
+Száraztészta, nyers;359;12.5;72;1.7;3;0.02;80;1 adag szárazon
+Teljes kiőrlésű tészta, nyers;348;13.5;63;2.5;9;0.02;80;1 adag szárazon
+Tojásos tészta, nyers;365;13;70;3.2;3;0.05;80;1 adag szárazon
+Tészta, főtt;158;5.8;30.9;0.9;1.8;0;220;1 adag
+Búzaliszt;345;10.5;72;1;3;0;30;2 ek.
+Teljes kiőrlésű liszt;335;12.5;61;2;11;0;30;2 ek.
+Zabpehelyliszt;372;13.5;58.7;7;10;0.01;30;3 ek.
+Búzadara;350;11;72;1;3.5;0;60;1 adag
+Kukoricadara (polenta);355;8;76;1.5;3.5;0;60;1 adag
+Zsemlemorzsa;370;12;73;2.5;4;1.2;20;2 ek.
+Fehér kenyér;255;8.3;51;1.5;2.7;1.2;50;1 szelet
+Félbarna kenyér;245;8.4;47;1.7;4;1.2;50;1 szelet
+Teljes kiőrlésű kenyér;240;10;41;2.7;7;1.1;45;1 szelet
+Rozskenyér;235;7;46;1.3;6;1.2;45;1 szelet
+Pirítós (toast) kenyér;268;8.5;49;3.7;3;1.2;30;1 szelet
+Teljes kiőrlésű toast;250;10.5;41;4;6.5;1.1;30;1 szelet
+Zsemle;275;9;55;1.7;2.7;1.4;54;1 darab
+Kifli;290;9;56;3;2.6;1.4;44;1 darab
+Bagett;270;9;55;1.2;2.7;1.4;60;1/4 bagett
+Tortilla lap, búza;310;8.3;51;7.5;2.7;1.2;62;1 lap
+Pita;270;9;55;1.2;2.5;1.1;80;1 darab
+Pufasztott rizs szelet;385;8;81;2.8;3.5;0.1;9;1 szelet
+Abonett;370;11;71;3;8;0.9;7;1 szelet
+Gnocchi, bolti;165;4;35;0.4;2;1.1;200;1 adag
+Pogácsa, sajtos;410;11;40;22.8;2;2;50;1 darab
+[zöldség]
+Burgonya, nyers;77;2;17.5;0.1;2.1;0.02;300;3 közepes
+Burgonya, főtt;80;1.9;17.8;0.1;2;0.01;250;1 adag
+Édesburgonya, nyers;86;1.6;20.1;0.1;3;0.14;250;1 nagy
+Paradicsom;18;0.9;3.9;0.2;1.2;0.01;120;1 darab
+Koktélparadicsom;22;1;4.4;0.2;1.3;0.01;100;8 szem
+Paprika, TV;20;1;4;0.2;1.7;0.01;100;1 darab
+Kaliforniai paprika;29;1;6;0.3;2.1;0.01;150;1 darab
+Kígyóuborka;14;0.7;3;0.1;0.6;0.01;150;fél darab
+Kovászos uborka;13;0.7;2.3;0.1;1.2;1.8;100;2 darab
+Csemegeuborka;25;0.8;5;0.2;1.1;1.4;80;4 darab
+Vöröshagyma;40;1.1;9.3;0.1;1.7;0.01;80;1 fej
+Lilahagyma;40;1.1;9.3;0.1;1.7;0.01;80;1 fej
+Újhagyma;32;1.8;7.3;0.2;2.6;0.04;30;2 szál
+Póréhagyma;61;1.5;14.2;0.3;1.8;0.05;100;fél szál
+Fokhagyma;149;6.4;33;0.5;2.1;0.04;5;1 gerezd
+Sárgarépa;41;0.9;9.6;0.2;2.8;0.17;80;1 darab
+Petrezselyemgyökér;55;2.9;11;0.6;4;0.03;60;1 darab
+Zeller gumó;42;1.5;9.2;0.3;1.8;0.25;100;1 adag
+Karalábé;27;1.7;6.2;0.1;3.6;0.05;150;1 darab
+Retek;16;0.7;3.4;0.1;1.6;0.1;60;5 darab
+Cékla, főtt;44;1.7;10;0.2;2;0.19;100;1 adag
+Fejes saláta;15;1.4;2.9;0.2;1.3;0.07;80;1 adag
+Jégsaláta;14;0.9;3;0.1;1.2;0.03;80;1 adag
+Rukkola;25;2.6;3.7;0.7;1.6;0.07;30;1 marék
+Spenót, nyers;23;2.9;3.6;0.4;2.2;0.2;100;1 adag
+Sóska;22;2;3.2;0.7;2.9;0.01;100;1 adag
+Fejes káposzta;25;1.3;5.8;0.1;2.5;0.05;150;1 adag
+Vörös káposzta;31;1.4;7.4;0.2;2.1;0.07;150;1 adag
+Kínai kel;16;1.2;3.2;0.2;1.2;0.02;100;1 adag
+Kelkáposzta;27;2;6.1;0.1;3.1;0.07;150;1 adag
+Kelbimbó;43;3.4;9;0.3;3.8;0.06;150;1 adag
+Savanyú káposzta;19;0.9;4.3;0.1;2.9;1.7;150;1 adag
+Brokkoli;34;2.8;6.6;0.4;2.6;0.08;150;1 adag
+Karfiol;25;1.9;5;0.3;2;0.08;150;1 adag
+Cukkini;17;1.2;3.1;0.3;1;0.02;150;fél darab
+Padlizsán;25;1;5.9;0.2;3;0.01;150;fél darab
+Főzőtök;17;1;3.6;0.1;1;0;200;1 adag
+Sütőtök;40;1.1;9.5;0.1;2;0;200;1 szelet
+Champignon gomba;22;3.1;3.3;0.3;1;0.01;100;5 fej
+Laskagomba;33;3.3;6.1;0.4;2.3;0.04;100;1 adag
+Zöldbab;31;1.8;7;0.2;2.7;0.02;150;1 adag
+Zöldborsó, mirelit;77;5.2;13.6;0.4;4.5;0.1;150;1 adag
+Csemegekukorica, konzerv;86;2.9;16;1.2;2.4;0.5;100;1 adag
+Mexikói zöldségkeverék;62;3;11.5;0.5;3.5;0.1;150;1 adag
+Wok zöldségkeverék;35;2;6;0.3;2.5;0.05;200;1 adag
+Spárga;20;2.2;3.9;0.1;2.1;0.01;150;1 adag
+Avokádó;160;2;8.5;14.7;6.7;0.02;100;fél darab
+Olívabogyó;145;1;3.8;15.3;3.3;3;30;8 szem
+Paradicsompüré;82;4.3;18.9;0.5;4.1;0.15;30;1 ek.
+Passata;32;1.4;5.8;0.2;1.4;0.4;150;1 adag
+[hüvelyes]
+Lencse, nyers;352;24.6;63.4;1.1;10.7;0.02;70;1 adag szárazon
+Lencse, főtt;116;9;20.1;0.4;7.9;0.01;200;1 adag
+Szárazbab, nyers;337;22;61;1.5;15.5;0.03;70;1 adag szárazon
+Vörösbab, konzerv;105;7.5;17;0.6;6.4;0.6;120;fél konzerv
+Fehérbab, konzerv;95;6.8;15;0.5;5.5;0.6;120;fél konzerv
+Csicseriborsó, konzerv;125;6.5;18;2.4;5.5;0.6;120;fél konzerv
+Sárgaborsó, nyers;345;23;61;1.2;16;0.04;70;1 adag szárazon
+Szójagranulátum;340;50;30;1.5;14;0.03;40;1 adag szárazon
+Tofu, natúr;125;13;2;7.5;1;0.03;120;1 adag
+Hummusz;250;7;13;18.5;5;1.1;50;1 adag
+[gyümölcs]
+Alma;52;0.3;13.8;0.2;2.4;0;180;1 közepes
+Banán;89;1.1;22.8;0.3;2.6;0;120;1 közepes
+Körte;57;0.4;15.2;0.1;3.1;0;180;1 közepes
+Narancs;47;0.9;11.8;0.1;2.4;0;180;1 közepes
+Mandarin;53;0.8;13.3;0.3;1.8;0.01;75;1 darab
+Grapefruit;42;0.8;10.7;0.1;1.6;0;200;fél darab
+Citrom;29;1.1;9.3;0.3;2.8;0.01;60;1 darab
+Kivi;61;1.1;14.7;0.5;3;0.01;75;1 darab
+Szőlő;69;0.7;18.1;0.2;0.9;0.01;150;1 fürt
+Eper;32;0.7;7.7;0.3;2;0;150;1 adag
+Málna;52;1.2;11.9;0.7;6.5;0;125;1 doboz
+Áfonya;57;0.7;14.5;0.3;2.4;0;125;1 doboz
+Mirelit bogyós gyümölcsmix;45;1;9.5;0.4;4;0;100;1 adag
+Meggy;50;1;12.2;0.3;1.6;0;150;1 adag
+Cseresznye;63;1.1;16;0.2;2.1;0;150;1 adag
+Szilva;46;0.7;11.4;0.3;1.4;0;100;3 szem
+Sárgabarack;48;1.4;11.1;0.4;2;0;120;3 szem
+Őszibarack;39;0.9;9.5;0.3;1.5;0;150;1 darab
+Görögdinnye;30;0.6;7.6;0.2;0.4;0;300;1 szelet
+Sárgadinnye;34;0.8;8.2;0.2;0.9;0.04;250;1 szelet
+Ananász;50;0.5;13.1;0.1;1.4;0;150;2 szelet
+Mangó;60;0.8;15;0.4;1.6;0;200;1 darab
+Gránátalma;83;1.7;18.7;1.2;4;0.01;100;fél darab
+Datolya, szárított;282;2.5;75;0.4;8;0.01;24;3 szem
+Mazsola;299;3.1;79;0.5;3.7;0.03;25;1 marék
+Aszalt szilva;240;2.2;63.9;0.4;7.1;0.01;30;3 szem
+[olajos mag]
+Mandula;579;21.2;21.6;49.9;12.5;0;30;1 marék
+Dió;654;15.2;13.7;65.2;6.7;0;30;1 marék
+Mogyoró;628;15;16.7;60.8;9.7;0;30;1 marék
+Kesudió;553;18.2;30.2;43.9;3.3;0.03;30;1 marék
+Földimogyoró, pörkölt sós;600;25;17;49;8;1;30;1 marék
+Pisztácia;560;20.2;27.2;45.3;10.6;0.01;30;1 marék
+Napraforgómag, hántolt;584;20.8;20;51.5;8.6;0.02;20;2 ek.
+Tökmag;559;30.2;10.7;49.1;6;0.02;20;2 ek.
+Lenmag;534;18.3;28.9;42.2;27.3;0.08;10;1 ek.
+Chiamag;486;16.5;42.1;30.7;34.4;0.04;12;1 ek.
+Mákszem, őrölt;525;18;28.1;41.6;19.5;0.07;20;2 ek.
+Mogyoróvaj;600;25;16;49;7;0.6;20;1 ek.
+[olaj és zsiradék]
+Napraforgóolaj;884;0;0;100;0;0;10;1 ek.
+Olívaolaj;884;0;0;100;0;0;10;1 ek.
+Repceolaj;884;0;0;100;0;0;10;1 ek.
+Kókuszolaj;862;0;0;99.1;0;0;10;1 ek.
+Sertészsír;898;0;0;99.8;0;0;10;1 ek.
+Margarin light;360;0.2;0.5;39.7;0;0.8;10;1 kenés
+Majonéz;680;1;2;74;0;1.2;15;1 ek.
+Majonéz light;270;0.7;8;26;0.5;1.7;15;1 ek.
+[szósz és fűszer]
+Ketchup;105;1.2;24;0.2;1;2.5;20;1 ek.
+Mustár;95;5;6;4.8;3;3.5;10;1 tk.
+Pesto;450;5;6;45;2;2.7;25;1 ek.
+Szójaszósz;60;8;6;0;0.8;14;10;1 ek.
+Méz;320;0.4;80;0;0.2;0.01;15;1 ek.
+Cukor;400;0;100;0;0;0;5;1 tk.
+Lekvár;245;0.4;60;0.1;1;0.03;20;1 ek.
+Édesítőszer, eritrit;0;0;0;0;0;0;5;1 tk.
+Kakaópor, zsírszegény;330;22;20;11;30;0.1;5;1 tk.
+Pirospaprika;285;14;35;13;35;0.17;5;1 tk.
+[édesség]
+Tejcsokoládé;535;7.7;58.5;30;2.2;0.2;25;1 sor
+Étcsokoládé 70%;580;8;36;43;11;0.02;25;1 sor
+Fehér csokoládé;550;6.5;58;32.5;0.2;0.25;25;1 sor
+Mogyorókrém;539;6.3;57.5;30.9;3.4;0.1;15;1 ek.
+Fánk, lekváros;340;6;45;14.8;1.5;0.6;70;1 darab
+Kakaós csiga;370;7.5;50;15;2.5;0.7;90;1 darab
+Croissant, vajas;406;8.2;45.8;21;2.6;1;60;1 darab
+Palacsinta, natúr;215;6.5;28;8.3;1.2;0.4;60;1 darab
+Palacsinta, lekváros;235;5.2;38;6.5;1.2;0.3;80;1 darab
+Mákos bejgli;410;8.5;50;19.5;5;0.2;50;1 szelet
+Diós bejgli;435;8;50;22;3;0.2;50;1 szelet
+Gesztenyepüré;200;2.5;40;3;4;0.02;100;1 adag
+Somlói galuska;290;5;35;14.2;1.5;0.15;200;1 adag
+Dobostorta;400;5.5;46;21.5;1.5;0.15;100;1 szelet
+Rétes, almás;240;3.3;36;9;2;0.3;120;1 darab
+Rétes, túrós;265;8;32;11.5;1;0.3;120;1 darab
+Kürtőskalács;390;7;60;13.3;2;0.4;80;1 adag
+Vaníliafagylalt;207;3.5;23.6;11;0.7;0.2;60;1 gombóc
+Gyümölcsfagylalt;130;0.6;31;0.4;0.7;0.03;60;1 gombóc
+Háztartási keksz;435;7.5;75;11;2.5;0.9;25;4 darab
+Zabkeksz;460;7;64;19;5;0.7;25;2 darab
+Müzliszelet;420;6.5;66;14;5;0.3;25;1 darab
+Gumicukor;335;6;77;0.2;0;0.1;30;1 marék
+Tejberizs;115;3.4;19;2.8;0.3;0.1;300;1 adag
+Tejbegríz;110;3.8;17;2.8;0.4;0.1;300;1 adag
+[sport]
+Tejsavófehérje por;390;78;7;5.5;0.5;0.5;30;1 adagolókanál
+Kazein fehérjepor;365;78;6;2.5;1;0.6;30;1 adagolókanál
+Növényi fehérjepor;380;72;7;6;5;1.5;30;1 adagolókanál
+Fehérjeszelet;370;33;32;12;6;0.6;60;1 darab
+Izotóniás ital;24;0;6;0;0;0.1;500;1 palack
+Energiagél;260;0;65;0;0;0.3;40;1 tasak
+[ital]
+Narancslé 100%;45;0.7;10.4;0.2;0.2;0;250;1 pohár
+Almalé 100%;46;0.1;11.3;0.1;0.2;0;250;1 pohár
+Cola;42;0;10.6;0;0;0.01;330;1 doboz
+Cola zero;0;0;0;0;0;0.02;330;1 doboz
+Energiaital;46;0;11;0;0;0.2;250;1 doboz
+Kávé, fekete;2;0.2;0;0;0;0;50;1 csésze
+Cappuccino;37;2;3;1.8;0;0.06;180;1 csésze
+Latte macchiato;48;2.8;4;2.3;0;0.08;300;1 pohár
+Jeges tea;30;0;7.3;0;0;0.02;330;1 pohár
+Kakaó tejjel;75;3.4;10.5;2;0.4;0.1;250;1 bögre
+Zabital;45;0.8;7;1.4;0.8;0.1;250;1 pohár
+Mandulaital, cukormentes;14;0.5;0.3;1.1;0.3;0.1;250;1 pohár
+Szójaital, natúr;39;3.3;2.5;1.8;0.5;0.1;250;1 pohár
+Világos sör 5%;43;0.5;3.6;0;0;0.01;500;1 korsó
+Alkoholmentes sör;25;0.4;5.4;0;0;0.01;500;1 korsó
+Száraz vörösbor;85;0.1;2.6;0;0;0.01;150;1 pohár
+Száraz fehérbor;82;0.1;2.6;0;0;0.01;150;1 pohár
+Pálinka 40%;231;0;0;0;0;0;40;1 feles
+[magyar étel]
+Gulyásleves;75;5.5;6;3.2;0.9;0.7;400;1 tányér
+Babgulyás;95;6;9;3.8;2.5;0.7;400;1 tányér
+Halászlé;55;7.5;1.5;2;0.3;0.8;400;1 tányér
+Jókai bableves;110;6;9.5;5.2;2.5;0.8;400;1 tányér
+Húsleves tésztával;45;3.5;4.5;1.4;0.5;0.7;400;1 tányér
+Zöldborsóleves;50;2;7;1.6;1.6;0.6;350;1 tányér
+Paradicsomleves;48;1.2;8.5;1;0.8;0.6;350;1 tányér
+Gyümölcsleves;65;0.9;12.5;1.3;0.8;0.03;350;1 tányér
+Tárkonyos raguleves;70;5;4.5;3.5;0.9;0.7;400;1 tányér
+Lencsefőzelék;105;6;13.5;2.8;3.8;0.6;350;1 tányér
+Zöldborsófőzelék;85;3.6;11;2.9;3;0.5;350;1 tányér
+Tökfőzelék;65;1.4;7.5;3.3;0.9;0.5;350;1 tányér
+Spenótfőzelék;75;3.2;6.5;4;1.8;0.6;350;1 tányér
+Burgonyafőzelék;85;2;12.5;3;1.5;0.6;350;1 tányér
+Kelkáposzta-főzelék;75;2.2;9.5;3.1;2.2;0.6;350;1 tányér
+Babfőzelék;115;6;15;3.4;4.5;0.6;350;1 tányér
+Finomfőzelék;75;2.3;9.5;3.1;2.2;0.5;350;1 tányér
+Sárgaborsó-főzelék;120;6.8;16.5;3;4.2;0.6;350;1 tányér
+Marhapörkölt;145;17;3.5;7;0.7;0.9;200;1 adag
+Sertéspörkölt;175;15.5;3.3;11;0.7;0.9;200;1 adag
+Csirkepörkölt;130;15;3;6.4;0.6;0.9;250;1 adag
+Csirkepaprikás tejföllel;140;13.5;4;7.8;0.5;0.8;250;1 adag
+Pacalpörkölt;110;12.5;2.5;5.5;0.5;1;250;1 adag
+Nokedli;185;6;32;3.5;1.4;0.5;200;1 adag
+Rakott krumpli;165;6.8;12;10;1.2;0.9;350;1 adag
+Rakott karfiol;125;8;7.5;7;1.2;0.7;350;1 adag
+Rakott kel;135;8.5;7;8;1.6;0.7;350;1 adag
+Töltött káposzta;130;7;6.5;8.3;1.6;1;400;2 töltelék
+Töltött paprika szósszal;95;5.2;8.5;4.4;1.1;0.6;400;2 paprika
+Paprikás krumpli kolbásszal;115;3.7;12;5.8;1.6;0.8;350;1 tányér
+Székelykáposzta;120;7.5;4;8.2;1.8;1;350;1 adag
+Lecsó;60;1.4;5;3.8;1.4;0.6;300;1 adag
+Lecsó tojással és kolbásszal;115;5.8;4.5;8.2;1.2;0.9;350;1 adag
+Rántott csirkemell;230;20.5;14;10.2;0.8;0.9;180;1 nagy szelet
+Rántott sertéshús;275;18.5;14;16;0.8;0.9;180;1 nagy szelet
+Rántott sajt;340;16;19;22.3;1;1.6;150;1 adag
+Cigánypecsenye;215;22;1;13.7;0.2;1.1;180;1 szelet
+Brassói aprópecsenye;185;10;12;10.8;1.2;0.9;350;1 adag
+Bolognai spagetti;135;7;16.5;4.5;1.3;0.5;400;1 adag
+Milánói sertésborda;190;11;16.5;8.8;1.1;0.8;400;1 adag
+Túrós csusza;230;10;23.5;10.6;0.9;0.7;300;1 adag
+Mákos tészta;270;7.5;42;8;4;0.02;250;1 adag
+Diós tészta;280;7;42;9.3;2;0.02;250;1 adag
+Káposztás tészta;170;4;25;5.9;1.8;0.6;300;1 adag
+Krumplis tészta;160;4;26;4.4;1.6;0.6;350;1 adag
+Szilvás gombóc;195;4;35;4.3;1.8;0.2;300;4 darab
+Túrógombóc;205;9.5;22.5;8.5;1;0.2;300;4 darab
+Lángos, natúr;320;6.5;40;14.9;1.6;1;150;1 darab
+Lángos, sajtos-tejfölös;320;9;31;17.8;1.2;1.2;220;1 darab
+Körözött;210;11;4;16.7;0.5;1;50;1 adag
+Franciasaláta;185;2;10;15.2;1.8;0.8;150;1 adag
+Uborkasaláta;28;0.6;6;0.1;0.6;0.7;150;1 adag
+Hortobágyi palacsinta;165;9.5;13;8.3;0.8;0.8;300;2 darab
+Vadas marha zsemlegombóccal;150;9.5;16;5.3;1.2;0.7;450;1 adag
+[gyorsétterem]
+Hamburger;255;13;29;9.6;1.5;1.2;110;1 darab
+Sajtburger;262;14;27;10.8;1.4;1.5;120;1 darab
+Dupla húsos szendvics (Big Mac jellegű);230;12;20;11.3;1.6;1;215;1 darab
+Csirkés szendvics;245;11.5;25;11;1.6;1.1;180;1 darab
+Csirkefalatok (nugget);260;15;17;14.6;1;1.1;100;6 darab
+Sült krumpli;300;3.4;38;14.6;3.8;0.6;115;közepes adag
+Pizza, margherita;250;11;32;8.6;2.2;1.3;350;1 kis pizza
+Pizza, sonkás;255;12.5;30;9.4;2;1.5;350;1 kis pizza
+Pizza, szalámis;280;12;30;12.4;2;1.7;350;1 kis pizza
+Gyros pitában;210;11.5;19;9.7;1.6;1.1;350;1 darab
+Gyros tál;170;10.5;11.5;8.9;1.5;1;500;1 tál
+Hot dog;250;9;25;12.6;1.3;1.6;150;1 darab
+Sushi, maki;150;5.5;28;1.6;1;0.9;180;6 darab
+Sült tészta csirkével (kínai);165;8;20;5.8;1.5;1.2;400;1 doboz
+[bolti termék]
+Burgonyachips;535;6;52;33;4.5;1.4;40;1 adag
+Popcorn, sós;470;9;50;24;10;1.8;40;1 adag
+Sós pálcika;385;11;76;3.5;3.5;4;40;1 adag
+Kész szendvics, sonkás;225;10;25;9.3;1.7;1.4;150;1 darab
+Mirelit rántott halfilé;200;12;17;9.2;1;0.9;125;1 darab
+Mirelit pizza;240;10;29;9;2.2;1.3;340;1 darab
+Instant leves, elkészítve;45;1;6.5;1.7;0.4;1;300;1 adag
+Bébirépa hummusszal;110;3;11;6.2;3.5;0.6;150;1 adag

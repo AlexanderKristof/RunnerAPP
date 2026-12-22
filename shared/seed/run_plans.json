@@ -1,0 +1,112 @@
+[
+ {
+  "id": "base",
+  "name": "Alap-állóképesség",
+  "weeks": 8,
+  "goal": "endurance",
+  "note": "Főleg Z2, lassan növekvő hosszú futás, minden 4. hét könnyebb.",
+  "week": [
+   {
+    "type": "EASY",
+    "frac": 0.3
+   },
+   {
+    "type": "EASY",
+    "frac": 0.3,
+    "strides": 4
+   },
+   {
+    "type": "LONG",
+    "frac": 0.4
+   }
+  ],
+  "growth": 0.07,
+  "cutback_every": 4
+ },
+ {
+  "id": "5k",
+  "name": "5 km javítás",
+  "weeks": 8,
+  "goal": "speed",
+  "note": "Heti egy intervall és egy tempófutás könnyű kilométerekkel.",
+  "week": [
+   {
+    "type": "INTERVAL",
+    "frac": 0.25,
+    "sets": [
+     [
+      "6x400",
+      90
+     ],
+     [
+      "5x1000",
+      120
+     ],
+     [
+      "8x400",
+      90
+     ],
+     [
+      "4x800",
+      120
+     ]
+    ]
+   },
+   {
+    "type": "TEMPO",
+    "frac": 0.25
+   },
+   {
+    "type": "EASY",
+    "frac": 0.2
+   },
+   {
+    "type": "LONG",
+    "frac": 0.3
+   }
+  ],
+  "growth": 0.05,
+  "cutback_every": 4
+ },
+ {
+  "id": "10k",
+  "name": "10 km felkészülés",
+  "weeks": 10,
+  "goal": "race",
+  "note": "Hosszabb tempófutások, 1 km-es ismétlések és hosszú futás.",
+  "week": [
+   {
+    "type": "INTERVAL",
+    "frac": 0.2,
+    "sets": [
+     [
+      "5x1000",
+      120
+     ],
+     [
+      "6x800",
+      105
+     ],
+     [
+      "4x1200",
+      120
+     ]
+    ]
+   },
+   {
+    "type": "TEMPO",
+    "frac": 0.25
+   },
+   {
+    "type": "EASY",
+    "frac": 0.2
+   },
+   {
+    "type": "LONG",
+    "frac": 0.35
+   }
+  ],
+  "growth": 0.07,
+  "cutback_every": 4
+ }
+]

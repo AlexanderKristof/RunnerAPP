@@ -1,0 +1,188 @@
+# slug|név|angol|elsődleges|másodlagos|eszköz|minta|nehézség|mérés|egyoldalas|animáció|család|kiinduló helyzet
+bodyweight-squat|Guggolás testsúllyal|Bodyweight squat|quads,glutes|hamstrings,abs|bodyweight|squat|1|reps|0|squat|squat|Állj vállszéles terpeszben, a lábfejed enyhén kifelé, a karod nyújtsd előre.
+goblet-squat|Goblet guggolás|Goblet squat|quads,glutes|hamstrings,abs|dumbbell|squat|1|weight|0|goblet|squat|Fogd a kézisúlyzót függőlegesen a mellkasod előtt, a könyököd lefelé mutat.
+kb-goblet-squat|Goblet guggolás kettlebell-lel|Kettlebell goblet squat|quads,glutes|hamstrings,abs|kettlebell|squat|1|weight|0|goblet|squat|Fogd a kettlebell fülét két oldalról a mellkasod előtt.
+dumbbell-squat|Guggolás két kézisúlyzóval|Dumbbell squat|quads,glutes|hamstrings,lower_back|dumbbell|squat|1|weight|0|squat_db|squat|Tartsd a két súlyzót a tested mellett, állj vállszéles terpeszben.
+barbell-back-squat|Guggolás rúddal hátul|Barbell back squat|quads,glutes|hamstrings,lower_back,abs|barbell|squat|3|weight|0|squat_bar|squat|Helyezd a rudat a csuklyaizmodra, húzd össze a lapockáidat, és lépj ki az állványból.
+barbell-front-squat|Elölguggolás rúddal|Front squat|quads|glutes,abs,upper_back|barbell|squat|3|weight|0|squat_bar|squat|A rúd az elülső vállizmon fekszik, a könyököd magasan, előre mutat.
+sumo-squat|Szumó guggolás kézisúlyzóval|Plie dumbbell squat|adductors,glutes|quads|dumbbell|squat|1|weight|0|squat|squat|Állj széles terpeszben, kifelé fordított lábfejjel, a súlyzó a lábad között lóg.
+band-squat|Guggolás gumiszalaggal|Banded squat|quads,glutes|hamstrings|band|squat|1|reps|0|squat|squat|Állj a szalag közepére, a két végét tartsd vállmagasságban.
+jump-squat|Felugrásos guggolás|Jump squat|quads,glutes|calves|bodyweight|squat|2|reps|0|jump|jump|Ereszkedj félguggolásba, a karod hátul.
+wall-sit|Fali ülés|Wall sit|quads|glutes|bodyweight|squat|1|time|0|wallsit|wallsit|Támaszd a hátad a falnak, a térded és a csípőd 90°-os szögben.
+pistol-squat|Egylábas guggolás (pisztoly)|Pistol squat|quads,glutes|hamstrings,abs|bodyweight|squat|3|reps|1|squat|squat|Állj egy lábon, a másikat nyújtsd előre, a karoddal egyensúlyozz.
+leg-press|Lábtolás gépen|Leg press|quads,glutes|hamstrings|machine|squat|1|weight|0|legpress|squat|Ülj a gépbe, a talpad vállszélesen a lapon, a derekad a támlán.
+hack-squat|Hack guggolás gépen|Hack squat|quads|glutes|machine|squat|2|weight|0|squat|squat|Feküdj a támlára, a vállad a párna alatt, a lábad kissé elöl.
+leg-extension|Lábnyújtás gépen|Leg extension|quads||machine|isolation|1|weight|0|legext|legext|Ülj a gépbe, a párna a bokád fölött; itt a combod marad mozdulatlan, a térded nyújtod.
+bulgarian-split-squat|Bolgár guggolás|Bulgarian split squat|quads,glutes|hamstrings,adductors|bodyweight|squat|2|reps|1|split|lunge|A hátsó lábfejed tedd székre vagy padra, az elülső lábad jó egy lépéssel előrébb álljon.
+db-bulgarian-split-squat|Bolgár guggolás kézisúlyzóval|Dumbbell Bulgarian split squat|quads,glutes|hamstrings,adductors|dumbbell|squat|2|weight|1|split|lunge|A hátsó lábfejed legyen megemelve, a súlyzót tartsd a tested mellett.
+walking-lunge|Sétáló kitörés|Walking lunge|quads,glutes|hamstrings,adductors|bodyweight|squat|1|reps|1|lunge|lunge|Állj egyenesen, majd lépj egy nagyot előre.
+reverse-lunge|Hátralépő kitörés|Reverse lunge|quads,glutes|hamstrings|bodyweight|squat|1|reps|1|lunge|lunge|Állj egyenesen, majd lépj egy nagyot hátra.
+db-lunge|Kitörés kézisúlyzóval|Dumbbell lunge|quads,glutes|hamstrings|dumbbell|squat|2|weight|1|lunge|lunge|Tartsd a súlyzókat a tested mellett, és lépj egy nagyot előre.
+db-reverse-lunge|Hátralépő kitörés kézisúlyzóval|Dumbbell rear lunge|quads,glutes|hamstrings|dumbbell|squat|2|weight|1|lunge|lunge|Tartsd a súlyzókat a tested mellett, és lépj egy nagyot hátra.
+side-lunge|Oldalsó kitörés|Lateral lunge|adductors,quads|glutes|bodyweight|squat|1|reps|1|lunge|lunge|Lépj egy nagyot oldalra, a másik lábad maradjon nyújtva, a csípődet told hátra.
+step-up|Fellépés padra|Step-up|quads,glutes|hamstrings,calves|bodyweight|squat|1|reps|1|stepup|lunge|Állj egy stabil pad vagy szék elé, a teljes talpad tedd rá.
+db-step-up|Fellépés kézisúlyzóval|Dumbbell step-up|quads,glutes|hamstrings,calves|dumbbell|squat|2|weight|1|stepup|lunge|Súlyzókkal a kezedben tedd a teljes talpad egy stabil padra.
+barbell-lunge|Kitörés rúddal|Barbell lunge|quads,glutes|hamstrings|barbell|squat|3|weight|1|lunge|lunge|A rúd a csuklyádon, lépj egy nagyot előre.
+db-single-leg-rdl|Egylábas román felhúzás|Single-leg Romanian deadlift|hamstrings,glutes|lower_back,abs|dumbbell|hinge|2|weight|1|slrdl|hinge|Állj egy lábon, a súlyzót az ellentétes kezedben tartsd, a szabad lábad hátrafelé nyúlik.
+bw-single-leg-rdl|Egylábas román felhúzás testsúllyal|Bodyweight single-leg RDL|hamstrings,glutes|lower_back,abs|bodyweight|hinge|1|reps|1|slrdl|hinge|Állj egy lábon, a karod lazán lóg, a szabad lábad a törzseddel együtt mozog.
+db-rdl|Román felhúzás kézisúlyzóval|Dumbbell Romanian deadlift|hamstrings,glutes|lower_back|dumbbell|hinge|1|weight|0|hinge|hinge|Tartsd a súlyzókat a combod előtt, állj csípőszéles terpeszben.
+barbell-rdl|Román felhúzás rúddal|Romanian deadlift|hamstrings,glutes|lower_back,forearms|barbell|hinge|2|weight|0|hinge|hinge|Fogd a rudat vállszélesen a combod előtt.
+barbell-deadlift|Felhúzás|Deadlift|hamstrings,glutes,lower_back|quads,upper_back,forearms|barbell|hinge|3|weight|0|hinge|deadlift|Állj a rúdhoz úgy, hogy a lábközéped fölött legyen, és fogd meg a térdeden kívül.
+trap-bar-deadlift|Felhúzás trap-rúddal|Trap bar deadlift|quads,glutes|hamstrings,lower_back|barbell|hinge|2|weight|0|hinge|deadlift|Állj a rúd közepébe, és fogd meg a két fogantyút.
+good-morning|Jó reggelt gyakorlat|Good morning|hamstrings,lower_back|glutes|barbell|hinge|3|weight|0|hinge|hinge|A rúd a csuklyádon, állj csípőszéles terpeszben, könnyű súllyal kezdj.
+band-good-morning|Jó reggelt gumiszalaggal|Banded good morning|hamstrings,glutes|lower_back|band|hinge|1|reps|0|hinge|hinge|Állj a szalagra, a másik végét vezesd át a tarkód mögött a vállaidra.
+kb-swing|Kettlebell lendítés|Kettlebell swing|glutes,hamstrings|lower_back,abs|kettlebell|hinge|2|weight|0|swing|explosive|Állj vállszélesen, a kettlebell előtted, csípőből hátralendítve indíts.
+db-swing|Kézisúlyzó lendítés|Dumbbell swing|glutes,hamstrings|lower_back,abs|dumbbell|hinge|2|weight|0|swing|explosive|Fogd két kézzel a súlyzót, és csípőből lendítsd a lábad közé.
+pull-through|Csigás csípőnyújtás|Cable pull-through|glutes,hamstrings|lower_back|cable|hinge|1|weight|0|hinge|hinge|Állj háttal az alsó csigának, a kötelet a lábad között fogd.
+glute-bridge|Csípőemelés|Glute bridge|glutes|hamstrings,abs|bodyweight|hinge|1|reps|0|bridge|bridge|Feküdj hanyatt, a talpad a földön, a sarkad közel a fenekedhez.
+single-leg-glute-bridge|Egylábas csípőemelés|Single-leg glute bridge|glutes,hamstrings|abs|bodyweight|hinge|2|reps|1|bridge|bridge|Feküdj hanyatt, egyik talpad a földön, a másik lábad nyújtva vagy felhúzva.
+hip-thrust|Csípőtolás padról rúddal|Barbell hip thrust|glutes|hamstrings,quads|barbell+bench|hinge|2|weight|0|hipthrust|bridge|A lapockád alja a padon, a kipárnázott rúd a csípőhajlatodban.
+db-hip-thrust|Csípőtolás kézisúlyzóval|Dumbbell hip thrust|glutes|hamstrings|dumbbell|hinge|1|weight|0|hipthrust|bridge|A lapockád egy pad vagy kanapé szélén, a súlyzót tartsd a csípődön.
+sliding-leg-curl|Csúsztatott combhajlítás|Sliding leg curl|hamstrings|glutes,abs|bodyweight|hinge|2|reps|0|slidecurl|legcurl|Feküdj hanyatt, a sarkad alatt törölköző vagy zokni sima padlón, emeld meg a csípődet.
+nordic-curl|Nordic combhajlítás|Nordic hamstring curl|hamstrings|glutes|bodyweight|hinge|3|reps|0|nordic|legcurl|Térdelj, a bokádat rögzítse egy társ vagy stabil bútor; a törzsedet egyben engedd előre.
+lying-leg-curl|Combhajlítás gépen|Lying leg curl|hamstrings|calves|machine|isolation|1|weight|0|legcurl|legcurlm|Feküdj hasra a gépen, a párna az Achilles-ín fölött; itt a térded hajlítod.
+seated-leg-curl|Ülő combhajlítás gépen|Seated leg curl|hamstrings||machine|isolation|1|weight|0|legcurl|legcurlm|Ülj a gépbe, a combod leszorítva; itt a térded hajlítod, a csípőd mozdulatlan.
+band-leg-curl|Combhajlítás gumiszalaggal|Banded leg curl|hamstrings||band|isolation|1|reps|1|legcurl|legcurlm|Rögzítsd a szalagot alacsonyan, a másik végét akaszd a bokádra; a térded hajlítod.
+glute-kickback|Farizom hátrarúgás|Glute kickback|glutes|hamstrings|bodyweight|isolation|1|reps|1|kickback|kickback|Négykézláb helyezkedj, az egyik térded emeld hátra és fel.
+band-kickback|Csípőnyújtás gumiszalaggal|Banded hip extension|glutes|hamstrings|band|isolation|1|reps|1|kickback|kickback|A szalag a bokádon, kapaszkodj meg, és egy lábon állva nyújtsd hátra a másikat.
+monster-walk|Oldalazás gumiszalaggal|Monster walk|glutes|adductors,quads|band|isolation|1|reps|0|walk|carry|A szalag a térded fölött vagy a bokádon, ereszkedj negyedguggolásba.
+hip-abduction|Oldalsó lábemelés|Side leg raise|glutes|obliques|bodyweight|isolation|1|reps|1|sidelying|abduct|Feküdj oldalt, a tested egy vonalban; itt a felső lábad emeled.
+clamshell|Kagylógyakorlat|Clamshell|glutes||bodyweight|isolation|1|reps|1|sidelying|abduct|Feküdj oldalt behajlított térddel, a sarkad zárva; a felső térded nyitod.
+copenhagen-plank|Koppenhágai plank|Copenhagen plank|adductors|obliques|bodyweight|core|3|time|1|sideplank|plank|Oldalsó plankben a felső lábad támaszd egy padra vagy székre.
+adductor-machine|Combközelítő gép|Thigh adductor|adductors||machine|isolation|1|weight|0|sidelying|adduct|Ülj a gépbe, a párna a térded belső oldalán; a lábad zárod.
+standing-calf-raise|Álló vádliemelés|Standing calf raise|calves||bodyweight|isolation|1|reps|0|calf|calf|Állj egy lépcsőfok szélére a talpad elülső részével.
+single-leg-calf-raise|Egylábas vádliemelés|Single-leg calf raise|calves||bodyweight|isolation|2|reps|1|calf|calf|Állj egy lábon a lépcsőfok szélére, kapaszkodj meg az egyensúlyért.
+db-calf-raise|Vádliemelés kézisúlyzóval|Dumbbell calf raise|calves||dumbbell|isolation|1|weight|0|calf|calf|Állj egy lépcsőfok szélére, a súlyzó a kezedben lóg.
+seated-calf-raise|Ülő vádliemelés gépen|Seated calf raise|calves||machine|isolation|1|weight|0|calf|calf|Ülj a gépbe, a párna a combodon, a talpad eleje a lapon.
+tibialis-raise|Sípcsontizom-emelés|Tibialis raise|calves||bodyweight|isolation|1|reps|0|calf|calf|Támaszkodj háttal a falnak; itt a sarkadon állva a lábfejed emeled.
+push-up|Fekvőtámasz|Push-up|chest|triceps,front_delts,abs|bodyweight|h_push|1|reps|0|pushup|pushup|Támaszkodj a tenyereden, kicsit szélesebben a vállszélességnél.
+incline-push-up|Emelt kezes fekvőtámasz|Incline push-up|chest|triceps,front_delts|bodyweight|h_push|1|reps|0|pushup_inc|pushup|A kezed tedd padra vagy asztalra; minél magasabb, annál könnyebb.
+decline-push-up|Emelt lábas fekvőtámasz|Decline push-up|chest,front_delts|triceps,abs|bodyweight|h_push|2|reps|0|pushup_dec|pushup|A lábfejed tedd padra vagy székre, a kezed a földön.
+diamond-push-up|Szűk fekvőtámasz|Close-grip push-up|triceps|chest,front_delts|bodyweight|h_push|2|reps|0|pushup|pushup|A tenyered a mellkasod alatt, egymáshoz közel, a könyököd a test mellett.
+wide-push-up|Széles fekvőtámasz|Wide push-up|chest|front_delts,triceps|bodyweight|h_push|1|reps|0|pushup|pushup|A kezed jóval vállszélességen kívül támaszkodjon.
+archer-push-up|Íjász fekvőtámasz|Archer push-up|chest,triceps|front_delts,abs|bodyweight|h_push|3|reps|1|pushup|pushup|Nagyon széles támaszból az egyik karod hajlítsd, a másik maradjon közel nyújtva.
+plyo-push-up|Robbanékony fekvőtámasz|Plyo push-up|chest|triceps,front_delts|bodyweight|h_push|3|reps|0|pushup|pushup|Normál fekvőtámasz-helyzetből olyan erővel nyomj, hogy a kezed elemelkedjen.
+band-push-up|Fekvőtámasz gumiszalaggal|Banded push-up|chest|triceps,front_delts|band|h_push|2|reps|0|pushup|pushup|Vezesd a szalagot a hátadon át, a két végét szorítsd a tenyered alá.
+db-floor-press|Fekvenyomás földön kézisúlyzóval|Dumbbell floor press|chest,triceps|front_delts|dumbbell|h_push|1|weight|0|bench|press|Feküdj hanyatt a földön behúzott térddel, a felkarod érintse a talajt lent.
+db-one-arm-floor-press|Egykezes fekvenyomás földön|One-arm floor press|chest,triceps|front_delts,obliques|dumbbell|h_push|1|weight|1|bench|press|Feküdj hanyatt a földön, egyik kezedben a súlyzó, a hasad tartsa egyenesen a törzset.
+db-bench-press|Fekvenyomás kézisúlyzóval|Dumbbell bench press|chest|triceps,front_delts|dumbbell+bench|h_push|2|weight|0|bench|press|Feküdj a padra, a súlyzók a mellkasod fölött.
+db-incline-press|Ferdepados nyomás kézisúlyzóval|Incline dumbbell press|chest,front_delts|triceps|dumbbell+bench|h_push|2|weight|0|bench|press|Állítsd a padot 30–45°-ra, a súlyzók a felső mellkas fölött.
+barbell-bench-press|Fekvenyomás rúddal|Barbell bench press|chest|triceps,front_delts|barbell+bench|h_push|2|weight|0|bench|press|Feküdj a padra, a szemed a rúd alatt, fogj vállszélesnél kissé szélesebben.
+barbell-incline-press|Ferdepados nyomás rúddal|Incline bench press|chest,front_delts|triceps|barbell+bench|h_push|2|weight|0|bench|press|A pad 30–45°-on, a rúd a felső mellkas fölött.
+close-grip-bench|Szűk fekvenyomás|Close-grip bench press|triceps|chest,front_delts|barbell+bench|h_push|2|weight|0|bench|press|Fogj vállszélesen, a könyököd maradjon közel a testhez.
+machine-chest-press|Mellnyomás gépen|Machine chest press|chest|triceps,front_delts|machine|h_push|1|weight|0|chestpress|press|Állítsd az ülést úgy, hogy a fogantyú mellmagasságban legyen.
+cable-chest-press|Mellnyomás csigán|Cable chest press|chest|triceps,front_delts|cable|h_push|1|weight|0|chestpress|press|Állj háttal a csigáknak, egyik lábad elöl, a fogantyúk mellmagasságban.
+band-chest-press|Mellnyomás gumiszalaggal|Banded chest press|chest|triceps,front_delts|band|h_push|1|reps|0|chestpress|press|Rögzítsd a szalagot mögötted mellmagasságban, és lépj előre a feszülésig.
+db-fly|Tárogatás kézisúlyzóval|Dumbbell fly|chest|front_delts|dumbbell|isolation|2|weight|0|fly|fly|Feküdj hanyatt, a súlyzók a mellkasod fölött, tenyér egymás felé.
+cable-crossover|Keresztcsiga|Cable crossover|chest|front_delts|cable|isolation|2|weight|0|fly|fly|Állj a két csiga közé, lépj egy kicsit előre, enyhén döntött törzzsel.
+pec-deck|Mellgép tárogatás|Pec deck|chest|front_delts|machine|isolation|1|weight|0|fly|fly|Ülj a gépbe egyenes háttal, a fogantyúk mellmagasságban.
+dip|Tolódzkodás|Dip|chest,triceps|front_delts|dip_bar|v_push|2|reps|0|dip|dip|Emelkedj támaszba a korláton, enyhén előredöntött törzzsel.
+weighted-dip|Tolódzkodás súllyal|Weighted dip|chest,triceps|front_delts|dip_bar+dumbbell|v_push|3|weight|0|dip|dip|Rögzítsd a plusz súlyt övvel vagy a bokád között, majd emelkedj támaszba.
+band-assisted-dip|Segített tolódzkodás gumiszalaggal|Band-assisted dip|chest,triceps|front_delts|dip_bar+band|v_push|1|reps|0|dip|dip|Feszítsd a szalagot a két korlát közé, és tedd rá a térded.
+bench-dip|Tolódzkodás padon|Bench dip|triceps|chest,front_delts|bodyweight|v_push|1|reps|0|benchdip|dip|A kezed mögötted a pad szélén, a sarkad előtted a földön.
+db-shoulder-press|Vállból nyomás kézisúlyzóval|Dumbbell shoulder press|front_delts|side_delts,triceps|dumbbell|v_push|1|weight|0|ohp|ohp|A súlyzók vállmagasságban, a tenyered előre néz.
+db-one-arm-press|Egykezes vállból nyomás|One-arm dumbbell press|front_delts|side_delts,triceps,obliques|dumbbell|v_push|1|weight|1|ohp|ohp|Az egyik kezedben a súlyzó vállmagasságban, a másikkal egyensúlyozz.
+arnold-press|Arnold nyomás|Arnold press|front_delts,side_delts|triceps|dumbbell|v_push|2|weight|0|ohp|ohp|A súlyzók az arcod előtt, tenyér magad felé; nyomás közben fordítsd kifelé.
+barbell-ohp|Vállból nyomás rúddal|Overhead press|front_delts|side_delts,triceps,abs|barbell|v_push|2|weight|0|ohp|ohp|A rúd a kulcscsontodnál, a fogás kicsit szélesebb a vállnál.
+push-press|Lökőnyomás|Push press|front_delts,quads|triceps,glutes|barbell|v_push|3|weight|0|ohp|explosive|A rúd a kulcscsontodnál; kis térdrugózásból indítsd a nyomást.
+kb-press|Vállból nyomás kettlebell-lel|Kettlebell press|front_delts|side_delts,triceps|kettlebell|v_push|2|weight|1|ohp|ohp|A kettlebell az alkarodon pihen, a csuklód egyenes.
+machine-shoulder-press|Vállnyomás gépen|Machine shoulder press|front_delts|side_delts,triceps|machine|v_push|1|weight|0|ohp|ohp|A fogantyúk vállmagasságban, a hátad a támlán.
+band-shoulder-press|Vállból nyomás gumiszalaggal|Banded shoulder press|front_delts|side_delts,triceps|band|v_push|1|reps|0|ohp|ohp|Állj a szalagra, a végeit tartsd vállmagasságban.
+pike-push-up|Pike fekvőtámasz|Pike push-up|front_delts|triceps,side_delts|bodyweight|v_push|2|reps|0|pike|pushup|Told magasra a csípődet, a tested fordított V alakot formáljon; a fejed ereszkedik a kezed elé.
+handstand-push-up|Kézenállásos nyomás falnál|Handstand push-up|front_delts|triceps,side_delts|bodyweight|v_push|3|reps|0|hspu|ohp|Lendülj kézenállásba a falnál, a kezed vállszélesen; a tested mozog, nem a súly.
+pull-up|Húzódzkodás|Pull-up|lats|biceps,upper_back,forearms|pullup_bar|v_pull|2|reps|0|pullup|pullup|Fogd a rudat felső fogással, vállszélesnél kicsit szélesebben.
+chin-up|Fordított fogású húzódzkodás|Chin-up|lats,biceps|upper_back,forearms|pullup_bar|v_pull|2|reps|0|pullup|pullup|Fogd a rudat alsó fogással (tenyér magad felé), vállszélesen.
+neutral-pull-up|Húzódzkodás semleges fogással|Neutral-grip pull-up|lats|biceps,upper_back|pullup_bar|v_pull|2|reps|0|pullup|pullup|Fogd a párhuzamos fogantyúkat, a tenyereid egymás felé néznek.
+weighted-pull-up|Húzódzkodás súllyal|Weighted pull-up|lats|biceps,upper_back|pullup_bar+dumbbell|v_pull|3|weight|0|pullup|pullup|Rögzítsd a plusz súlyt övvel vagy a bokád között, majd fogd meg a rudat.
+band-assisted-pull-up|Segített húzódzkodás gumiszalaggal|Band-assisted pull-up|lats|biceps,upper_back|pullup_bar+band|v_pull|1|reps|0|pullup|pullup|Akaszd a szalagot a rúdra, és tedd bele a térded vagy a talpad.
+negative-pull-up|Negatív húzódzkodás|Negative pull-up|lats|biceps,upper_back|pullup_bar|v_pull|1|reps|0|pullup|pullup|Székről lépj fel a felső helyzetbe, és csak a leengedést végezd, 4–5 másodperc alatt.
+scapular-pull-up|Lapockahúzás függésben|Scapular pull-up|upper_back,lats|forearms|pullup_bar|v_pull|1|reps|0|hang|scap|Függj nyújtott karral a rúdon; itt a vállad lefelé húzod, a könyök nem hajlik.
+lat-pulldown|Lehúzás csigán|Lat pulldown|lats|biceps,upper_back|cable|v_pull|1|weight|0|pulldown|pulldown|Ülj a géphez, a combod rögzítve, fogj szélesen.
+close-grip-pulldown|Szűk lehúzás csigán|Close-grip pulldown|lats|biceps,upper_back|cable|v_pull|1|weight|0|pulldown|pulldown|Fogd a szűk fogantyút, a combod rögzítve.
+straight-arm-pulldown|Nyújtott karos lehúzás|Straight-arm pulldown|lats|triceps,abs|cable|isolation|1|weight|0|pulldown|pulldown|Állj a csiga elé, enyhén döntött törzzsel, közel nyújtott karral.
+band-pulldown|Lehúzás gumiszalaggal|Banded pulldown|lats|biceps,upper_back|band|v_pull|1|reps|0|pulldown|pulldown|Rögzítsd a szalagot magasan (ajtó, húzódzkodó), és térdelj alá.
+db-pullover|Áthúzás kézisúlyzóval|Dumbbell pullover|lats,chest|triceps|dumbbell|isolation|2|weight|0|pullover|pullover|Feküdj hanyatt, a súlyzót két kézzel tartsd a mellkasod fölött; az ív a fejed mögé vezet.
+db-one-arm-row|Egykezes evezés|One-arm dumbbell row|lats,upper_back|biceps,rear_delts|dumbbell|h_pull|1|weight|1|row|row|Támaszkodj a szabad kezeddel padra vagy székre, a súlyzó nyújtott karral lóg.
+db-bent-row|Döntött törzsű evezés kézisúlyzóval|Bent-over dumbbell row|upper_back,lats|biceps,rear_delts,lower_back|dumbbell|h_pull|2|weight|0|row|row|Döntsd a törzsed kb. 45°-ra, a súlyzók a térded előtt lógnak.
+barbell-row|Döntött törzsű evezés rúddal|Barbell row|upper_back,lats|biceps,rear_delts,lower_back|barbell|h_pull|2|weight|0|row|row|Döntsd a törzsed kb. 45°-ra, fogd a rudat vállszélesen.
+t-bar-row|T-rudas evezés|T-bar row|upper_back,lats|biceps,lower_back|barbell|h_pull|2|weight|0|row|row|Állj a rúd fölé hajlított térddel, a fogantyút két kézzel fogd.
+seated-cable-row|Ülő evezés csigán|Seated cable row|upper_back,lats|biceps,rear_delts|cable|h_pull|1|weight|0|seatedrow|row|Ülj egyenes háttal, enyhén hajlított térddel, a fogantyú nyújtott karnál.
+machine-row|Evezés gépen|Machine row|upper_back,lats|biceps|machine|h_pull|1|weight|0|seatedrow|row|Támaszd a mellkasod a párnának, és fogd meg a fogantyúkat.
+inverted-row|Fordított evezés testsúllyal|Inverted row|upper_back,lats|biceps,rear_delts,abs|dip_bar|h_pull|1|reps|0|invrow|row|Függj a korlát vagy alacsony rúd alatt nyújtott testtel, a sarkad a földön.
+band-row|Evezés gumiszalaggal|Banded row|upper_back,lats|biceps,rear_delts|band|h_pull|1|reps|0|seatedrow|row|Ülj le nyújtott lábbal, a szalagot vezesd át a talpadon.
+kb-row|Evezés kettlebell-lel|Kettlebell row|lats,upper_back|biceps|kettlebell|h_pull|1|weight|1|row|row|Állj kitörésben, a szabad kezed a combodon támaszkodik.
+renegade-row|Renegát evezés|Renegade row|upper_back,abs|lats,obliques,biceps|dumbbell|h_pull|3|weight|1|pushup|row|Fekvőtámasz-helyzetben a kezed a súlyzókon, a lábad terpeszben.
+face-pull|Face pull csigán|Face pull|rear_delts,upper_back|side_delts|cable|h_pull|1|weight|0|facepull|rear|A csiga szemmagasságban, a kötelet az arcod felé húzd, a hüvelykujjad hátra néz.
+band-face-pull|Face pull gumiszalaggal|Banded face pull|rear_delts,upper_back|side_delts|band|h_pull|1|reps|0|facepull|rear|Rögzítsd a szalagot szemmagasságban, és húzd az arcod két oldala felé.
+band-pull-apart|Gumiszalagos széthúzás|Band pull-apart|rear_delts,upper_back|side_delts|band|h_pull|1|reps|0|facepull|rear|Tartsd a szalagot nyújtott karral, vállmagasságban magad előtt.
+db-reverse-fly|Döntött oldalemelés|Reverse fly|rear_delts|upper_back|dumbbell|isolation|1|weight|0|revfly|rear|Döntsd a törzsed majdnem vízszintesre, a súlyzók alattad lógnak.
+reverse-pec-deck|Hátsóváll gép|Reverse machine fly|rear_delts|upper_back|machine|isolation|1|weight|0|facepull|rear|Ülj szembe a géppel, a mellkasod a párnán, a fogantyú vállmagasságban.
+db-lateral-raise|Oldalemelés|Lateral raise|side_delts|front_delts|dumbbell|isolation|1|weight|0|raise|lateral|A súlyzók a combod mellett, a törzsed enyhén előredöntve.
+db-one-arm-lateral-raise|Egykezes oldalemelés|One-arm lateral raise|side_delts|front_delts|dumbbell|isolation|1|weight|1|raise|lateral|A szabad kezeddel kapaszkodj meg, a súlyzó a combod mellett.
+band-lateral-raise|Oldalemelés gumiszalaggal|Banded lateral raise|side_delts|front_delts|band|isolation|1|reps|0|raise|lateral|Állj a szalagra, a végeit tartsd a combod mellett.
+cable-lateral-raise|Oldalemelés csigán|Cable lateral raise|side_delts||cable|isolation|1|weight|1|raise|lateral|Állj oldalt az alsó csigához, a távolabbi kezeddel fogd a fogantyút.
+db-front-raise|Előreemelés|Front raise|front_delts|side_delts|dumbbell|isolation|1|weight|0|raise|frontraise|A súlyzók a combod előtt; a karod előre emeled.
+upright-row|Állig húzás|Upright row|side_delts,upper_back|biceps|barbell|isolation|2|weight|0|raise|lateral|Fogd a rudat vállszélesen; a könyököd vezesse felfelé, csak vállmagasságig.
+db-shrug|Vállvonogatás kézisúlyzóval|Dumbbell shrug|upper_back|forearms|dumbbell|isolation|1|weight|0|shrug|shrug|Állj egyenesen, a súlyzók a tested mellett.
+barbell-shrug|Vállvonogatás rúddal|Barbell shrug|upper_back|forearms|barbell|isolation|1|weight|0|shrug|shrug|Állj egyenesen, a rúd a combod előtt.
+band-external-rotation|Váll kirotálás gumiszalaggal|Band external rotation|rear_delts||band|isolation|1|reps|1|facepull|extrot|A könyököd 90°-ban a tested mellett, az alkarod kifelé forgatod.
+db-curl|Bicepszhajlítás kézisúlyzóval|Dumbbell curl|biceps|forearms|dumbbell|isolation|1|weight|0|curl|curl|Állj egyenesen, a súlyzók a tested mellett, a tenyered előre néz.
+hammer-curl|Kalapács bicepszhajlítás|Hammer curl|biceps,forearms||dumbbell|isolation|1|weight|0|curl|curl|A tenyereid végig egymás felé néznek.
+concentration-curl|Koncentrált bicepszhajlítás|Concentration curl|biceps||dumbbell|isolation|1|weight|1|curl|curl|Ülj le, a felkarod támaszd a combod belső oldalához.
+incline-db-curl|Bicepszhajlítás ferdepadon|Incline dumbbell curl|biceps|forearms|dumbbell+bench|isolation|2|weight|0|curl|curl|Ülj a 45–60°-os padra, a karod függőlegesen lóg.
+barbell-curl|Bicepszhajlítás rúddal|Barbell curl|biceps|forearms|barbell|isolation|1|weight|0|curl|curl|Fogd a rudat vállszélesen, alsó fogással.
+cable-curl|Bicepszhajlítás csigán|Cable curl|biceps|forearms|cable|isolation|1|weight|0|curl|curl|Állj az alsó csiga elé, a fogantyút alsó fogással fogd.
+band-curl|Bicepszhajlítás gumiszalaggal|Banded curl|biceps|forearms|band|isolation|1|reps|0|curl|curl|Állj a szalagra, a végeit alsó fogással tartsd.
+reverse-curl|Fordított bicepszhajlítás|Reverse curl|forearms|biceps|dumbbell|isolation|1|weight|0|curl|curl|Fogd a súlyzókat felső fogással (tenyér lefelé).
+triceps-pushdown|Tricepsz letolás csigán|Triceps pushdown|triceps||cable|isolation|1|weight|0|pushdown|triceps|Állj a felső csiga elé, a könyököd a tested mellett.
+overhead-triceps|Tricepsznyújtás fej fölött|Overhead triceps extension|triceps||dumbbell|isolation|1|weight|0|ohtri|triceps|Két kézzel tartsd a súlyzót a fejed mögött, a könyököd a plafon felé néz.
+one-arm-overhead-triceps|Egykezes tricepsznyújtás fej fölött|One-arm triceps extension|triceps||dumbbell|isolation|1|weight|1|ohtri|triceps|Egy kézzel tartsd a súlyzót a fejed mögött, a másikkal támaszd a könyököd.
+lying-triceps-ext|Fekvő tricepsznyújtás|Skull crusher|triceps||dumbbell|isolation|2|weight|0|skull|triceps|Feküdj hanyatt, a súlyzók a mellkasod fölött nyújtott karnál.
+triceps-kickback|Tricepsz hátranyújtás|Triceps kickback|triceps||dumbbell|isolation|1|weight|1|pushdown|triceps|Döntsd előre a törzsed, a felkarod vízszintes, a test mellett.
+band-triceps|Tricepsznyújtás gumiszalaggal|Banded triceps extension|triceps||band|isolation|1|reps|0|ohtri|triceps|Rögzítsd a szalagot, és a könyököd tartsd egy helyben a fejed mellett.
+wrist-curl|Csuklóhajlítás|Wrist curl|forearms||dumbbell|isolation|1|weight|0|curl|wrist|Ülj le, az alkarod a combodon; itt csak a csuklód mozog.
+dead-hang|Függés rúdon|Dead hang|forearms|lats,upper_back|pullup_bar|v_pull|1|time|0|hang|hang|Fogd a rudat vállszélesen, és függj nyújtott karral; a vállad maradjon aktív.
+plank|Plank|Plank|abs|obliques,lower_back,glutes|bodyweight|core|1|time|0|plank|plank|Támaszkodj az alkarodon és a lábujjaidon, a könyököd a vállad alatt.
+side-plank|Oldalsó plank|Side plank|obliques|abs,glutes|bodyweight|core|2|time|1|sideplank|plank|Támaszkodj az egyik alkarodon oldalt fekve, a csípőd emeld meg.
+plank-shoulder-tap|Plank vállérintéssel|Plank shoulder tap|abs|obliques,front_delts|bodyweight|core|2|reps|0|pushup|plank|Magas plankben, felváltva érintsd meg az ellentétes vállad, a csípőd ne billegjen.
+hollow-hold|Hollow tartás|Hollow hold|abs||bodyweight|core|2|time|0|hollow|plank|Feküdj hanyatt, a derekad a földön, a lábad és a vállad emeld meg.
+dead-bug|Dead bug|Dead bug|abs|obliques|bodyweight|core|1|reps|1|deadbug|legraise|Feküdj hanyatt, a karod és a térded a plafon felé; ellentétes kar és láb mozog.
+bird-dog|Bird dog|Bird dog|lower_back,abs|glutes|bodyweight|core|1|reps|1|birddog|birddog|Négykézláb helyezkedj; ellentétes karod és lábad nyújtsd ki, a medence nem mozdul.
+crunch|Hasprés|Crunch|abs||bodyweight|core|1|reps|0|crunch|crunch|Feküdj hanyatt, a térded hajlítva, a kezed a halántékodnál.
+bicycle-crunch|Bicikli hasprés|Bicycle crunch|abs,obliques||bodyweight|core|1|reps|0|crunch|crunch|Feküdj hanyatt; az ellentétes könyököd és térded közelíted felváltva.
+reverse-crunch|Fordított hasprés|Reverse crunch|abs||bodyweight|core|1|reps|0|legraise|legraise|Feküdj hanyatt, a térded 90°-ban, a kezed a tested mellett.
+leg-raise|Fekvő lábemelés|Lying leg raise|abs|quads|bodyweight|core|2|reps|0|legraise|legraise|Feküdj hanyatt nyújtott lábbal, a kezed a feneked alatt.
+hanging-knee-raise|Függő térdemelés|Hanging knee raise|abs|forearms|pullup_bar|core|2|reps|0|hangraise|legraise|Függj a rúdon vállszéles fogással, a lábad lazán lóg.
+hanging-leg-raise|Függő lábemelés|Hanging leg raise|abs|quads,forearms|pullup_bar|core|3|reps|0|hangraise|legraise|Függj a rúdon, és tartsd végig nyújtva a lábad.
+dip-bar-knee-raise|Térdemelés korláton|Captain's chair knee raise|abs|triceps|dip_bar|core|1|reps|0|dipraise|legraise|Támaszkodj a korláton nyújtott karral, a vállad lent.
+v-up|Bicskahas|V-up|abs|quads|bodyweight|core|2|reps|0|vup|crunch|Feküdj hanyatt nyújtva; egyszerre emeled a törzsed és a lábad.
+flutter-kicks|Lábollózás|Flutter kicks|abs|quads|bodyweight|core|1|time|0|hollow|legraise|Feküdj hanyatt, a lábad pár centire a talajtól, apró váltott mozdulatokkal.
+russian-twist|Orosz csavarás|Russian twist|obliques|abs|bodyweight|core|1|reps|0|twist|rotation|Ülj hátradöntött törzzsel, a térded hajlítva.
+pallof-press|Pallof nyomás|Pallof press|obliques,abs||cable|core|1|weight|1|pallof|rotation|Állj oldalt a csigához, a fogantyú a mellkasodnál; nyomd ki, és ne engedd elfordulni a törzsed.
+band-pallof-press|Pallof nyomás gumiszalaggal|Banded Pallof press|obliques,abs||band|core|1|reps|1|pallof|rotation|Állj oldalt a rögzített szalaghoz, nyomd ki a mellkasodtól, és állj ellen a csavarásnak.
+woodchopper|Favágó csigán|Cable woodchop|obliques|abs,front_delts|cable|core|2|weight|1|pallof|rotation|Állj oldalt a felső csigához, két kézzel fogd a fogantyút.
+ab-wheel|Haskerék|Ab wheel rollout|abs|lats,lower_back|ab_wheel|core|3|reps|0|abwheel|plank|Térdelj, a kerék a vállad alatt; lassan gurulj előre, amíg a derekad nem süllyed be.
+superman|Superman|Superman|lower_back|glutes,upper_back|bodyweight|core|1|reps|0|superman|superman|Feküdj hasra; egyszerre emeled a karod és a lábad.
+back-extension|Hátnyújtás padon|Back extension|lower_back|glutes,hamstrings|machine|hinge|1|reps|0|hinge|hinge|A csípőd a párna szélén, a sarkad rögzítve.
+db-side-bend|Oldalhajlítás súlyzóval|Dumbbell side bend|obliques||dumbbell|core|1|weight|1|shrug|sidebend|Állj egyenesen, egyik kezedben a súlyzó; csak oldalra hajolj.
+farmers-walk|Farmer séta|Farmer's walk|forearms,upper_back|abs,glutes|dumbbell|core|1|distance|0|walk|carry|Vedd fel a súlyzókat egyenes háttal, a tested mellé.
+suitcase-carry|Bőröndcipelés|Suitcase carry|obliques,forearms|abs|dumbbell|core|1|distance|1|walk|carry|Csak az egyik kezedben legyen súly, és ne engedd, hogy oldalra húzzon.
+turkish-get-up|Török felállás|Turkish get-up|abs,front_delts|glutes,obliques|kettlebell|core|3|weight|1|ohp|tgu|Feküdj hanyatt, a súly nyújtott karral a vállad fölött; lépésenként állj fel, végig a súlyt nézve.
+thruster|Thruster kézisúlyzóval|Dumbbell thruster|quads,front_delts|glutes,triceps|dumbbell|squat|2|weight|0|ohp|explosive|A súlyzók a válladnál; guggolásból egy lendülettel nyomd ki a fejed fölé.
+power-clean|Erőfelvétel|Power clean|glutes,hamstrings|upper_back,quads|barbell|hinge|3|weight|0|hinge|explosive|A rúd a sípcsontodnál, a hátad egyenes, a vállad a rúd fölött.
+box-jump|Dobozra ugrás|Box jump|quads,glutes|calves|box|squat|2|reps|0|jump|jump|Állj kb. 30 cm-re a stabil doboztól.
+broad-jump|Távolugrás helyből|Standing long jump|glutes,quads|hamstrings,calves|bodyweight|hinge|2|reps|0|jump|jump|Állj csípőszélesen, a csípődet told hátra, a karod lendítsd hátra.
+lateral-bound|Oldalirányú szökdelés|Lateral bound|glutes,quads|adductors,calves|bodyweight|squat|2|reps|1|jump|jump|Állj egy lábon enyhén hajlított térddel, és oldalra rugaszkodj el.
+burpee|Burpee|Burpee|quads,chest|abs,front_delts|bodyweight|cardio|2|reps|0|jump|jump|Állásból guggolj le, lépj vagy ugorj ki plankbe, majd vissza.
+mountain-climber|Hegymászó|Mountain climber|abs|quads,front_delts|bodyweight|cardio|1|time|0|climber|drill|Magas plankben felváltva húzd a térded a mellkasod felé.
+jumping-jack|Terpesz-zár ugrálás|Jumping jacks|calves|side_delts,quads|bodyweight|cardio|1|time|0|jump|drill|Állj zárt lábbal, a karod a tested mellett.
+high-knees|Magas térdemelés|High knees|quads|calves,abs|bodyweight|cardio|1|time|0|run|drill|Helyben futva emeld a térded csípőmagasságig.
+jump-rope|Ugrókötelezés|Jump rope|calves|quads,forearms|rope|cardio|1|time|0|jump|drill|A könyököd a tested mellett, a kötelet csuklóból hajtsd.
+stationary-bike|Szobakerékpár|Stationary bike|quads|calves,glutes|machine|cardio|1|time|0|bike|cardio|Állítsd az ülést úgy, hogy lent enyhén hajlított legyen a térded.
+rowing-machine|Evezőgép|Rowing machine|upper_back,quads|hamstrings,biceps,lats|machine|cardio|1|distance|0|seatedrow|cardio|Sorrend: láb, törzs, kar – visszafelé fordítva.
+treadmill-run|Futópad|Treadmill run|quads|hamstrings,calves|machine|cardio|1|distance|0|run|cardio|Állíts be 1% emelkedőt, hogy közelebb legyen a kinti futáshoz.
+hip-flexor-stretch|Csípőhajlító nyújtás|Hip flexor stretch|quads|glutes|bodyweight|mobility|1|time|1|hipflexor|mobility|Térdelj féltérdre, a medencédet billentsd be, és told előre a csípődet.
+hamstring-stretch|Combhajlító nyújtás|Hamstring stretch|hamstrings|calves|bodyweight|mobility|1|time|1|hamstretch|mobility|Az egyik sarkad tedd előre nyújtott lábbal, és csípőből dőlj előre.
+calf-stretch|Vádlinyújtás falnál|Calf stretch|calves||bodyweight|mobility|1|time|1|calfstretch|mobility|Támaszkodj a falnak, a hátsó sarkad maradjon a földön.
+worlds-greatest-stretch|A világ legjobb nyújtása|World's greatest stretch|quads,hamstrings|upper_back,glutes|bodyweight|mobility|1|reps|1|hipflexor|mobility|Lépj mély kitörésbe, a kezed a lábad mellé, majd fordulj a plafon felé.
+cat-cow|Macska-tehén|Cat-cow|lower_back|abs,upper_back|bodyweight|mobility|1|reps|0|cat|mobility|Négykézláb, a kezed a vállad, a térded a csípőd alatt; felváltva domboríts és homoríts.

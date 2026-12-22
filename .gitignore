@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.gradle/
+build/
+dist/
+local.properties
+*.jks
+*.keystore
+.idea/
+.kotlin/
+config.json
+*.db
+.DS_Store

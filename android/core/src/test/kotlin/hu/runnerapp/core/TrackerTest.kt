@@ -28,7 +28,20 @@ class TrackerTest {
         val r = Random(1)
         val t = Tracker()
         for (s in 0..1200) t.add(Fix(s * 1000L, 47.5 + (s * 2.5 + r.nextGaussian() * 1.5) / deg, 19.0 + r.nextGaussian() * 1.5 / 75000, 6.0))
-        assertEquals(3000.0, t.state.distanceM, 3000 * 0.08)
+        assertEquals(3000.0, t.state.distanceM, 3000 * 0.03)
+    }
+
+    @Test fun cornersAreNotCut() {
+        // 100 m-es négyzet körbefutva: a szűrő nem vághatja le érdemben a sarkokat
+        val t = Tracker()
+        for (s in 0..800) {
+            val m = s * 2.5
+            val side = (m / 100).toInt() % 4
+            val x = m % 100
+            val (n, e) = when (side) { 0 -> x to 0.0; 1 -> 100.0 to x; 2 -> 100 - x to 100.0; else -> 0.0 to 100 - x }
+            t.add(Fix(s * 1000L, 47.5 + n / deg, 19.0 + e / (deg * Math.cos(Math.toRadians(47.5))), 5.0))
+        }
+        assertEquals(2000.0, t.state.distanceM, 2000 * 0.05)
     }
 
     @Test fun dropsInaccurateAndJumpingPoints() {

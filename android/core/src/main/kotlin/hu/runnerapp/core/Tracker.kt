@@ -1,5 +1,7 @@
 package hu.runnerapp.core
 
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.max
 
 /** Nyers GPS-minta. timeMs: monoton óra (elapsedRealtime), accuracy méterben. */
@@ -13,6 +15,35 @@ data class TrackState(
 
 /** Teljesített kilométer a hangbemondáshoz. */
 data class KmDone(val km: Int, val totalS: Double, val lastKmS: Double)
+
+/** Egytengelyes, állandó sebességű Kalman-szűrő (méterben): a zajt simítja, de futás közben nem késik. */
+private class Axis {
+    var x = 0.0
+    private var v = 0.0
+    private var pxx = 0.0
+    private var pxv = 0.0
+    private var pvv = 0.0
+
+    fun reset(x0: Double, r: Double) { x = x0; v = 0.0; pxx = r; pxv = 0.0; pvv = 6.0 }
+
+    fun step(z: Double, dt: Double, r: Double) {
+        x += v * dt
+        val q = ACC * ACC
+        pxx += 2 * dt * pxv + dt * dt * pvv + q * dt * dt * dt * dt / 4
+        pxv += dt * pvv + q * dt * dt * dt / 2
+        pvv += q * dt * dt
+        val k = pxx / (pxx + r)
+        val g = pxv / (pxx + r)
+        val e = z - x
+        x += k * e
+        v += g * e
+        pvv -= g * pxv
+        pxv *= 1 - k
+        pxx *= 1 - k
+    }
+
+    private companion object { const val ACC = 0.3 } // jellemző gyorsulás futás közben, m/s²
+}
 
 /**
  * Élő futásrögzítés logikája Android-függőség nélkül: pontatlan és ugráló pontok kiszűrése, simítás,
@@ -29,6 +60,8 @@ class Tracker(private val autoPause: Boolean = true) {
     private val recent = ArrayDeque<Pair<Double, Double>>() // (aktív idő, táv)
     private var kmStartS = 0.0
     private var jumps = 0
+    private val north = Axis()
+    private val east = Axis()
 
     fun pause() { state = state.copy(manualPaused = true, currentPace = null); cut() }
     fun resume() { state = state.copy(manualPaused = false, autoPaused = false); cut() }
@@ -82,6 +115,8 @@ class Tracker(private val autoPause: Boolean = true) {
         if (prev == null || newSegment) {
             if (prev != null) seg++
             newSegment = false
+            north.reset(0.0, noise(f))
+            east.reset(0.0, noise(f))
             return accept(Point(t, f.lat, f.lon, f.alt, seg = seg), 0.0, 0.0)
         }
         val dt = t - prev.t
@@ -93,10 +128,20 @@ class Tracker(private val autoPause: Boolean = true) {
             return null to null
         }
         jumps = 0
-        val k = if (dt > 4) 1.0 else (1.0 - f.accuracy / 60).coerceIn(0.45, 0.9) // pontosabb jel, kisebb simítás
-        val p = Point(t, prev.lat + (f.lat - prev.lat) * k, prev.lon + (f.lon - prev.lon) * k, f.alt, seg = seg)
+        // a szűrő mindig az előző pont körüli méteres koordinátákban számol
+        val mLat = 111194.93
+        val mLon = mLat * cos(prev.lat * PI / 180)
+        val r = noise(f)
+        north.x = 0.0
+        east.x = 0.0
+        north.step((f.lat - prev.lat) * mLat, dt, r)
+        east.step((f.lon - prev.lon) * mLon, dt, r)
+        val p = Point(t, prev.lat + north.x / mLat, prev.lon + east.x / mLon, f.alt, seg = seg)
         return accept(p, RunAnalysis.haversine(prev.lat, prev.lon, p.lat, p.lon), dt)
     }
+
+    /** Mérési zaj varianciája egy tengelyen a jelzett pontosságból. */
+    private fun noise(f: Fix) = max(1.5, f.accuracy / 2).let { it * it }
 
     private fun accept(p: Point, dd: Double, dt: Double): Pair<Point, KmDone?> {
         last = p

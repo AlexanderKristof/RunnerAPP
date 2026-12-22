@@ -19,8 +19,23 @@ fun ReportScreen(id: String) {
     Screen(title) {
         if (rep == null) return@Screen
         item { Muted(huDate(rep.date, true)) }
-        if (rep.scope == "WORKOUT") workoutReport(rep) { nav.navigate("exercise/$it") }
+        if (rep.scope == "WORKOUT") workoutReport(rep) { nav.navigate("exercise/$it") } else periodReport(rep)
+        item { AiPart(rep) }
     }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.periodReport(rep: CoachReport) {
+    val r = parse<PeriodReport>(rep.findings) ?: return
+    val m = r.metrics
+    if (r.todo.isNotEmpty()) item { Tile(title = if (rep.scope == "WEEK") "Teendők a következő hétre" else "Teendők", color = MaterialTheme.colorScheme.primaryContainer) { r.todo.forEachIndexed { i, t -> Row { Text("${i + 1}.", Modifier.width(24.dp), style = MaterialTheme.typography.titleMedium); Text(t) } } } }
+    item {
+        Tile(title = "Terhelés") {
+            StatGrid(listOf("${num(m.km)} km" to "futás (előtte ${num(m.kmPrev)})", "${m.runs}" to "futás", "${m.workouts}" to "edzés", "${num(m.volumeKg, 0)} kg" to "edzésvolumen", (m.acwr.ratio?.let { num(it, 2) } ?: "–") to "terhelési arány"))
+            if (m.zonesS.sum() > 0) { val s = rememberSnapshot(); s?.let { ZonesDonut(m.zonesS, it.bounds) } }
+        }
+    }
+    item { Tile(title = "Test és étrend") { StatGrid(listOfNotNull(m.weightAvg?.let { "${num(it)} kg" to "átlagsúly" }, m.weightChangeWeek?.let { "${if (it > 0) "+" else ""}${num(it, 2)} kg" to "hetente" }, m.kcalAvg?.let { num(it, 0) to "kcal naponta" }, m.proteinAvg?.let { "${num(it, 0)} g" to "fehérje naponta" }, m.restingHr?.let { num(it, 0) to "nyugalmi pulzus" }, m.sleepMin?.let { "${rint(it) / 60} ó ${rint(it) % 60} p" to "alvás" }, m.bloat?.let { num(it) to "puffadás (1–5)" }).ifEmpty { listOf("–" to "nincs napi adat") }) } }
+    if (r.findings.isNotEmpty()) item { Tile(title = "Coach") { r.findings.forEach { FindingRow(it) } } }
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.workoutReport(rep: CoachReport, onExercise: (String) -> Unit) {

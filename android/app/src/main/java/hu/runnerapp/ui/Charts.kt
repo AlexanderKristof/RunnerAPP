@@ -225,7 +225,7 @@ fun BarChart(
             while (g <= hi) { drawLine(cs.outlineVariant.copy(alpha = 0.6f), Offset(left, py(g)), Offset(size.width, py(g)), 1f); label(tm, fmt(g), left - 6.dp.toPx(), py(g), tick, 1f); g += step }
             val slot = (size.width - left) / values.size
             val w = min(slot - 2.dp.toPx(), 24.dp.toPx()).coerceAtLeast(1f)
-            val every = ceil(34.dp.toPx() / slot).toInt().coerceAtLeast(1)
+            val every = ceil(42.dp.toPx() / slot).toInt().coerceAtLeast(1)
             values.forEachIndexed { i, (name, v) ->
                 val x = left + slot * i + (slot - w) / 2
                 val y = bottom - (bottom - py(max(v, floor))) * grow.value

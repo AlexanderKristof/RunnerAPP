@@ -60,8 +60,8 @@ private fun Main(start: String, goto: MutableState<String?>) {
                 composable("today") { TodayScreen() }
                 composable("train") { TrainScreen() }
                 composable("runs") { RunsScreen() }
-                composable("coach") { Screen("Coach", false) {} }
-                composable("food") { Screen("Étrend", false) {} }
+                composable("coach") { CoachScreen() }
+                composable("food") { FoodScreen() }
                 composable("profile") { ProfileScreen() }
                 composable("goals") { GoalsScreen() }
                 composable("settings") { SettingsScreen() }
@@ -71,6 +71,14 @@ private fun Main(start: String, goto: MutableState<String?>) {
                 composable("trends") { TrendsScreen() }
                 composable("heatmap") { HeatmapScreen() }
                 composable("manual_run") { ManualRunScreen() }
+                composable("foods") { FoodsScreen() }
+                composable("food_edit/{id}") { FoodEditScreen(it.arg("id")) }
+                composable("recipes") { RecipesScreen(false) }
+                composable("meals") { RecipesScreen(true) }
+                composable("mix/{kind}/{id}") { MixEditScreen(it.arg("kind") == "meal", it.arg("id")) }
+                composable("menu") { MenuScreen() }
+                composable("food_stats") { FoodStatsScreen() }
+                composable("daily") { DailyScreen() }
                 composable("health") { HealthScreen() }
                 composable("plan") { PlanScreen() }
                 composable("library") { ExerciseLibrary() }

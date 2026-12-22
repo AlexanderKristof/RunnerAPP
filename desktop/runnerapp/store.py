@@ -47,7 +47,9 @@ class Snapshot:
         self.profile = next(iter(db.rows("profile")), None)
         goals = sorted(db.rows("goals"), key=lambda g: (g["valid_from"] or "", g["updated_at"]))
         self.goal = goals[-1] if goals else None
-        self.runs = db.rows("runs", "-start_time")
+        every = db.rows("runs", "-start_time")
+        self.runs = [r for r in every if r["run_type"] != "WALK"]  # a séta nem torzíthatja a futások átlagait, rekordjait és a tervet
+        self.walks = [r for r in every if r["run_type"] == "WALK"]
         self.runs_asc = self.runs[::-1]
         self._m = {r["ref_id"]: js(r["metrics"]) for r in db.rows("coach_reports", scope="RUN")}
         self.sessions = db.rows("workout_sessions", "-start_time")
@@ -66,7 +68,7 @@ class Snapshot:
         return self._m.get(r["id"]) or run.summary_only({**r, "distance_m": max(1.0, r["distance_m"] or 0), "duration_s": max(1.0, r["duration_s"] or 0)})
 
     def loads(self):
-        return [{"date": local_date(r["start_time"]), "load": run.load(self.metrics(r), r["run_type"])} for r in self.runs_asc] + \
+        return [{"date": local_date(r["start_time"]), "load": run.load(self.metrics(r), r["run_type"])} for r in self.walks[::-1] + self.runs_asc] + \
                [{"date": s["date"], "load": len(self.sets[s["id"]]) * 4.0} for s in self.sessions if s["id"] in self.sets]
 
     def workout_days(self):
@@ -189,7 +191,7 @@ class Store:
 
     def same_route(self, r: dict, limit=60) -> list[dict]:
         pts = self.points(r["id"])
-        near = [x for x in self.db.rows("runs", "-start_time") if x["id"] != r["id"] and abs(x["distance_m"] - r["distance_m"]) <= 0.1 * max(x["distance_m"], r["distance_m"])]
+        near = [x for x in self.db.rows("runs", "-start_time") if x["id"] != r["id"] and (x["run_type"] == "WALK") == (r["run_type"] == "WALK") and abs(x["distance_m"] - r["distance_m"]) <= 0.1 * max(x["distance_m"], r["distance_m"])]
         return [x for x in near[:limit] if run.same_route(pts, self.points(x["id"]))] if len(pts) > 1 else []
 
     # --- terv ---

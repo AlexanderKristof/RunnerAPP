@@ -39,9 +39,9 @@ fun HrPart(r: Run) {
 @Composable
 fun RoutePart(r: Run) {
     val app = app(); val scope = rememberCoroutineScope(); val snack = LocalSnack.current
-    val ask = rememberLauncherForActivityResult(ExerciseRouteRequestContract()) { route -> if (route == null) snack("Ehhez a futáshoz nem érhető el útvonal.") else scope.launch { app.health.attachRoute(r, route) } }
+    val ask = rememberLauncherForActivityResult(ExerciseRouteRequestContract()) { route -> if (route == null) snack("Ehhez nem érhető el útvonal.") else scope.launch { app.health.attachRoute(r, route) } }
     HorizontalDivider()
-    Muted("Ez a futás a Samsung Healthből jött, útvonal nélkül.")
+    Muted("Az órától útvonal még nem érkezett ehhez.")
     TextButton({ runCatching { ask.launch(r.source_id!!) }.onFailure { snack("A Health Connect nem érhető el.") } }) { Text("Útvonal lekérése") }
 }
 
@@ -52,11 +52,12 @@ fun HealthScreen() {
     var granted by remember { mutableStateOf<Set<String>?>(null) }; var msg by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { granted = app.health.granted() }
     val ask = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { scope.launch { granted = app.health.granted() } }
-    Screen("Samsung Health") {
+    Screen("Az óra adatai") {
         item {
             Tile(title = "Így jut ide az óra adata") {
                 Text("Fit3 → Samsung Health → Health Connect → RunnerAPP"); Text("1. A Samsung Healthben: Beállítások → Health Connect, és engedélyezd a szinkronizálást.")
-                Text("2. Itt engedélyezd az olvasást."); Text("3. Futás közben legyen rajtad az óra, és indíts rajta is edzést, mert úgy mér sűrűn pulzust.")
+                Text("2. Itt engedélyezd az olvasást."); Text("3. Futáskor és sétánál indíts edzést az órán, mert úgy mér sűrűn pulzust.")
+                Muted("A beállítás után óránként és minden megnyitáskor magától átjönnek a futások, a séták, a pulzus, a lépés és az alvás. A RunnerAPP elmenti őket sajátként, és maga elemzi.")
             }
         }
         if (status != "ok") item {
@@ -69,9 +70,9 @@ fun HealthScreen() {
             Tile(title = "Olvasás") {
                 Text(if (granted == null) "Ellenőrzés…" else if (missing.isEmpty()) "Minden engedély megvan." else "${missing.size} engedély hiányzik: pulzus, lépés, edzés, alvás, vagy a háttérben olvasás.")
                 if (granted != null && missing.isNotEmpty()) BigButton("Engedélyek megadása") { ask.launch(need) }
-                if (!granted.isNullOrEmpty()) BigButton(if (busy) "Olvasás…" else "Frissítés és importálás", icon = Icons.Rounded.Sync, enabled = !busy, tonal = missing.isNotEmpty()) { busy = true; app.scope.launch { msg = app.health.refresh().text; busy = false } }
+                if (!granted.isNullOrEmpty()) BigButton(if (busy) "Olvasás…" else "Frissítés most", icon = Icons.Rounded.Sync, enabled = !busy, tonal = missing.isNotEmpty()) { busy = true; app.scope.launch { msg = app.health.refresh().text; busy = false } }
                 msg?.let { Text(it) }
-                Muted("Amit az app maga rögzített, azt nem importáljuk még egyszer.")
+                Muted("Amit az app maga rögzített, azt nem vesszük át még egyszer.")
             }
         }
     }

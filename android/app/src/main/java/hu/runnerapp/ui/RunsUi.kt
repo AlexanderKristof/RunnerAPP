@@ -36,17 +36,21 @@ fun rememberSnapshot(): Snapshot? {
     return f.collectAsStateWithLifecycle(null).value
 }
 
+val Run.walk get() = run_type == "WALK"
+/** Futásnál tempó, sétánál sebesség. */
+fun Run.speed() = if (walk) "${num(if (duration_s > 0) distance_m / duration_s * 3.6 else 0.0)} km/h" else "${pace()} /km"
 fun Run.pace() = if (distance_m > 0) pace(duration_s / distance_m * 1000) else "–"
 private val HM = DateTimeFormatter.ofPattern("HH:mm")
 
 @Composable
-fun RunRow(r: Run, onClick: () -> Unit) = ListRow("${num(r.distance_m / 1000, 2)} km · ${r.pace()} /km", "${relDate(localDate(r.start_time)).replaceFirstChar { it.uppercase() }} ${localDateTime(r.start_time).format(HM)} · ${typeHu(r.run_type)}",
-    { PlanIcon("RUN", false) }, { Column(horizontalAlignment = Alignment.End) { Text(clock(r.duration_s)); r.avg_hr?.let { Muted("${num(it, 0)} bpm") } } }, onClick)
+fun RunRow(r: Run, onClick: () -> Unit) = ListRow("${num(r.distance_m / 1000, 2)} km · ${r.speed()}", "${relDate(localDate(r.start_time)).replaceFirstChar { it.uppercase() }} ${localDateTime(r.start_time).format(HM)} · ${typeHu(r.run_type)}",
+    { PlanIcon(if (r.walk) "WALK" else "RUN", false) }, { Column(horizontalAlignment = Alignment.End) { Text(clock(r.duration_s)); r.avg_hr?.let { Muted("${num(it, 0)} bpm") } } }, onClick)
 
 @Composable
 fun RunsScreen() {
     val app = app(); val repo = app.repo; val nav = LocalNav.current; val snack = LocalSnack.current; val scope = rememberCoroutineScope(); val ctx = LocalContext.current
-    val runs by repo.dao.runs().collectAsStateWithLifecycle(emptyList())
+    val all by repo.dao.runs().collectAsStateWithLifecycle(emptyList())
+    val runs = all.filter { !it.walk }
     val live by app.recorder.flow.collectAsStateWithLifecycle()
     val s = rememberSnapshot()
     var menu by remember { mutableStateOf(false) }
@@ -64,16 +68,17 @@ fun RunsScreen() {
         DropdownMenu(menu, { menu = false }) {
             DropdownMenuItem({ Text("Összes futás térképe") }, { menu = false; nav.navigate("heatmap") })
             DropdownMenuItem({ Text("GPX vagy TCX importálása") }, { menu = false; open.launch(arrayOf("*/*")) })
-            DropdownMenuItem({ Text("Importálás a Samsung Healthből") }, { menu = false; nav.navigate("health") })
-            DropdownMenuItem({ Text("Futás felvitele kézzel") }, { menu = false; nav.navigate("manual_run") })
+            DropdownMenuItem({ Text("Az óra adatai") }, { menu = false; nav.navigate("health") })
+            DropdownMenuItem({ Text("Futás vagy séta felvitele") }, { menu = false; nav.navigate("manual_run") })
         }
     }) {
-        item { BigButton(if (live.state == RecState.IDLE) if (app.recorder.interrupted) "Megszakadt futás folytatása" else "Futás indítása" else "Vissza a futáshoz", icon = Icons.AutoMirrored.Rounded.DirectionsRun) { nav.navigate("record") } }
+        item { BigButton(if (live.state == RecState.IDLE) if (app.recorder.interrupted) "Megszakadt rögzítés folytatása" else "Futás vagy séta indítása" else "Vissza a rögzítéshez", icon = Icons.AutoMirrored.Rounded.DirectionsRun) { nav.navigate("record") } }
         val ws = monday()
         val week = runs.filter { localDate(it.start_time) >= ws }
         val month = runs.filter { localDate(it.start_time).take(7) == today().take(7) }
-        if (runs.isEmpty()) { item { Empty(Icons.AutoMirrored.Rounded.DirectionsRun, "Még nincs futásod", "Indíts egyet, vagy importáld a régieket GPX-fájlból, illetve a Samsung Healthből.") }; return@Screen }
-        item { Tile { StatGrid(listOf("${num(week.sumOf { it.distance_m } / 1000)} km" to "ezen a héten", "${num(month.sumOf { it.distance_m } / 1000)} km" to "ebben a hónapban", "${month.size}" to "futás a hónapban")) } }
+        if (all.isEmpty()) { item { Empty(Icons.AutoMirrored.Rounded.DirectionsRun, "Még nincs futásod", "Indíts egyet, vagy importáld a régieket GPX-fájlból, illetve az órádról.") }; return@Screen }
+        val walks = all.filter { it.walk && localDate(it.start_time) >= ws }
+        item { Tile { StatGrid(listOfNotNull("${num(week.sumOf { it.distance_m } / 1000)} km" to "ezen a héten", "${num(month.sumOf { it.distance_m } / 1000)} km" to "ebben a hónapban", "${month.size}" to "futás a hónapban", if (walks.isEmpty()) null else "${num(walks.sumOf { it.distance_m } / 1000)} km" to "séta a héten")) } }
         item {
             Tile(title = "Heti kilométerek") {
                 val w = (11 downTo 0).map { addDays(ws, -7 * it) }
@@ -87,8 +92,8 @@ fun RunsScreen() {
                 }
             }
         }
-        item { Section("Futásaim") }
-        items(runs, { it.id }) { r -> RunRow(r) { nav.navigate("run/${r.id}") } }
+        item { Section("Futások és séták") }
+        items(all, { it.id }) { r -> RunRow(r) { nav.navigate("run/${r.id}") } }
     }
 }
 
@@ -142,7 +147,7 @@ fun HeatmapScreen() {
 fun ManualRunScreen() {
     val repo = repo(); val nav = LocalNav.current; val snack = LocalSnack.current; val scope = rememberCoroutineScope()
     var date by remember { mutableStateOf(today()) }; var at by remember { mutableStateOf("18:00") }; var km by remember { mutableStateOf("") }; var time by remember { mutableStateOf("") }; var hr by remember { mutableStateOf("") }; var type by remember { mutableStateOf("EASY") }; var note by remember { mutableStateOf("") }
-    Screen("Futás felvitele") {
+    Screen("Futás vagy séta felvitele") {
         item {
             Tile {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { DateButton(date, "Nap", Modifier.weight(1f)) { date = it }; OutlinedTextField(at, { at = it }, Modifier.weight(1f), label = { Text("Kezdés") }, singleLine = true, shape = MaterialTheme.shapes.small) }

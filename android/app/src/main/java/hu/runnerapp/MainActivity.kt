@@ -16,9 +16,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(s)
         if (s == null) read(intent)
         enableEdgeToEdge()
-        val app = application as App
-        if (app.settings.value.onboarded) app.scope.launch { runCatching { app.health.matchRecent() } }
         setContent { Root(goto = goto) }
+    }
+
+    /** Minden megnyitáskor friss óraadatok. */
+    override fun onStart() {
+        super.onStart()
+        val app = application as App
+        if (app.settings.value.onboarded) app.scope.launch { app.health.refresh(3) }
     }
 
     override fun onNewIntent(i: Intent) {

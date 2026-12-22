@@ -57,9 +57,12 @@ class RunView(val run: Run, val points: List<Point>, val metrics: RunMetrics)
 
 /** Az egész adatbázisból egyszer kiolvasott állapot a coach és a tervező számára. */
 class Snapshot(
-    val profile: ProfileRow?, val goal: Goal?, val runs: List<Run>, val metrics: Map<String, RunMetrics>, val sessions: List<WorkoutSession>, val sets: List<WorkoutSet>,
+    val profile: ProfileRow?, val goal: Goal?, all: List<Run>, val metrics: Map<String, RunMetrics>, val sessions: List<WorkoutSession>, val sets: List<WorkoutSet>,
     val exercises: Map<String, Exercise>, val daily: List<Daily>,
 ) {
+    /** A séta nem torzíthatja a futások átlagait, rekordjait és a tervet, ezért külön lista. */
+    val runs = all.filter { it.run_type != "WALK" }
+    val walks = all.filter { it.run_type == "WALK" }
     val maxHr get() = profile?.max_hr ?: profile?.takeIf { it.birth_year > 0 }?.let { Profile.estMaxHr(LocalDate.now().year - it.birth_year) } ?: 190
     val bounds get() = Profile.hrBounds(maxHr, profile?.resting_hr)
     val weight get() = daily.lastOrNull { (it.weight_kg ?: 0.0) > 0 }?.weight_kg ?: 75.0
@@ -69,7 +72,7 @@ class Snapshot(
     /** Futások időrendben. */
     val runsAsc = runs.sortedBy { it.start_time }
 
-    fun loads(): List<LoadDay> = runsAsc.map { LoadDay(localDate(it.start_time), RunAnalysis.load(metricsOf(it).zonesS, it.duration_s, it.run_type)) } +
+    fun loads(): List<LoadDay> = (walks + runsAsc).map { LoadDay(localDate(it.start_time), RunAnalysis.load(metricsOf(it).zonesS, it.duration_s, it.run_type)) } +
         sessions.mapNotNull { s -> setsBySession[s.id]?.size?.let { LoadDay(s.date, it * 4.0) } }
 
     fun workoutDays(): List<WorkoutDay> = sessions.mapNotNull { s -> setsBySession[s.id]?.let { ss -> WorkoutDay(s.date, ss.size, ss.sumOf { (it.reps ?: 0) * (it.weight_kg ?: 0.0) }) } }
@@ -169,7 +172,7 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
     suspend fun saveRun(run: Run, points: List<Point>, hr: List<hu.runnerapp.health.Sample> = emptyList()): String {
         if (points.size >= 2) save(run, RunPoint(uid("points", run.id), run.id, RunAnalysis.pack(points))) else save(run)
         processRun(run.id, hr)
-        markPlanDone(localDate(run.start_time), "RUN")
+        if (run.run_type != "WALK") markPlanDone(localDate(run.start_time), "RUN")
         return run.id
     }
 

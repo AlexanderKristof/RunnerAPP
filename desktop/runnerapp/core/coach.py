@@ -3,7 +3,7 @@ from .profile import est_5k, pace_zones
 from .run import pace_at_hr, split_pace, z2_trend
 from .util import add_days, days_between, finding, mean, num, pace, rint, rnd
 
-TYPE_HU = {"EASY": "könnyű futás", "TEMPO": "tempófutás", "INTERVAL": "intervall", "LONG": "hosszú futás", "RACE": "verseny", "RECOVERY": "regeneráló futás"}
+TYPE_HU = {"EASY": "könnyű futás", "TEMPO": "tempófutás", "INTERVAL": "intervall", "LONG": "hosszú futás", "RACE": "verseny", "RECOVERY": "regeneráló futás", "WALK": "séta"}
 TARGET_ZONES = {"EASY": (1, 2), "RECOVERY": (1, 2), "LONG": (1, 2), "TEMPO": (3, 4)}
 STEADY = ("EASY", "LONG", "RACE", "RECOVERY")  # tempónál és intervallnál a bemelegítés torzítaná a beosztást és a driftet
 
@@ -29,10 +29,33 @@ def _similar(history, rtype, n=5):
     return [h for h in history if h["type"] == rtype][-n:]
 
 
+def _walk(inp):
+    """Séta: aktív pihenő; a futások összehasonlításába és rekordjaiba nem számít, a terhelésbe igen."""
+    m, b = inp["metrics"], inp["bounds"]
+    fs = []
+    if inp.get("unwell"):
+        fs.append(finding("SAFETY_UNWELL", "alert", "Fájdalmat vagy betegséget jeleztél: a következő napokban pihenj. Ha a tünet pár napon túl is megmarad, vagy erősödik, menj orvoshoz.",
+                          "A mai naplóban bejelölted, hogy nem vagy jól."))
+    z = m.get("zones_s")
+    note = "A séta beszámít a heti terhelésbe, a futások átlagaiba és rekordjaiba nem."
+    if z and sum(z) > 0:
+        low = (z[0] + z[1]) / sum(z) * 100
+        why = f"Az idő {rint(low)}%-a Z1–Z2-ben telt ({b[2]} ütés/perc alatt). {note}"
+        if low >= 50:
+            fs.append(finding("W_EASY", "good", "Jó aktív pihenő: a pulzusod végig alacsony maradt." if low >= 90 else "Jó aktív pihenő, többnyire alacsony pulzussal.", why))
+        else:
+            fs.append(finding("W_HARD", "info", "Ez a séta már edzésnek is beillik: a pulzusod többnyire a Z2 fölött volt. Ha pihenőnek szántad, menj lassabban.", why))
+    else:
+        fs.append(finding("W_DONE", "good", f"{num(m['distance_m'] / 1000)} km séta megvan.", note))
+    return fs
+
+
 def run_report(inp):
     """inp: type, date, metrics, bounds, resting_hr?, max_hr, history [{id, date, type, metrics}] időrendben (a mostani nélkül),
     records {táv: mp} (a mostani nélkül), unwell, loads [{date, load}] a mostanival, goal"""
     m, t, b, hist = inp["metrics"], inp["type"], inp["bounds"], inp["history"]
+    if t == "WALK":
+        return {"findings": _walk(inp), "next": None}
     fs = []
     sim = _similar(hist, t)
     walky = m["walk_s"] + m["stand_s"] > 0.15 * m["duration_s"]

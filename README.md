@@ -5,7 +5,8 @@ Saját, egyfelhasználós edzés-, futás- és étrendalkalmazás Performance Co
 | | Telefon | Windows |
 |---|---|---|
 | Futásrögzítés GPS-szel, hangos bemondással | ✓ | |
-| Pulzus az órából (Health Connect) | ✓ | szinkronnal |
+| Séták külön típusként, a futások statisztikáitól elválasztva | ✓ | ✓ |
+| Pulzus, futások és séták az órából (Health Connect) | ✓ | szinkronnal |
 | Futáselemzés térképpel, összehasonlítás, trendek, hőtérkép | ✓ | ✓ |
 | GPX/TCX import, GPX export | ✓ | ✓ |
 | Edzésnaplózás pihenőórával | ✓ | megtekintés |
@@ -33,8 +34,8 @@ A telefon a PC nélkül is teljesen használható. A PC-re akkor van szükség, 
 ### 2. Pulzus a Galaxy Watch-ból
 
 1. A telefonon a **Samsung Health → Beállítások → Health Connect** alatt engedélyezd az adatok megosztását (pulzus, edzés, lépések, alvás, testsúly).
-2. A RunnerAPP-ban a **Futások** képernyő menüjében válaszd az **Importálás a Samsung Healthből** pontot, és add meg az engedélyeket. A korábbi futásaidat is itt tudod behozni.
-3. Futáskor indítsd el az órán is a futást. A futás után az app megkeresi az azonos időszak pulzusát, és hozzárendeli. A Samsung Health néha csak percekkel vagy órákkal később adja át az adatot, ezért az app többször is próbálkozik.
+2. A RunnerAPP-ban a **Futás** képernyő menüjében válaszd az **Az óra adatai** pontot, és add meg az engedélyeket. A korábbi futásaid és sétáid is átjönnek, utána óránként és minden megnyitáskor magától frissül.
+3. Futáskor és sétánál indítsd el az edzést az órán is. A futás után az app megkeresi az azonos időszak pulzusát, és hozzárendeli. A Samsung Health néha csak percekkel vagy órákkal később adja át az adatot, ezért az app többször is próbálkozik.
 
 ### 3. Windows-app
 

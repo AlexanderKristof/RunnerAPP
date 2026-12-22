@@ -67,6 +67,7 @@ def cases():
     yield "same_route", "other_place", dict(a=P["easy_ok"], b=run.pack(make(40, lambda m: 415, None, lat0=47.52)))
     yield "z2_trend", "improving", dict(today="2026-06-28", runs=[dict(date=f"2026-0{5 + (i * 6) // 31}-{(i * 6) % 30 + 1:02d}", z2_pace=430 - i * 3) for i in range(9)])
     yield "load", "zones", dict(metrics=dict(zones_s=[600, 1500, 300, 0, 0], duration_s=2400), type="EASY")
+    yield "load", "walk", dict(metrics=dict(zones_s=None, duration_s=1233), type="WALK")
     yield "load", "no_hr", dict(metrics=dict(zones_s=None, duration_s=2400), type="TEMPO")
     slim = lambda m: {k: m[k] for k in ("distance_m", "duration_s", "avg_pace", "avg_hr", "avg_cadence", "stride_m", "z2_pace", "efficiency", "decoupling")}
     base = slim(M["easy_ok"])
@@ -79,6 +80,10 @@ def cases():
     yield "run_report", "high_hr", {**ctx, "type": "EASY", "points": run.pack(make(35, lambda m: 425, lambda m: 163))}
     yield "run_report", "first_run_unwell", {**ctx, "type": "EASY", "points": P["easy_ok"], "history": [], "records": {}, "loads": loads[-1:], "unwell": True}
     yield "run_report", "speed_goal_overload", {**ctx, "type": "EASY", "points": P["easy_ok"], "goal": "speed", "loads": loads + [dict(date="2026-06-25", load=300)]}
+    walk = lambda hr: run.pack(make(20, lambda m: 600, hr, cad=115))
+    yield "run_report", "walk_easy", {**ctx, "type": "WALK", "points": walk(lambda m: 117)}
+    yield "run_report", "walk_hard_unwell", {**ctx, "type": "WALK", "points": walk(lambda m: 155), "unwell": True}
+    yield "run_report", "walk_no_hr", {**ctx, "type": "WALK", "points": walk(None)}
     yield "acwr", "normal", dict(loads=loads, today="2026-06-26")
     yield "acwr", "too_short", dict(loads=loads[-3:], today="2026-06-26")
     runs = [dict(id=str(i), date=f"2026-06-{d:02d}", type="EASY", distance_m=km * 1000, avg_cadence=155 + i, avg_hr=140, z2_pace=430 - 4 * i) for i, (d, km) in enumerate([(1, 4), (6, 5), (12, 6), (14, 5), (21, 8), (24, 7), (25, 6)])]

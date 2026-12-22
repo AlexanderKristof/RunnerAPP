@@ -1,3 +1,4 @@
+import datetime as dt
 import json
 
 import pytest
@@ -6,8 +7,8 @@ import demo
 from runnerapp import off, views
 from runnerapp.core import nutrition, run
 from runnerapp.core.util import add_days
-from runnerapp.db import uid
-from runnerapp.store import Store, monday, today
+from runnerapp.db import iso, now_iso, uid
+from runnerapp.store import Store, monday, parse_time, today
 
 
 @pytest.fixture(scope="module")
@@ -59,6 +60,21 @@ def test_heti_terv_megtartja_a_szerkesztettet(full):
     assert len(w) == 7 and w[2]["type"] == "REST" and w[2]["edited"] == 1
     assert any(d["type"] == "RUN" and json.loads(d["run_plan"])["distance_km"] > 0 for d in w)
     assert any(d["type"] == "WORKOUT" and full.db.get("workout_templates", d["template_id"]) for d in w)
+
+
+def test_seta_kulon_a_futasoktol(full):
+    st, base = full, full.snapshot()
+    before = (base.est_5k(), len(base.runs), len(base.loads()))
+    a = parse_time(now_iso()) - dt.timedelta(hours=1)
+    st.db.put("runs", {"id": "seta", "start_time": iso(a), "end_time": iso(a + dt.timedelta(seconds=1233)), "distance_m": 2010.0, "duration_s": 1233.0, "moving_time_s": 1233.0, "avg_hr": 117.0, "steps": 2365, "run_type": "WALK", "source": "HEALTH_CONNECT", "hr_matched": 1, "note": ""})
+    st.process_run("seta")
+    s = st.snapshot()
+    assert (s.est_5k(), len(s.runs), len(s.loads())) == (before[0], before[1], before[2] + 1) and [r["id"] for r in s.walks] == ["seta"]
+    rep = json.loads(st.db.rows("coach_reports", ref_id="seta")[0]["findings"])
+    assert rep["next"] is None and rep["findings"]
+    page = json.dumps(views.run_page(st, "seta"), ensure_ascii=False)
+    assert "5,9 km/h" in page and "Séta" in page and "1 séta" in json.dumps(views.home(st), ensure_ascii=False)
+    assert "két séta" in json.dumps(views.compare(st, "seta", None), ensure_ascii=False)
 
 
 def test_gpx_import_export(db):

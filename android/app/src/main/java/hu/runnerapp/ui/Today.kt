@@ -63,12 +63,12 @@ fun TodayScreen() {
         }
         s.runs.firstOrNull()?.let { r -> item { LastRun(r) } }
         item {
-            val ws = monday(); val runs = s.runs.filter { localDate(it.start_time) >= ws }
+            val ws = monday(); val runs = s.runs.filter { localDate(it.start_time) >= ws }; val walks = s.walks.filter { localDate(it.start_time) >= ws }
             val food by produceState<List<FoodDay>>(emptyList(), logs, s) { value = repo.foodDays(ws).filter { it.kcal > 0 } }
             val weights = s.daily.mapNotNull { x -> x.weight_kg?.let { x.date to it } }
             fun avg(from: String, to: String) = weights.filter { it.first in from..to }.map { it.second }.takeIf { it.isNotEmpty() }?.average()
             val now = avg(addDays(t, -6), t); val before = avg(addDays(t, -13), addDays(t, -7))
-            Tile(title = "Ez a hét") { StatGrid(listOfNotNull("${s.sessions.count { it.date >= ws && it.end_time != null }}" to "edzés", "${num(runs.sumOf { it.distance_m } / 1000)} km" to "${runs.size} futás", food.takeIf { it.isNotEmpty() }?.let { f -> num(f.map { it.kcal }.average(), 0) to "átlag kcal" }, food.takeIf { it.isNotEmpty() }?.let { f -> "${num(f.map { it.protein }.average(), 0)} g" to "átlag fehérje" }, if (now != null && before != null) "${if (now > before) "+" else ""}${num(now - before)} kg" to "súlyváltozás" else null)) }
+            Tile(title = "Ez a hét") { StatGrid(listOfNotNull("${s.sessions.count { it.date >= ws && it.end_time != null }}" to "edzés", "${num(runs.sumOf { it.distance_m } / 1000)} km" to "${runs.size} futás", if (walks.isEmpty()) null else "${num(walks.sumOf { it.distance_m } / 1000)} km" to "${walks.size} séta", food.takeIf { it.isNotEmpty() }?.let { f -> num(f.map { it.kcal }.average(), 0) to "átlag kcal" }, food.takeIf { it.isNotEmpty() }?.let { f -> "${num(f.map { it.protein }.average(), 0)} g" to "átlag fehérje" }, if (now != null && before != null) "${if (now > before) "+" else ""}${num(now - before)} kg" to "súlyváltozás" else null)) }
         }
     }
 }
@@ -80,7 +80,7 @@ private fun LastRun(r: Run) {
     Tile(title = "Legutóbbi futás", onClick = { nav.navigate("run/${r.id}") }) {
         Text("${num(r.distance_m / 1000, 2)} km · ${r.pace()} /km" + (r.avg_hr?.let { " · ${num(it, 0)} bpm" } ?: ""), style = MaterialTheme.typography.titleLarge)
         Muted("${relDate(localDate(r.start_time)).replaceFirstChar { it.uppercase() }}, ${typeHu(r.run_type).lowercase()}")
-        parse<RunReport>(rep?.findings)?.let { x -> x.findings.firstOrNull()?.let { FindingRow(it) }; Text(x.next.text, style = MaterialTheme.typography.bodyMedium) }
+        parse<RunReport>(rep?.findings)?.let { x -> x.findings.firstOrNull()?.let { FindingRow(it) }; x.next?.let { n -> Text(n.text, style = MaterialTheme.typography.bodyMedium) } }
     }
 }
 
@@ -107,7 +107,7 @@ fun DailyScreen() {
                     val kg = w.dbl(); if (kg != null && kg !in 30.0..300.0) { snack("Ez a súly nem tűnik jónak."); return@BigButton }
                     scope.launch { repo.editDaily(date) { it.copy(weight_kg = kg, steps = st.dbl()?.toInt(), sleep_min = sl.dbl()?.let { h -> rint(h * 60) }, resting_hr = hr.dbl(), bloat_1_5 = bl, unwell = if (un) 1 else 0, note = note) }; snack("Mentve.") }
                 }
-                TextButton({ nav.navigate("health") }) { Text("Lépés, alvás és pulzus átvétele a Samsung Healthből") }
+                TextButton({ nav.navigate("health") }) { Text("Az óra adatai: lépés, alvás, pulzus") }
             }
         } }
         item { WeightTile(list.mapNotNull { r -> r.weight_kg?.takeIf { it > 0 }?.let { r.date to it } }, goal) }

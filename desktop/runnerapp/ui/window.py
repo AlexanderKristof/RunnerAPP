@@ -77,14 +77,14 @@ class RunList(ListWeb):
         r = self.st.db.get("runs", self.cur) if self.cur else None
         if not r:
             return
-        d = Form(self.window(), "Futás szerkesztése", [("t", "Típus", combo(None, [(k, views.TYPE_HU[k]) for k in views.RUN_TYPES], r["run_type"])), ("n", "Megjegyzés", line(r["note"]))])
+        d = Form(self.window(), "Szerkesztés", [("t", "Típus", combo(None, [(k, views.TYPE_HU[k]) for k in views.RUN_TYPES], r["run_type"])), ("n", "Megjegyzés", line(r["note"]))])
         if d.exec():
             self.st.db.put("runs", {"id": r["id"], "run_type": d.f["t"].currentData(), "note": d.text("n")})
             self.st.process_run(r["id"])
             self.refresh(True)
 
     def remove(self):
-        if self.cur and confirm(self, "Törlöd a futást?", "Az útvonal és az elemzés is törlődik, a telefonról is."):
+        if self.cur and confirm(self, "Törlöd ezt az edzést?", "Az útvonal és az elemzés is törlődik, a telefonról is."):
             self.st.delete_run(self.cur)
             self.refresh()
 
@@ -102,7 +102,7 @@ class HostPage(Page):
 
 
 class RunsPage(HostPage):
-    title, icon = "Futások", I.SPEED_HIGH
+    title, icon = "Futások és séták", I.SPEED_HIGH
 
 
 class ComparePage(WebPage):

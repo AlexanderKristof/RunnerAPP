@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
+import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
@@ -34,7 +35,7 @@ fun PlanRow.title(templates: List<WorkoutTemplate>): String = when (type) {
 @Composable
 fun PlanIcon(type: String, done: Boolean) {
     val c = MaterialTheme.colorScheme
-    val (icon, bg) = when (type) { "RUN" -> Icons.AutoMirrored.Rounded.DirectionsRun to c.primaryContainer; "WORKOUT" -> Icons.Rounded.FitnessCenter to c.tertiaryContainer; else -> Icons.Rounded.Hotel to c.surfaceContainerHighest }
+    val (icon, bg) = when (type) { "RUN" -> Icons.AutoMirrored.Rounded.DirectionsRun to c.primaryContainer; "WALK" -> Icons.AutoMirrored.Rounded.DirectionsWalk to c.secondaryContainer; "WORKOUT" -> Icons.Rounded.FitnessCenter to c.tertiaryContainer; else -> Icons.Rounded.Hotel to c.surfaceContainerHighest }
     Box(Modifier.size(40.dp).clip(CircleShape).background(if (done) LocalData.current.good else bg), Alignment.Center) { Icon(if (done) Icons.Rounded.Check else icon, null, tint = if (done) androidx.compose.ui.graphics.Color.White else c.onSurface) }
 }
 

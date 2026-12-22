@@ -298,7 +298,7 @@ object RunAnalysis {
     /** Edzésterhelés: perc × zónaszám; pulzus nélkül a típus szerinti becslés. */
     fun load(zonesS: List<Double>?, durationS: Double, type: String): Double {
         if (!zonesS.isNullOrEmpty()) return rnd(zonesS.withIndex().sumOf { (i, z) -> z / 60 * (i + 1) }, 1)
-        val f = mapOf("EASY" to 2.0, "LONG" to 2.3, "TEMPO" to 3.5, "INTERVAL" to 3.5, "RACE" to 4.2)[type] ?: 2.5
+        val f = mapOf("EASY" to 2.0, "LONG" to 2.3, "TEMPO" to 3.5, "INTERVAL" to 3.5, "RACE" to 4.2, "WALK" to 1.0)[type] ?: 2.5
         return rnd(durationS / 60 * f, 1)
     }
 }

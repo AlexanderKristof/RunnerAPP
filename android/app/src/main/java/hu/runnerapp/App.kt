@@ -12,7 +12,7 @@ open class App : Application() {
     lateinit var repo: Repo; private set
     lateinit var sync: SyncClient; private set
     lateinit var recorder: hu.runnerapp.track.Recorder; private set
-    val health by lazy { hu.runnerapp.health.Health(this, repo) }
+    val health by lazy { hu.runnerapp.health.Health(this, repo) { recorder.flow.value.state != hu.runnerapp.track.RecState.IDLE || recorder.interrupted } }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     protected open fun openDb() = AppDb.open(this)
@@ -27,6 +27,7 @@ open class App : Application() {
         recorder = hu.runnerapp.track.Recorder(this, repo, settings)
         if (background) {
             SyncWorker.schedule(this)
+            hu.runnerapp.health.HrWorker.hourly(this)
             scope.launch {
                 repo.seed()
                 sync.sync() // előbb a PC-n történt változások, csak utána a heti karbantartás

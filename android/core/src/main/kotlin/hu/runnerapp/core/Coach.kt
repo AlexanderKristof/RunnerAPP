@@ -20,7 +20,7 @@ data class RunReportInput(
 @Serializable
 data class NextRun(val type: String, val distanceKm: Double?, val pace: List<Int>?, val hr: List<Int>?, val text: String, val why: String)
 
-@Serializable data class RunReport(val findings: List<Finding>, val next: NextRun)
+@Serializable data class RunReport(val findings: List<Finding>, val next: NextRun?)
 
 @Serializable
 data class AdviceRun(val id: String = "", val date: String, val type: String, val distanceM: Double, val avgCadence: Double? = null, val avgHr: Double? = null, val z2Pace: Double? = null)
@@ -59,7 +59,7 @@ data class PeriodMetrics(
 @Serializable data class PeriodReport(val metrics: PeriodMetrics, val findings: List<Finding>, val todo: List<String>)
 
 object Coach {
-    val TYPE_HU = mapOf("EASY" to "könnyű futás", "TEMPO" to "tempófutás", "INTERVAL" to "intervall", "LONG" to "hosszú futás", "RACE" to "verseny", "RECOVERY" to "regeneráló futás")
+    val TYPE_HU = mapOf("EASY" to "könnyű futás", "TEMPO" to "tempófutás", "INTERVAL" to "intervall", "LONG" to "hosszú futás", "RACE" to "verseny", "RECOVERY" to "regeneráló futás", "WALK" to "séta")
     private val TARGET_ZONES = mapOf("EASY" to (1 to 2), "RECOVERY" to (1 to 2), "LONG" to (1 to 2), "TEMPO" to (3 to 4))
     private val STEADY = setOf("EASY", "LONG", "RACE", "RECOVERY")
 
@@ -78,10 +78,27 @@ object Coach {
         return Acwr(rnd(acute, 1), rnd(chronic / 4, 1), if (first >= 14 && chronic > 0) rnd(acute / (chronic / 4), 2) else null)
     }
 
+    /** Séta: aktív pihenő; a futások összehasonlításába és rekordjaiba nem számít, a terhelésbe igen. */
+    private fun walk(inp: RunReportInput): List<Finding> {
+        val fs = mutableListOf<Finding>()
+        if (inp.unwell) fs += Finding("SAFETY_UNWELL", "alert", "Fájdalmat vagy betegséget jeleztél: a következő napokban pihenj. Ha a tünet pár napon túl is megmarad, vagy erősödik, menj orvoshoz.",
+            "A mai naplóban bejelölted, hogy nem vagy jól.")
+        val z = inp.metrics.zonesS
+        val note = "A séta beszámít a heti terhelésbe, a futások átlagaiba és rekordjaiba nem."
+        if (z != null && z.sum() > 0) {
+            val low = (z[0] + z[1]) / z.sum() * 100
+            val why = "Az idő ${rint(low)}%-a Z1–Z2-ben telt (${inp.bounds[2]} ütés/perc alatt). $note"
+            fs += if (low >= 50) Finding("W_EASY", "good", if (low >= 90) "Jó aktív pihenő: a pulzusod végig alacsony maradt." else "Jó aktív pihenő, többnyire alacsony pulzussal.", why)
+            else Finding("W_HARD", "info", "Ez a séta már edzésnek is beillik: a pulzusod többnyire a Z2 fölött volt. Ha pihenőnek szántad, menj lassabban.", why)
+        } else fs += Finding("W_DONE", "good", "${num(inp.metrics.distanceM / 1000)} km séta megvan.", note)
+        return fs
+    }
+
     fun runReport(inp: RunReportInput): RunReport {
         val m = inp.metrics
         val t = inp.type
         val b = inp.bounds
+        if (t == "WALK") return RunReport(walk(inp), null)
         val fs = mutableListOf<Finding>()
         val sim = inp.history.filter { it.type == t }.takeLast(5)
         val walky = m.walkS + m.standS > 0.15 * m.durationS

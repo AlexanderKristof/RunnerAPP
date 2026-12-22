@@ -7,8 +7,8 @@ from .core.util import add_days, clock, day, days_between, mean, num, pace, rint
 from .db import uid  # noqa: F401
 from .store import SLOTS, Snapshot, Store, js, local_date, monday, parse_time, today
 
-TYPE_HU = {"EASY": "Könnyű futás", "TEMPO": "Tempófutás", "INTERVAL": "Intervall", "LONG": "Hosszú futás", "RACE": "Verseny", "RECOVERY": "Regeneráló futás", "REST": "Pihenő"}
-RUN_TYPES = ("EASY", "TEMPO", "INTERVAL", "LONG", "RACE")
+TYPE_HU = {"EASY": "Könnyű futás", "TEMPO": "Tempófutás", "INTERVAL": "Intervall", "LONG": "Hosszú futás", "RACE": "Verseny", "RECOVERY": "Regeneráló futás", "WALK": "Séta", "REST": "Pihenő"}
+RUN_TYPES = ("EASY", "TEMPO", "INTERVAL", "LONG", "RACE", "WALK")
 MONTHS = ("jan.", "febr.", "márc.", "ápr.", "máj.", "jún.", "júl.", "aug.", "szept.", "okt.", "nov.", "dec.")
 DAYS = ("hétfő", "kedd", "szerda", "csütörtök", "péntek", "szombat", "vasárnap")
 MUSCLES = {"chest": "mell", "upper_back": "felső hát", "lats": "széles hátizom", "lower_back": "alsó hát", "front_delts": "elülső váll", "side_delts": "oldalsó váll", "rear_delts": "hátsó váll", "biceps": "bicepsz", "triceps": "tricepsz", "forearms": "alkar",
@@ -30,7 +30,13 @@ def cap(s):
     return s[:1].upper() + s[1:]
 
 
+def kmh(m, s):
+    return f"{num(m / s * 3.6)} km/h" if s else "–"
+
+
 def run_title(r):
+    if r["run_type"] == "WALK":  # sétánál a km/h a beszédesebb
+        return f"{num(r['distance_m'] / 1000, 2)} km · {kmh(r['distance_m'], r['duration_s'])}"
     return f"{num(r['distance_m'] / 1000, 2)} km · {pace(r['duration_s'] / r['distance_m'] * 1000) if r['distance_m'] else '–'} /km"
 
 
@@ -134,10 +140,11 @@ def home(st: Store) -> list:
     out.append(card("Napi tanács", finds(adv) if adv else muted("Ma nincs külön teendő, haladj a terv szerint."), w=6))
     ws = monday()
     wr = [r for r in s.runs if local_date(r["start_time"]) >= ws]
+    ww = [r for r in s.walks if local_date(r["start_time"]) >= ws]
     fd = [f for f in st.food_days(ws) if f["kcal"] > 0]
     wt = [(d["date"], d["weight_kg"]) for d in s.daily if d["weight_kg"]]
     w1, w0 = (mean([v for d, v in wt if a <= days_between(d, t) < a + 7]) for a in (0, 7))
-    out.append(card("Ez a hét", stats([str(sum(x["date"] >= ws and x["id"] in s.sets for x in s.sessions)), "edzés"], [f"{num(sum(r['distance_m'] for r in wr) / 1000)} km", f"{len(wr)} futás"], fd and [num(mean([f["kcal"] for f in fd]), 0), "átlag kcal"], fd and [f"{num(mean([f['protein'] for f in fd]), 0)} g", "átlag fehérje"],
+    out.append(card("Ez a hét", stats([str(sum(x["date"] >= ws and x["id"] in s.sets for x in s.sessions)), "edzés"], [f"{num(sum(r['distance_m'] for r in wr) / 1000)} km", f"{len(wr)} futás"], ww and [f"{num(sum(r['distance_m'] for r in ww) / 1000)} km", f"{len(ww)} séta"], fd and [num(mean([f["kcal"] for f in fd]), 0), "átlag kcal"], fd and [f"{num(mean([f['protein'] for f in fd]), 0)} g", "átlag fehérje"],
                                          w1 and [f"{num(w1)} kg", "átlagsúly"], w1 and w0 and [f"{'+' if w1 > w0 else ''}{num(w1 - w0)} kg", "súlyváltozás"]), bars("Heti kilométerek", weekly([(local_date(r["start_time"]), r) for r in s.runs], lambda r: r["distance_m"] / 1000), height=150), w=6))
     if s.runs:
         r = s.runs[0]
@@ -197,8 +204,9 @@ def run_page(st: Store, rid: str) -> list:
         return [card(None, muted("Ez a futás már nincs meg."))]
     pts = st.points(rid)
     m = (run.analyze(pts, s.bounds, s.weight, r["steps"]) if len(pts) > 1 else None) or s.metrics(r)
+    walk = r["run_type"] == "WALK"
     out = [card(f"{TYPE_HU.get(r['run_type'], '')}, {rel(local_date(r['start_time']))} {parse_time(r['start_time']):%H:%M}", stats(
-        [f"{num(m['distance_m'] / 1000, 2)} km", "táv"], [clock(m["duration_s"]), "idő"], [f"{pace(m['avg_pace'])}", "átlagtempó /km"], [clock(m["moving_time_s"]), "mozgási idő"], r["avg_hr"] and [num(r["avg_hr"], 0), "átlagpulzus"], r["max_hr"] and [num(r["max_hr"], 0), "maxpulzus"],
+        [f"{num(m['distance_m'] / 1000, 2)} km", "táv"], [clock(m["duration_s"]), "idő"], [kmh(m["distance_m"], m["duration_s"]), "átlagsebesség"] if walk else [f"{pace(m['avg_pace'])}", "átlagtempó /km"], [clock(m["moving_time_s"]), "mozgási idő"], r["avg_hr"] and [num(r["avg_hr"], 0), "átlagpulzus"], r["max_hr"] and [num(r["max_hr"], 0), "maxpulzus"],
         r["avg_cadence"] and [num(r["avg_cadence"], 0), "lépés/perc"], m["stride_m"] and [f"{num(m['stride_m'], 2)} m", "lépéshossz"], r["elevation_gain_m"] is not None and [f"{num(r['elevation_gain_m'], 0)} m", "emelkedés"], r["kcal"] and [num(r["kcal"], 0), "kcal"]), muted(r["note"]))]
     rp = next(iter(st.db.rows("coach_reports", ref_id=rid, scope="RUN")), None)
     if len(pts) > 1:
@@ -207,7 +215,7 @@ def run_page(st: Store, rid: str) -> list:
     rep = js(rp["findings"]) if rp else None
     if rep:
         nx = rep["next"]
-        out.append(card("Coach-jelentés", finds(rep["findings"]), text(nx["text"], cls="big"), muted(nx["why"]), w=4 if len(pts) > 1 else 12, accent=len(pts) < 2))
+        out.append(card("Coach-jelentés", finds(rep["findings"]), *([text(nx["text"], cls="big"), muted(nx["why"])] if nx else []), w=4 if len(pts) > 1 else 12, accent=len(pts) < 2))
     if m.get("zones_s") and sum(m["zones_s"]) > 0:
         out.append(card("Idő a pulzuszónákban", zones_donut(m["zones_s"], s.bounds), w=4))
     full = [x for x in m["splits"] if x["distance_m"] >= 999]
@@ -215,22 +223,22 @@ def run_page(st: Store, rid: str) -> list:
         out.append(card("Km-részidők", bars(None, [[str(x["km"]), run.split_pace(x)] for x in full], fmt="pace", colors=["good" if x["km"] == m["fastest_km"] else "warn" if x["km"] == m["slowest_km"] else "blue" for x in full], floor=min(run.split_pace(x) for x in full) * 0.85, height=150) if len(full) > 1 else None,
                         {"kind": "table", "head": ["km", "tempó", "pulzus", "kadencia"], "rows": [[str(x["km"]) if x["distance_m"] >= 999 else num(x["distance_m"] / 1000, 2), pace(run.split_pace(x)), num(x["avg_hr"], 0) if x["avg_hr"] else "–", num(x["avg_cadence"], 0) if x["avg_cadence"] else "–"] for x in m["splits"]]}, w=4))
     if len(pts) > 1:
-        slow = [x for x in m["segments"] if x["kind"] != "run"]
+        slow = [x for x in m["segments"] if x["kind"] != "run" and not walk]
         out.append(card("Tempóeloszlás", bars("Percek 15 mp-es sávonként", pace_hist(pts), height=180), text(f"Séta: {clock(m['walk_s'])}, állás: {clock(m['stand_s'])}" if slow else ""), rows([{"title": "Séta" if x["kind"] == "walk" else "Állás", "sub": f"{clock(x['start_s'])}-nál", "right": clock(x["end_s"] - x["start_s"])} for x in slow[:5]]) if slow else None, w=4))
         same = st.same_route(r)
         out.append(card("Ugyanezen az útvonalon", line("Átlagtempó", ("tempó", [[local_date(x["start_time"]), x["duration_s"] / x["distance_m"] * 1000] for x in sorted(same + [r], key=lambda x: x["start_time"])], "blue", True), fmt="pace", invert=True, unit=" /km") if same else None,
-                        rows([{**run_row(x), "link": f"compare/{rid}/{x['id']}"} for x in same[:6]], "Még nincs másik futásod ezen az útvonalon."), actions(["Összehasonlítás", f"compare/{rid}/"]), w=12))
+                        rows([{**run_row(x), "link": f"compare/{rid}/{x['id']}"} for x in same[:6]], f"Még nincs másik {'sétád' if walk else 'futásod'} ezen az útvonalon."), actions(["Összehasonlítás", f"compare/{rid}/"]), w=12))
     return out
 
 
 def compare(st: Store, a: str, b: str | None) -> list:
     s, ra = st.snapshot(), st.db.get("runs", a)
-    others = [r for r in s.runs if r["id"] != a]
+    others = [r for r in (s.walks if ra and ra["run_type"] == "WALK" else s.runs) if r["id"] != a]
     if not ra or not others:
-        return [card(None, muted("Legalább két futás kell az összehasonlításhoz."))]
+        return [card(None, muted("Legalább két futás (vagy két séta) kell az összehasonlításhoz."))]
     rb = st.db.get("runs", b) if b else None
     rb = rb or next(iter(st.same_route(ra, 30)), None) or min((r for r in others if r["run_type"] == ra["run_type"]), key=lambda r: abs(r["distance_m"] - ra["distance_m"]), default=others[0])
-    pick = card("Másik futás", rows([{**run_row(r), "link": f"compare/{a}/{r['id']}"} for r in others[:25]]), w=4)
+    pick = card("Másik választása", rows([{**run_row(r), "link": f"compare/{a}/{r['id']}"} for r in others[:25]]), w=4)
     pa, pb, ma, mb = st.points(a), st.points(rb["id"]), s.metrics(ra), s.metrics(rb)
     na, nb = hu(local_date(ra["start_time"])), hu(local_date(rb["start_time"]))
     na, nb = (na, nb) if na != nb else (na + " (ez)", nb + " (másik)")
@@ -287,7 +295,7 @@ def eff_text(z):
 
 def heatmap(st: Store) -> list:
     ls = []
-    for r in st.db.rows("runs"):
+    for r in st.snapshot().runs:
         seg = {}
         for i, p in enumerate(st.points(r["id"])):
             if i % 4 == 0:

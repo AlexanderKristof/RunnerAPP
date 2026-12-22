@@ -1,4 +1,5 @@
 [
 {"name": "zones", "input": {"metrics": {"zones_s": [600, 1500, 300, 0, 0], "duration_s": 2400}, "type": "EASY"}, "expected": 75.0},
+{"name": "walk", "input": {"metrics": {"zones_s": null, "duration_s": 1233}, "type": "WALK"}, "expected": 20.6},
 {"name": "no_hr", "input": {"metrics": {"zones_s": null, "duration_s": 2400}, "type": "TEMPO"}, "expected": 140.0}
 ]

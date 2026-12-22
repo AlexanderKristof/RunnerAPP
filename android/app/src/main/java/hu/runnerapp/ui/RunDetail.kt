@@ -117,7 +117,7 @@ fun RunScreen(id: String) {
         }
         item {
             Tile {
-                StatGrid(listOfNotNull("${num(m.distanceM / 1000, 2)} km" to "táv", clock(m.durationS) to "idő", "${pace(m.avgPace)}" to "átlagtempó /km", clock(m.movingTimeS) to "mozgási idő",
+                StatGrid(listOfNotNull("${num(m.distanceM / 1000, 2)} km" to "táv", clock(m.durationS) to "idő", if (r.walk) r.speed() to "átlagsebesség" else pace(m.avgPace) to "átlagtempó /km", clock(m.movingTimeS) to "mozgási idő",
                     r.avg_hr?.let { num(it, 0) to "átlagpulzus" }, r.max_hr?.let { num(it, 0) to "maxpulzus" }, r.avg_cadence?.let { num(it, 0) to "lépés/perc" }, m.strideM?.let { "${num(it, 2)} m" to "lépéshossz" },
                     (r.elevation_gain_m ?: m.elevationGainM)?.let { "${num(it, 0)} m" to "emelkedés" }, (r.kcal ?: m.kcal)?.let { num(it, 0) to "kcal" }))
                 if (r.source == "APP_GPS" && r.hr_matched == 0) HrPart(r)
@@ -126,7 +126,7 @@ fun RunScreen(id: String) {
         }
         parse<RunReport>(rep?.findings)?.let { rr ->
             item { Tile(title = "Coach-jelentés") { rr.findings.forEach { FindingRow(it) } } }
-            item { Tile(title = "Következő futás", color = MaterialTheme.colorScheme.primaryContainer) { Text(rr.next.text, style = MaterialTheme.typography.bodyLarge); Text(rr.next.why, style = MaterialTheme.typography.bodyMedium) } }
+            rr.next?.let { nx -> item { Tile(title = "Következő futás", color = MaterialTheme.colorScheme.primaryContainer) { Text(nx.text, style = MaterialTheme.typography.bodyLarge); Text(nx.why, style = MaterialTheme.typography.bodyMedium) } } }
         }
         if (ser != null) item {
             Tile(title = "Grafikonok", trailing = { ChipRow(listOf(true to "Táv", false to "Idő"), { byKm == it }) { byKm = it } }) {
@@ -156,16 +156,16 @@ fun RunScreen(id: String) {
                 BarChart(h, title = "Percek 15 mp-es tempósávonként", fmt = { num(it) })
             }
         }
-        val slow = m.segments.filter { it.kind != "run" }
+        val slow = m.segments.filter { it.kind != "run" && !r.walk }
         if (slow.isNotEmpty()) item { Tile(title = "Séta és megállás") { Text("Séta: ${clock(m.walkS)}, állás: ${clock(m.standS)}"); slow.take(8).forEach { s -> ListRow(if (s.kind == "walk") "Séta" else "Állás", "${clock(s.startS)}-nál, ${clock(s.endS - s.startS)} hosszan", trailing = { Text("${num(s.distanceM, 0)} m") }) { ser?.let { x -> cur = x.idx(s.startS / 60, false) } } } } }
         item { SameRoute(r, ser?.pts) }
     }
     if (edit && r != null) Sheet({ edit = false }) {
         var t by remember { mutableStateOf(r.run_type) }; var n by remember { mutableStateOf(r.note) }
-        Text("Futás típusa", style = MaterialTheme.typography.titleLarge); ChipFlow(RUN_TYPES.map { it to typeHu(it) }, { t == it }) { t = it }; TextIn(n, "Megjegyzés") { n = it }
+        Text("Típus", style = MaterialTheme.typography.titleLarge); ChipFlow(RUN_TYPES.map { it to typeHu(it) }, { t == it }) { t = it }; TextIn(n, "Megjegyzés") { n = it }
         BigButton("Mentés") { scope.launch { repo.save(r.copy(run_type = t, note = n)); repo.processRun(r.id); edit = false } }
     }
-    if (ask && r != null) Confirm("Törlöd a futást?", "Az útvonal és az elemzés is törlődik, a PC-ről is.", "Törlés", { ask = false }) { scope.launch { repo.deleteRun(r); snack("A futás törölve."); nav.popBackStack() } }
+    if (ask && r != null) Confirm("Törlöd ezt az edzést?", "Az útvonal és az elemzés is törlődik, a PC-ről is.", "Törlés", { ask = false }) { scope.launch { repo.deleteRun(r); snack("Törölve."); nav.popBackStack() } }
 }
 
 /** Korábbi futások azonos útvonalon. */
@@ -174,31 +174,32 @@ private fun SameRoute(r: Run, pts: List<Point>?) {
     val repo = repo(); val nav = LocalNav.current
     val same by produceState<List<Run>?>(null, pts) { value = if (pts == null) emptyList() else withContext(Dispatchers.Default) { sameRoutes(repo, r, pts) } }
     Tile(title = "Ugyanezen az útvonalon") {
-        when { same == null -> Muted("Keresés…"); same!!.isEmpty() -> Muted("Még nincs másik futásod ezen az útvonalon."); else -> {
+        when { same == null -> Muted("Keresés…"); same!!.isEmpty() -> Muted(if (r.walk) "Még nincs másik sétád ezen az útvonalon." else "Még nincs másik futásod ezen az útvonalon."); else -> {
             val all = (same!! + r).sortedBy { it.start_time }
             LineChart(listOf(Line("Átlagtempó", all.map { epoch(localDate(it.start_time)) to it.duration_s / it.distance_m * 1000 }, LocalData.current.pace, dots = true)), yFmt = { pace(it) }, seconds = true, invertY = true, xFmt = epochFmt, xDates = true, unit = " /km")
             same!!.take(5).forEach { o -> val diff = (r.duration_s / r.distance_m - o.duration_s / o.distance_m) * 1000; ListRow(huDate(o.start_time), "${o.pace()} /km" + (o.avg_hr?.let { " · ${num(it, 0)} bpm" } ?: ""), trailing = { Text(if (abs(diff) < 1) "azonos" else "${num(abs(diff), 0)} mp/km-rel ${if (diff < 0) "gyorsabb" else "lassabb"} most") }) { nav.navigate("compare/${r.id}?other=${o.id}") } }
         } }
-        TextButton({ nav.navigate("compare/${r.id}") }) { Text("Összehasonlítás egy másik futással") }
+        TextButton({ nav.navigate("compare/${r.id}") }) { Text("Összehasonlítás egy másikkal") }
     }
 }
 
-suspend fun sameRoutes(repo: Repo, r: Run, pts: List<Point>): List<Run> = repo.dao.runs().first().filter { it.id != r.id && abs(it.distance_m - r.distance_m) <= 0.1 * max(it.distance_m, r.distance_m) }.take(60)
+suspend fun sameRoutes(repo: Repo, r: Run, pts: List<Point>): List<Run> = repo.dao.runs().first().filter { it.id != r.id && it.walk == r.walk && abs(it.distance_m - r.distance_m) <= 0.1 * max(it.distance_m, r.distance_m) }.take(60)
     .filter { o -> repo.dao.points(o.id)?.let { p -> runCatching { RunAnalysis.sameRoute(pts, RunAnalysis.unpack(p.data)) }.getOrDefault(false) } ?: false }
 
 @Composable
 fun CompareScreen(id: String, first: String?) {
     val repo = repo(); val d = LocalData.current
-    val runs by repo.dao.runs().collectAsStateWithLifecycle(emptyList())
+    val all by repo.dao.runs().collectAsStateWithLifecycle(emptyList())
     var other by remember { mutableStateOf(first?.ifEmpty { null }) }; var pick by remember { mutableStateOf(false) }; var cur by remember { mutableStateOf<Double?>(null) }
     val a by produceState<RunView?>(null, id) { value = repo.runView(id) }
     val b by produceState<RunView?>(null, other) { value = other?.let { repo.runView(it) } }
+    val runs = all.filter { it.walk == (a?.run?.walk ?: false) } // futást futással, sétát sétával
     LaunchedEffect(runs, a) { val x = a; if (other == null && x != null) other = (sameRoutes(repo, x.run, x.points).firstOrNull() ?: runs.filter { it.id != id && it.run_type == x.run.run_type }.minByOrNull { abs(it.distance_m - x.run.distance_m) } ?: runs.firstOrNull { it.id != id })?.id }
     val x = a; val y = b
     Screen("Összehasonlítás") {
         if (x == null) return@Screen
-        if (runs.size < 2) { item { Empty(Icons.Rounded.CompareArrows, "Nincs mivel összevetni", "A második futásod után itt teheted egymás mellé őket.") }; return@Screen }
-        item { Tile { LegendItem(d.blue, "${huDate(x.run.start_time)} · ${num(x.run.distance_m / 1000, 2)} km · ${typeHu(x.run.run_type)}"); if (y != null) LegendItem(d.orange, "${huDate(y.run.start_time)} · ${num(y.run.distance_m / 1000, 2)} km · ${typeHu(y.run.run_type)}"); TextButton({ pick = true }) { Text("Másik futás választása") } } }
+        if (runs.size < 2) { item { Empty(Icons.Rounded.CompareArrows, "Nincs mivel összevetni", "Két futás vagy két séta után itt teheted egymás mellé őket.") }; return@Screen }
+        item { Tile { LegendItem(d.blue, "${huDate(x.run.start_time)} · ${num(x.run.distance_m / 1000, 2)} km · ${typeHu(x.run.run_type)}"); if (y != null) LegendItem(d.orange, "${huDate(y.run.start_time)} · ${num(y.run.distance_m / 1000, 2)} km · ${typeHu(y.run.run_type)}"); TextButton({ pick = true }) { Text("Másik választása") } } }
         if (y == null) return@Screen
         val sx = if (x.points.size > 1) RunSeries(x.points) else null; val sy = if (y.points.size > 1) RunSeries(y.points) else null
         if (sx != null && sy != null) item {

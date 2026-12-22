@@ -50,7 +50,7 @@ import hu.runnerapp.track.RecState
 import hu.runnerapp.track.RunService
 import kotlinx.coroutines.launch
 
-val RUN_TYPES = listOf("EASY", "TEMPO", "INTERVAL", "LONG", "RACE")
+val RUN_TYPES = listOf("EASY", "TEMPO", "INTERVAL", "LONG", "RACE", "WALK")
 
 private fun Context.has(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
 
@@ -98,7 +98,7 @@ private fun StartPane() {
         val need = listOfNotNull(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null).filter { !ctx.has(it) }
         if (need.isEmpty() || (loc && need == listOf(Manifest.permission.POST_NOTIFICATIONS) && ask)) go() else { ask = true; perms.launch(need.toTypedArray()) }
     }
-    Screen("Új futás", bottom = { Box(Modifier.navigationBarsPadding().padding(16.dp, 8.dp)) { BigButton(if (app.recorder.interrupted) "Folytatás" else "Start", icon = Icons.Rounded.PlayArrow) { tryStart() } } }) {
+    Screen("Új futás vagy séta", bottom = { Box(Modifier.navigationBarsPadding().padding(16.dp, 8.dp)) { BigButton(if (app.recorder.interrupted) "Folytatás" else "Start", icon = Icons.Rounded.PlayArrow) { tryStart() } } }) {
         item { RouteMap(Modifier.fillMaxWidth().height(260.dp).clip(MaterialTheme.shapes.medium), emptyList(), cursor = gps, follow = true) }
         item {
             val a = gps?.alt
@@ -168,17 +168,18 @@ private fun SaveSheet(live: Live, onDismiss: () -> Unit, onSave: (String, String
     val app = app(); val scope = rememberCoroutineScope()
     val day by remember { app.repo.dao.planDays(today(), today()) }.collectAsStateWithLifecycle(emptyList())
     var type by remember { mutableStateOf<String?>(null) }
-    val t = type ?: day.firstOrNull()?.let { parse<RunPlan>(it.run_plan)?.kind }?.takeIf { it in RUN_TYPES } ?: "EASY"
+    // 9 perc/km-nél lassabb átlagnál a séta a valószínűbb
+    val t = type ?: "WALK".takeIf { (live.track.avgPace ?: 0.0) > 540 } ?: day.firstOrNull()?.let { parse<RunPlan>(it.run_plan)?.kind }?.takeIf { it in RUN_TYPES } ?: "EASY"
     var note by remember { mutableStateOf("") }; var drop by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }
     Sheet(onDismiss) {
-        Text("Futás mentése", style = MaterialTheme.typography.titleLarge)
+        Text("Mentés", style = MaterialTheme.typography.titleLarge)
         Text("${num(live.track.distanceM / 1000, 2)} km · ${clock(live.track.activeS)}", style = MaterialTheme.typography.headlineSmall)
         ChipFlow(RUN_TYPES.map { it to typeHu(it) }, { t == it }) { type = it }
         TextIn(note, "Megjegyzés (nem kötelező)") { note = it }
         BigButton("Mentés", icon = Icons.Rounded.Check, enabled = !busy) { busy = true; onSave(t, note) }
-        Row { TextButton({ scope.launch { app.recorder.resume() }; onDismiss() }) { Text("Futok tovább") }; Spacer(Modifier.weight(1f)); TextButton({ drop = true }) { Text("Elvetés", color = MaterialTheme.colorScheme.error) } }
+        Row { TextButton({ scope.launch { app.recorder.resume() }; onDismiss() }) { Text("Folytatom") }; Spacer(Modifier.weight(1f)); TextButton({ drop = true }) { Text("Elvetés", color = MaterialTheme.colorScheme.error) } }
     }
-    if (drop) Confirm("Elveted a futást?", "A rögzített útvonal végleg elvész.", "Elvetés", { drop = false }) { scope.launch { app.recorder.discard() } }
+    if (drop) Confirm("Elveted a rögzítést?", "A rögzített útvonal végleg elvész.", "Elvetés", { drop = false }) { scope.launch { app.recorder.discard() } }
 }
 
 /** Csak 1 mp nyomva tartás után állít le. */

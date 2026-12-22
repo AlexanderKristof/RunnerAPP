@@ -49,6 +49,25 @@ class RunScreensTest {
         runBlocking { testApp.recorder.discard() }
     }
 
+    @Test @Config(qualifiers = "w412dp-h2400dp-xhdpi") fun `seta kulon a futasoktol`() {
+        runBlocking {
+            Demo.onboard(testApp); Demo.runs(testApp)
+            val before = testApp.repo.snapshot()
+            val a = java.time.Instant.now().minusSeconds(3600)
+            testApp.repo.saveRun(Run(id = "seta", start_time = ISO_UTC.format(a), end_time = ISO_UTC.format(a.plusSeconds(1233)), distance_m = 2010.0, duration_s = 1233.0, moving_time_s = 1233.0, avg_hr = 117.0, steps = 2365, run_type = "WALK", source = "HEALTH_CONNECT", hr_matched = 1), emptyList(), (0..120).map { hu.runnerapp.health.Sample(it * 10.0, 117.0) })
+            val s = testApp.repo.snapshot()
+            assertEquals(before.runs.size, s.runs.size); assertEquals(1, s.walks.size); assertEquals(before.est5k(), s.est5k(), 0.0); assertEquals(before.loads().size + 1, s.loads().size)
+            assertNull(parse<RunReport>(testApp.repo.dao.report(uid("report", "RUN:seta")).first()!!.findings)!!.next)
+        }
+        assertEquals("WALK", hu.runnerapp.health.Health.runType(79)); assertEquals("EASY", hu.runnerapp.health.Health.runType(56)); assertNull(hu.runnerapp.health.Health.runType(8))
+        open("run/seta"); wait("5,9 km/h"); wait("Jó aktív pihenő"); shot("walk")
+    }
+
+    @Test @Config(qualifiers = "w412dp-h2400dp-xhdpi") fun `seta a listaban`() {
+        runBlocking { Demo.onboard(testApp); Demo.runs(testApp); testApp.repo.saveRun(Run(start_time = nowIso(), end_time = nowIso(), distance_m = 2010.0, duration_s = 1233.0, moving_time_s = 1233.0, run_type = "WALK", source = "MANUAL"), emptyList()) }
+        open("runs"); wait("séta a héten"); wait("5,9 km/h"); shot("runs_walk")
+    }
+
     @Test fun `gpx oda-vissza es duplikatum`() = runBlocking {
         Demo.onboard(testApp)
         val pts = Demo.track(3.0, 380.0, 145.0, 1)

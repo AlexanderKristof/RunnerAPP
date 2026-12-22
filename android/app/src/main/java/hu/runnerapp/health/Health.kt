@@ -22,7 +22,7 @@ import kotlinx.coroutines.sync.withLock
 class HealthResult(val matched: Int = 0, val imported: Int = 0, val text: String)
 
 /** Health Connect: a Fit3 adatai a Samsung Healthen át ide érkeznek. */
-class Health(private val ctx: Context, private val repo: Repo) {
+class Health(private val ctx: Context, private val repo: Repo, private val recording: () -> Boolean = { false }) {
     private val lock = Mutex()
     private val zone get() = ZoneId.systemDefault()
 
@@ -90,15 +90,15 @@ class Health(private val ctx: Context, private val repo: Repo) {
         return repo.dao.runs().first().filter { it.source == "APP_GPS" && it.hr_matched == 0 && it.start_time >= from }.count { match(it) }
     }
 
-    /** A Samsung Healthben rögzített futások átvétele; amit az app maga vett fel, vagy már megvan, kimarad. */
+    /** Az órán rögzített futások és séták átvétele; amit az app maga vett fel, vagy már megvan, kimarad. */
     suspend fun importRuns(days: Long = 90): Int = lock.withLock {
         val g = granted()
-        if (EXERCISE !in g) return 0
+        if (EXERCISE !in g || recording()) return 0 // épp rögzítjük: mentés után a sajátunk marad meg, ne legyen kétszer
         val end = Instant.now()
         val back = if (HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in g) days else minOf(days, 29)
         var n = 0
         for (e in read<ExerciseSessionRecord>(end.minus(Duration.ofDays(back)), end)) {
-            if (e.exerciseType != ExerciseSessionRecord.EXERCISE_TYPE_RUNNING && e.exerciseType != ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL) continue
+            val type = runType(e.exerciseType) ?: continue
             val a = ISO_UTC.format(e.startTime); val b = ISO_UTC.format(e.endTime)
             if (repo.dao.runBySource(e.metadata.id) != null || repo.dao.runs().first().any { it.start_time < b && it.end_time > a }) continue
             val x = body(e.startTime, e.endTime)
@@ -110,7 +110,7 @@ class Health(private val ctx: Context, private val repo: Repo) {
             val hrs = x.hr.filter { it.t in 0.0..Duration.between(e.startTime, e.endTime).seconds.toDouble() }.map { it.v }
             val dur = Duration.between(e.startTime, e.endTime).seconds.toDouble()
             repo.saveRun(Run(start_time = a, end_time = b, distance_m = dist, duration_s = dur, moving_time_s = dur, avg_hr = mean(hrs)?.let { rnd(it, 1) }, max_hr = hrs.maxOrNull(), avg_cadence = x.steps?.let { rnd(it / dur * 60, 1) }, steps = x.steps,
-                kcal = agg[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories?.let { rnd(it) }, run_type = "EASY", source = "HEALTH_CONNECT", source_id = e.metadata.id, hr_matched = if (hrs.isEmpty()) 0 else 1, note = e.title.orEmpty()), pts, x.hr)
+                kcal = agg[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories?.let { rnd(it) }, run_type = type, source = "HEALTH_CONNECT", source_id = e.metadata.id, hr_matched = if (hrs.isEmpty()) 0 else 1, note = e.title.orEmpty()), pts, x.hr)
             n++
         }
         n
@@ -149,11 +149,11 @@ class Health(private val ctx: Context, private val repo: Repo) {
     }
 
     /** Minden egyben; hibánál (pl. visszavont engedély) érthető üzenettel. */
-    suspend fun refresh(import: Boolean = true): HealthResult = try {
+    suspend fun refresh(days: Long = 90): HealthResult = try {
         if (status() != "ok" || granted().isEmpty()) HealthResult(text = "Nincs engedély a Health Connect olvasásához.") else {
-            val m = matchRecent(); val n = if (import) importRuns() else 0
-            importDaily()
-            HealthResult(m, n, listOfNotNull(if (m > 0) "$m futáshoz megjött a pulzus" else null, if (n > 0) "$n futás importálva" else null).joinToString(", ").ifEmpty { "Nincs új adat" } + ".")
+            val m = matchRecent(); val n = importRuns(days)
+            importDaily(minOf(days, 14))
+            HealthResult(m, n, listOfNotNull(if (m > 0) "$m edzéshez megjött a pulzus" else null, if (n > 0) "$n futás vagy séta átvéve" else null).joinToString(", ").ifEmpty { "Nincs új adat" } + ".")
         }
     } catch (e: Exception) {
         if (e is kotlinx.coroutines.CancellationException) throw e
@@ -161,6 +161,13 @@ class Health(private val ctx: Context, private val repo: Repo) {
     }
 
     companion object {
+        /** Az óra edzéstípusából a sajátunk; null, amit nem veszünk át. */
+        fun runType(t: Int): String? = when (t) {
+            ExerciseSessionRecord.EXERCISE_TYPE_RUNNING, ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> "EASY"
+            ExerciseSessionRecord.EXERCISE_TYPE_WALKING, ExerciseSessionRecord.EXERCISE_TYPE_HIKING -> "WALK"
+            else -> null
+        }
+
         private const val SAMSUNG = "com.sec.android.app.shealth"
         private val HR = HealthPermission.getReadPermission(HeartRateRecord::class)
         private val STEPS = HealthPermission.getReadPermission(StepsRecord::class)

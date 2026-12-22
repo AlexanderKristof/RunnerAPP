@@ -279,5 +279,5 @@ def load(metrics, run_type):
     """Edzésterhelés: perc × zónaszám; pulzus nélkül a típus szerinti becslés."""
     if metrics.get("zones_s"):
         return rnd(sum(z / 60 * (i + 1) for i, z in enumerate(metrics["zones_s"])), 1)
-    f = {"EASY": 2, "LONG": 2.3, "TEMPO": 3.5, "INTERVAL": 3.5, "RACE": 4.2}.get(run_type, 2.5)
+    f = {"EASY": 2, "LONG": 2.3, "TEMPO": 3.5, "INTERVAL": 3.5, "RACE": 4.2, "WALK": 1}.get(run_type, 2.5)
     return rnd(metrics["duration_s"] / 60 * f, 1)

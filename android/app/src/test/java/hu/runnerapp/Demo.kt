@@ -41,7 +41,7 @@ object Demo {
     suspend fun onboard(app: App) {
         app.repo.seed()
         loadForm(app).apply { rest = "58"; injuries += "térd" }.saveTo(app.repo)
-        app.settings.update { it.copy(onboarded = true) }
+        app.settings.update { it.copy(onboarded = true, told = "pop=${today()}") }
     }
 
     suspend fun runs(app: App, n: Int = 9) {

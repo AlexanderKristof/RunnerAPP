@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
 
     private fun read(i: Intent) {
         val r = i.getStringExtra("route") ?: return
-        if (r in setOf("record", "today", "runtoday") || r.startsWith("report/")) goto.value = r
+        if (r in setOf("record", "today", "runtoday", "food") || r.startsWith("report/")) goto.value = r
         i.getIntExtra("note", 0).takeIf { it > 0 }?.let { androidx.core.app.NotificationManagerCompat.from(this).cancel(it) }
     }
 }

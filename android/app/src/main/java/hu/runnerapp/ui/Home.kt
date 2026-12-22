@@ -130,13 +130,24 @@ fun RunTodayTile(s: Snapshot, plan: PlanRow?, templates: List<WorkoutTemplate>) 
     fun yes() { set(true); if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) sheet = true else perm.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }
     LaunchedEffect(ask) { if (ask) { app.askRun.value = false; yes() } }
     val planned = plan?.type == "RUN" && plan.status != "done"
+    val prefs by app.settings.flow.collectAsStateWithLifecycle(); val ran = s.runs.firstOrNull()?.let { localDate(it.start_time) } == today()
+    // naponta egyszer, az app megnyitásakor felugrik; a válasz után a kártyán marad
+    var pop by remember { mutableStateOf(false) }; var loaded by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { repo.dao.overrides().first(); loaded = true }
+    LaunchedEffect(loaded, state == null, ask) { if (loaded && state == null && !ask && !ran && prefs.notifyRun && Reminders.told(prefs)["pop"] != today()) pop = true }
+    if (pop && state == null) {
+        fun close() { pop = false; app.settings.update { it.copy(told = Reminders.mark(it, "pop", today())) } }
+        AlertDialog(::close, { Button({ close(); yes() }) { Text("Igen, futok") } }, dismissButton = { Row { TextButton(::close) { Text("Később") }; TextButton({ close(); set(false) }) { Text("Ma nem") } } },
+            icon = { Icon(Icons.AutoMirrored.Rounded.DirectionsRun, null) }, title = { Text("Ma futsz?") }, text = { Text((if (planned) "A mai tervben futás van. " else "") + "Ha igen, megnézem az időjárást, és megmondom, mit érdemes felvenned.") })
+    }
     when {
+        state == null && ran -> {}
         state == null -> Tile(title = "Ma futsz?", color = MaterialTheme.colorScheme.secondaryContainer) {
             Text((if (planned) "A mai tervben futás van. " else "") + "Igen esetén megnézem az időjárást, és megmondom, hány réteget érdemes felvenni.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button(::yes) { Text("Igen, futok") }; SideButton("Ma nem") { set(false) } }
         }
         !state.b("run") -> Tile(title = "Ma futsz?") { Text("Ma nem futsz, a pihenés is az edzés része."); TextButton(::yes) { Text("Mégis futok") } }
-        s.runs.firstOrNull()?.let { localDate(it.start_time) } == today() -> {}
+        ran -> {}
         else -> Tile(title = "Ma futsz") { Text("Jó futást! Az öltözési tanácsot újra megnézheted."); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { FilledTonalButton(::yes) { Text("Időjárás és ruha") }; TextButton({ set(false) }) { Text("Mégsem futok") } } }
     }
     if (sheet) OutfitSheet(if (planned) listOfNotNull(plan!!.title(templates), parse<RunPlan>(plan.run_plan)?.summary()).joinToString(", ") else null) { sheet = false }

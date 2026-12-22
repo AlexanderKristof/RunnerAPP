@@ -154,14 +154,15 @@ fun Button(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean 
     }
 }
 
-/** Kártya, amelynek a fejlécére koppintva a tartalma becsukható; az állapotot megjegyzi. */
+/** Kártya, amelynek a fejlécére koppintva a tartalma becsukható; az állapotot megjegyzi. note: becsukva látszó rövid összegzés; ha van, alapból csukva indul. */
 @Composable
-fun FoldTile(id: String, title: String, content: @Composable ColumnScope.() -> Unit) {
+fun FoldTile(id: String, title: String, note: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val set = app().settings; val p by set.flow.collectAsStateWithLifecycle()
-    val shut = id in p.folded.split(',')
+    // az alapból csukott kártyáknál azt jegyezzük meg, ha nyitva van
+    val mark = if (note != null) "+$id" else id; val marked = mark in p.folded.split(','); val shut = marked == (note == null)
     Tile {
-        Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClickLabel = if (shut) "Kinyitás" else "Becsukás") { set.update { x -> x.copy(folded = x.folded.split(',').filter { it.isNotEmpty() }.let { if (shut) it - id else it + id }.joinToString(",")) } }.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium); Icon(if (shut) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, null)
+        Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClickLabel = if (shut) "Kinyitás" else "Becsukás") { set.update { x -> x.copy(folded = x.folded.split(',').filter { it.isNotEmpty() }.let { if (marked) it - mark else it + mark }.joinToString(",")) } }.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.titleMedium); if (shut && note != null) Muted(note) }; Icon(if (shut) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, null)
         }
         if (!shut) content()
     }

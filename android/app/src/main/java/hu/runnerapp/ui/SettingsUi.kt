@@ -122,22 +122,22 @@ fun SettingsScreen() {
     val p by app.settings.flow.collectAsStateWithLifecycle()
     Screen("Beállítások") {
         item { Tile(title = "Szinkronizálás a PC-vel") { ServerPart(); Muted("Magától is fut az app megnyitásakor és 30 percenként, ha elérhető a gép.") } }
+        item { RemindTile() }
+        item { LookTile() }
         item {
-            Tile(title = "Futás") {
+            FoldTile("run", "Futás", listOfNotNull("hangbemondás".takeIf { p.voice }, "automatikus szünet".takeIf { p.autoPause }).joinToString(", ").replaceFirstChar { it.uppercase() }.ifEmpty { "Hang és szünet kikapcsolva" }) {
                 SwitchRow("Hangbemondás", "Minden kilométernél: táv, idő, utolsó km", p.voice) { v -> app.settings.update { it.copy(voice = v) } }
                 SwitchRow("Automatikus szünet", "Ha megállsz, például a lámpánál", p.autoPause) { v -> app.settings.update { it.copy(autoPause = v) } }
             }
         }
-        item { val nav = LocalNav.current; Tile(title = "Testreszabás", onClick = { nav.navigate("custom") }) { Muted("Futástípusok, étkezések, célok, zónák, távok és a Coach minden határértéke.") } }
-        item { LookTile() }
-        item { RemindTile() }
         item {
-            Tile(title = "Részletes adatok törlése") {
+            FoldTile("purge", "Részletes adatok törlése", if (p.keepDays == 0) "Soha" else "${p.keepDays} nap után") {
                 Text("Ennyi nap után törlődik erről a telefonról az útvonal és a másodperces adat:")
                 ChipFlow(listOf(0 to "Soha", 90 to "90 nap", 60 to "60 nap", 30 to "30 nap", 15 to "15 nap", 7 to "7 nap"), { p.keepDays == it }) { v -> app.settings.update { it.copy(keepDays = v, choresOn = "") } }
                 Muted("A távok, idők, rekordok, részidők és elemzések mindig megmaradnak. Ha van PC-d, előbb oda felkerül az adat; ott külön állítható.")
             }
         }
+        item { val nav = LocalNav.current; Tile(title = "Testreszabás", onClick = { nav.navigate("custom") }) { Muted("Futástípusok, étkezések, célok, zónák, távok és a Coach minden határértéke.") } }
         item { UpdateTile() }
         item { Tile(title = "Névjegy") { Muted(DISCLAIMER); Muted("Térképadatok: © OpenStreetMap közreműködői (ODbL). Termékadatok: Open Food Facts (ODbL). Időjárás: Open-Meteo.com (CC BY 4.0).") } }
     }
@@ -147,30 +147,11 @@ fun SettingsScreen() {
 @Composable
 fun LookTile() {
     val app = app(); val p by app.settings.flow.collectAsStateWithLifecycle()
-    Tile(title = "Megjelenés") {
+    FoldTile("look", "Megjelenés", listOf(when (p.theme) { "light" -> "Világos"; "auto" -> "Rendszer szerint"; else -> "Sötét" }, PRESETS.firstOrNull { it.code == p.scheme }?.name ?: "a háttérképhez igazodó").joinToString(" · ")) {
         ChipFlow(listOf("dark" to "Sötét", "light" to "Világos", "auto" to "Rendszer szerint"), { p.theme == it }) { v -> app.settings.update { it.copy(theme = v) } }
         Text("Színek", style = MaterialTheme.typography.titleSmall)
         PRESETS.forEach { x -> ListRow(x.name, leading = { Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { Dot(x.color(true, "strong"), 24.dp); Dot(x.color(true, "strong2"), 24.dp) } }, trailing = { RadioButton(p.scheme == x.code, null) }) { app.settings.update { it.copy(scheme = x.code) } } }
         if (android.os.Build.VERSION.SDK_INT >= 31) ListRow("A telefon háttérképéhez igazodó", trailing = { RadioButton(p.scheme == "system", null) }) { app.settings.update { it.copy(scheme = "system") } }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun RemindTile() {
-    val app = app(); val repo = app.repo; val scope = rememberCoroutineScope(); val p by app.settings.flow.collectAsStateWithLifecycle(); var pick by remember { mutableStateOf(false) }
-    val sets by repo.dao.overrides().collectAsStateWithLifecycle(emptyList()); val freq by produceState("month", sets) { value = repo.setting("s:plan_freq") as? String ?: "month" }
-    Tile(title = "Kérdések és értesítések") {
-        SwitchRow("„Ma futsz?”", "Naponta egyszer, időjárással és öltözési tanáccsal", p.notifyRun) { v -> app.settings.update { it.copy(notifyRun = v) } }
-        SwitchRow("Kérdések a tervről", "Kimaradt edzés, hosszabb szünet, ünnep, új időszak", p.notifyAsk) { v -> app.settings.update { it.copy(notifyAsk = v) } }
-        SwitchRow("Vasárnapi összegzés", "Vasárnap este hatkor", p.notifyWeek) { v -> app.settings.update { it.copy(notifyWeek = v) } }
-        OutlinedButton({ pick = true }) { Text("A napi értesítés ideje: %02d:%02d".format(p.notifyAt / 60, p.notifyAt % 60)) }
-        Text("Marad az előző terv, vagy változtatsz? Ezt kérdezzem:", style = MaterialTheme.typography.titleSmall)
-        ChipFlow(listOf("month" to "Havonta", "week" to "Hetente", "off" to "Soha"), { freq == it }) { v -> scope.launch { repo.setSetting("s:plan_freq", v) } }
-    }
-    if (pick) {
-        val st = rememberTimePickerState(p.notifyAt / 60, p.notifyAt % 60, true)
-        AlertDialog({ pick = false }, { TextButton({ app.settings.update { it.copy(notifyAt = st.hour * 60 + st.minute) }; app.remind(); pick = false }) { Text("Kész") } }, dismissButton = { TextButton({ pick = false }) { Text("Mégse") } }, text = { TimeInput(st) })
     }
 }
 

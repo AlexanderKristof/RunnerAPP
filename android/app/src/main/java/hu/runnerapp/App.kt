@@ -24,7 +24,7 @@ open class App : Application() {
         if (settings.value.choresOn != today()) { repo.purgeDetails(settings.value.keepDays); settings.update { it.copy(choresOn = today()) } }
     }
 
-    /** Az értesítések újraütemezése, például új időpontnál. */ fun remind() { if (background) Reminders.schedule(this, settings.value) }
+    /** Az értesítések újraütemezése, például új időpontnál. */ fun remind() { if (background) { Reminders.schedule(this, settings.value); Alarms.schedule(this, settings.value) } }
 
     protected open fun openDb() = AppDb.open(this)
     /** Tesztben kikapcsolva: háttérmunka és hálózat. */ protected open val background get() = true
@@ -41,6 +41,7 @@ open class App : Application() {
             hu.runnerapp.health.HrWorker.hourly(this)
             // KEEP: ha épp az értesítés ébresztette az appot, nem szabad újraütemezni
             Reminders.schedule(this, settings.value, androidx.work.ExistingWorkPolicy.KEEP)
+            Alarms.schedule(this, settings.value)
             if (updater.enabled) { UpdateWorker.schedule(this); scope.launch { if (settings.value.autoUpdate) updater.find(true) } }
             scope.launch {
                 repo.seed()

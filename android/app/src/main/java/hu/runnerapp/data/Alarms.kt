@@ -1,0 +1,142 @@
+package hu.runnerapp.data
+
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.net.Uri
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import hu.runnerapp.App
+import hu.runnerapp.MainActivity
+import hu.runnerapp.R
+import hu.runnerapp.ui.mainSlots
+import hu.runnerapp.ui.title
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** Emlékeztető: kind = plan (mai edzés), food (naplózás), weight (súly) vagy own (saját szöveg). days: 1 = hétfő … 7 = vasárnap. */
+@Serializable data class Alarm(val id: String, val kind: String, val text: String, /** perc éjféltől */ val at: Int, val days: List<Int> = (1..7).toList(), val on: Boolean = true)
+
+/** Időre szóló emlékeztetők. Alapból csak az óra rezeg: a telefon se nem szól, se nem rezeg. */
+object Alarms {
+    val DEFAULT = listOf(
+        Alarm("plan", "plan", "Mai edzés vagy futás", 17 * 60), Alarm("food", "food", "Étkezések naplózása", 20 * 60, on = false), Alarm("weight", "weight", "Reggeli súlymérés", 7 * 60, on = false),
+    )
+    private const val LATE = 60L // ennyi percig pótoljuk, ha a telefon közben ki volt kapcsolva
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val lock = Mutex()
+
+    fun of(p: Prefs): List<Alarm> = if (p.alarms.isEmpty()) DEFAULT else runCatching { json.decodeFromString<List<Alarm>>(p.alarms) }.getOrDefault(DEFAULT)
+
+    /** Mentés; ha az időpont ma már elmúlt, legközelebb a következő napon szól. */
+    fun save(s: Settings, a: Alarm, now: LocalDateTime = LocalDateTime.now()) = s.update { p ->
+        val all = of(p); val list = if (all.any { it.id == a.id }) all.map { if (it.id == a.id) a else it } else all + a
+        val past = a.at <= now.hour * 60 + now.minute
+        p.copy(alarms = json.encodeToString(list), told = Reminders.mark(p, "a:${a.id}", if (past) now.toLocalDate().toString() else ""))
+    }
+
+    fun remove(s: Settings, id: String) = s.update { p -> p.copy(alarms = json.encodeToString(of(p).filter { it.id != id })) }
+
+    fun next(now: LocalDateTime, p: Prefs): LocalDateTime? = of(p).filter { it.on && it.days.isNotEmpty() }.mapNotNull { a ->
+        (0L..7L).map { now.toLocalDate().plusDays(it) }.filter { it.dayOfWeek.value in a.days }.map { it.atTime(LocalTime.MIN.plusMinutes(a.at.toLong())) }.firstOrNull { it > now }
+    }.minOrNull()
+
+    /** A most esedékes emlékeztetők szövege; amit már elvégeztél, arra nem szól. */
+    suspend fun due(repo: Repo, p: Prefs, now: LocalDateTime): List<Pair<Alarm, String>> {
+        val t = now.toLocalDate().toString(); val told = Reminders.told(p)
+        return of(p).filter { a -> a.on && now.dayOfWeek.value in a.days && told["a:${a.id}"] != t && ChronoUnit.MINUTES.between(LocalDate.parse(t).atTime(LocalTime.MIN.plusMinutes(a.at.toLong())), now) in 0..LATE }.mapNotNull { a ->
+            val text = when (a.kind) {
+                "plan" -> repo.dao.planDays(t, t).first().firstOrNull()?.takeIf { it.type != "REST" && it.status != "done" }?.let { "Ma még vár rád: ${it.title(repo.dao.templates().first())}." }
+                "food" -> { val logs = repo.dao.foodLogs(t).first(); mainSlots().filter { (k, _) -> logs.none { it.date == t && it.slot == k } }.map { it.second.lowercase() }.takeIf { it.isNotEmpty() }?.let { "Még nincs naplózva: ${it.joinToString(", ")}." } }
+                "weight" -> if (repo.dao.daily().first().any { it.date == t && it.weight_kg != null }) null else "Állj mérlegre, és írd be a súlyod."
+                else -> a.text
+            }
+            text?.let { a to it }
+        }
+    }
+
+    fun canNotify(ctx: Context) = NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+
+    /** watch: csak az óra; phone: a telefon is rezeg; sound: hang is. A csatorna utólag nem módosítható, ezért módonként külön van. */
+    fun channel(ctx: Context, mode: String): String {
+        val id = "jelzes_$mode"
+        val c = NotificationChannel(id, when (mode) { "sound" -> "Emlékeztetők hanggal"; "phone" -> "Emlékeztetők rezgéssel"; else -> "Emlékeztetők az órán" }, NotificationManager.IMPORTANCE_HIGH)
+        if (mode != "sound") {
+            // név szerinti cím: a számazonosító kiadásonként változhat, a csatorna viszont megmarad
+            // a „néma” értesítést a karpánt kihagyhatja: ezért hangos csatorna, csendet tartalmazó hanggal
+            c.setSound(Uri.parse("android.resource://${ctx.packageName}/raw/csend"), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
+            // saját, érezhetetlenül rövid minta: enélkül rezgő módban a telefon a hang helyett rezegne
+            c.vibrationPattern = if (mode == "phone") longArrayOf(0, 300, 200, 300) else longArrayOf(0, 1)
+        }
+        c.enableVibration(true)
+        ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(c)
+        return id
+    }
+
+    /** strong: háromszor egymás után jelez, hogy az órán biztosan észrevedd. */
+    suspend fun show(ctx: Context, p: Prefs, key: String, title: String, text: String, route: String, strong: Boolean = p.alarmStrong) {
+        val nm = NotificationManagerCompat.from(ctx); val id = 100 + (key.hashCode() and 0xffff)
+        val open = PendingIntent.getActivity(ctx, id, Intent(ctx, MainActivity::class.java).putExtra("route", route).putExtra("note", id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n = NotificationCompat.Builder(ctx, channel(ctx, p.alarmMode)).setSmallIcon(R.drawable.ic_run).setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(Notification.CATEGORY_REMINDER).setAutoCancel(true).setContentIntent(open).build()
+        try {
+            repeat(if (strong) 3 else 1) { i -> if (i > 0) { delay(2500); nm.cancel(id) }; nm.notify(id, n) }
+        } catch (_: SecurityException) { } // nincs engedély; a Beállítások jelzi
+    }
+
+    suspend fun run(app: App, now: LocalDateTime = LocalDateTime.now()) = lock.withLock {
+        if (!app.settings.value.onboarded) return@withLock
+        for ((a, text) in due(app.repo, app.settings.value, now)) {
+            app.settings.update { it.copy(told = Reminders.mark(it, "a:${a.id}", now.toLocalDate().toString())) }
+            show(app, app.settings.value, a.id, if (a.kind == "own") "Emlékeztető" else a.text, text, when (a.kind) { "food" -> "food"; else -> "today" })
+        }
+    }
+
+    private fun intent(ctx: Context, test: Boolean) = PendingIntent.getBroadcast(ctx, if (test) 71 else 70, Intent(ctx, AlarmReceiver::class.java).setAction(if (test) TEST else TICK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    private fun set(ctx: Context, at: Long, i: PendingIntent) {
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, i) else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, i)
+    }
+
+    /** A következő emlékeztető vagy napi kérdés időpontja; nem ébresztő, nem jelenik meg az óra appban. */
+    fun schedule(ctx: Context, p: Prefs) {
+        val now = LocalDateTime.now()
+        val at = listOfNotNull(next(now, p), Reminders.next(now, p)).min()
+        set(ctx, at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), intent(ctx, false))
+    }
+
+    fun test(ctx: Context) = set(ctx, System.currentTimeMillis() + 10_000, intent(ctx, true))
+
+    const val TEST = "hu.runnerapp.PROBA"; const val TICK = "hu.runnerapp.EMLEKEZTETO"
+}
+
+/** Időpontkor, újraindítás és frissítés után fut: jelez, majd beállítja a következőt. */
+class AlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, i: Intent) {
+        val app = ctx.applicationContext as App; val r = goAsync()
+        app.scope.launch {
+            try {
+                if (i.action == Alarms.TEST) Alarms.show(app, app.settings.value, "proba", "Próba értesítés", "Ha ezt az órádon érezted, minden rendben.", "today")
+                else { Alarms.schedule(app, app.settings.value); if (i.action == Alarms.TICK) { Alarms.run(app); Reminders.run(app) } }
+            } finally { r.finish() }
+        }
+    }
+}

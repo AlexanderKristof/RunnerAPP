@@ -124,6 +124,42 @@ class LifeTest {
         rule.runOnUiThread { }; wait("A PC most nem érhető el"); shot("sync_off")
     }
 
+    @Test fun `emlekeztetok csendben az orara`() = runBlocking {
+        val nm = app.getSystemService(android.app.NotificationManager::class.java); val day = LocalDate.now(); val d = day.dayOfWeek.value; val at = day.atTime(12, 0)
+        app.settings.update { it.copy(alarmStrong = false) }
+        Alarms.DEFAULT.forEach { Alarms.save(app.settings, it.copy(on = false), at) }
+        Alarms.save(app.settings, Alarm("viz", "own", "Igyál egy pohár vizet", 15 * 60, listOf(d)), at)
+        assertEquals(day.atTime(15, 0), Alarms.next(at, app.settings.value)); assertEquals(day.plusDays(7).atTime(15, 0), Alarms.next(day.atTime(15, 0), app.settings.value))
+        assertTrue(Alarms.due(repo, app.settings.value, day.atTime(14, 59)).isEmpty()); assertTrue(Alarms.due(repo, app.settings.value, day.atTime(17, 0)).isEmpty())
+        Alarms.run(app, day.atTime(15, 0)); Alarms.run(app, day.atTime(15, 1))
+        val n = shadowOf(nm).allNotifications.single { it.extras.getString("android.text") == "Igyál egy pohár vizet" }
+        val c = nm.getNotificationChannel(n.channelId)
+        assertEquals(android.app.NotificationManager.IMPORTANCE_HIGH, c.importance); assertTrue(c.sound.toString().endsWith("/raw/csend")); assertEquals(listOf(0L, 1L), c.vibrationPattern.toList())
+        // ma már elmúlt időpontot beállítva csak legközelebb szól
+        Alarms.save(app.settings, Alarm("x", "own", "Nyújtás", 11 * 60 + 50), at); assertTrue(Alarms.due(repo, app.settings.value, at).isEmpty())
+        // csak arra szól, ami még hiányzik: a súly megvan, az étkezés nincs
+        repo.saveWeight(90.0, day.toString()); Alarms.save(app.settings, Alarms.DEFAULT[2].copy(on = true), day.atTime(6, 0)); Alarms.save(app.settings, Alarms.DEFAULT[1].copy(on = true), day.atTime(6, 0))
+        assertTrue(Alarms.due(repo, app.settings.value, day.atTime(20, 1)).single().second.startsWith("Még nincs naplózva"))
+        assertTrue(Alarms.due(repo, app.settings.value, day.atTime(7, 1)).isEmpty())
+        Alarms.remove(app.settings, "viz"); assertTrue(Alarms.of(app.settings.value).none { it.id == "viz" })
+    }
+
+    @Test fun `ma futsz felugrik es valasz utan nem jon vissza`() {
+        app.settings.update { it.copy(told = "") }
+        rule.setContent { Root() }; wait("megmondom, mit érdemes felvenned"); shot("popup")
+        rule.onAllNodesWithText("Ma nem").filterToOne(hasAnyAncestor(isDialog())).performClick(); wait("Ma nem futsz")
+        rule.onAllNodesWithText("Később").assertCountEquals(0); assertEquals(today(), Reminders.told(app.settings.value)["pop"])
+    }
+
+    @Test fun `beallitasok retegezve`() {
+        rule.setContent { Root("settings") }; wait("Értesítések"); shot("settings_shut")
+        rule.onAllNodesWithText("Próba 10 másodperc múlva").assertCountEquals(0)
+        rule.onNodeWithText("Értesítések").performClick(); wait("Saját emlékeztető"); shot("settings_alarms")
+        rule.onNodeWithText("Saját emlékeztető", substring = true).performScrollTo().performClick(); wait("Új emlékeztető"); shot("alarm_edit")
+        rule.onNode(hasSetTextAction() and hasText("Mire emlékeztesselek?")).performTextReplacement("Vitamin"); rule.onNodeWithText("Mentés").performScrollTo().performClick()
+        wait("Vitamin"); assertTrue(Alarms.of(app.settings.value).any { it.text == "Vitamin" && it.at == 12 * 60 })
+    }
+
     @Test fun `a menu a gombja alatt nyilik`() {
         rule.setContent { Root() }; wait("Összegzés"); rule.onNodeWithContentDescription("Profil és beállítások").performClick(); wait("Szünetek és ünnepek"); shot("menu")
         val btn = rule.onNodeWithContentDescription("Profil és beállítások").fetchSemanticsNode().let { it.positionOnScreen.x + it.size.width }
@@ -177,7 +213,7 @@ class LifeTest {
     @Test @Config(qualifiers = "w411dp-h1500dp") fun `uj kepernyok`() {
         rule.setContent { Root("settings") }
         wait("Megjelenés"); shot("set1"); scrollTo("Részletes adatok"); shot("set2")
-        scrollTo("Lila"); rule.onNodeWithText("Lila").performClick(); rule.waitUntil(5000) { app.settings.value.scheme == "purple" }
+        rule.onNodeWithText("Megjelenés").performClick(); scrollTo("Lila"); rule.onNodeWithText("Lila").performClick(); rule.waitUntil(5000) { app.settings.value.scheme == "purple" }
     }
 
     @Test @Config(qualifiers = "w411dp-h1100dp") fun `szunetek es profil`() {

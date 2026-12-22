@@ -23,10 +23,10 @@ class RunScreensTest {
     @get:Rule val rule = createComposeRule()
     private fun shot(name: String) { rule.waitForIdle(); captureScreenRoboImage("$shots/$name.png") }
     private fun wait(text: String) = rule.waitUntil(30000) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
-    private fun open(route: String) = rule.setContent { CompositionLocalProvider(LocalMapStub provides true) { Root(route, false) } }
+    private fun open(route: String) = rule.setContent { CompositionLocalProvider(LocalMapStub provides true) { Root(route) } }
     private fun lastRun() = runBlocking { testApp.repo.dao.runs().first().first() }
 
-    @Test @Config(qualifiers = "w412dp-h4600dp-xhdpi") fun `futas reszletek`() {
+    @Test @Config(qualifiers = "w412dp-h5200dp-xhdpi") fun `futas reszletek`() {
         runBlocking { Demo.onboard(testApp); Demo.runs(testApp) }
         open("run/${lastRun().id}"); wait("Számok"); wait("Km-részidők"); wait("Ugyanezen"); rule.waitUntil(20000) { rule.onAllNodesWithText("Keresés…").fetchSemanticsNodes().isEmpty() }
         shot("run")

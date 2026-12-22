@@ -65,13 +65,13 @@ fun FoodScreen() {
     val planned by remember(date) { repo.dao.plannedMeals(date, date) }.collectAsStateWithLifecycle(emptyList())
     val templates by repo.dao.mealTemplates().collectAsStateWithLifecycle(emptyList()); val titems by repo.dao.mealTemplateItems().collectAsStateWithLifecycle(emptyList())
     val look = rememberLookup(); val target = targetFor(date)
-    var add by remember { mutableStateOf<String?>(null) }; var edit by remember { mutableStateOf<FoodLog?>(null) }; var saveSlot by remember { mutableStateOf<String?>(null) }
+    var dice by remember { mutableStateOf<Pair<String, String>?>(null) }; var add by remember { mutableStateOf<String?>(null) }; var edit by remember { mutableStateOf<FoodLog?>(null) }; var saveSlot by remember { mutableStateOf<String?>(null) }
     val day = logs.filter { it.date == date }
     val tot = remember(day, look) { Nutrition.total(day.mapNotNull(look)) }
     Screen("Étrend", false, actions = {
         IconButton({ nav.navigate("menu") }) { Icon(Icons.Rounded.CalendarMonth, "Heti menü és bevásárlólista") }
         IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "További műveletek") }
-        DropdownMenu(menu, { menu = false }) { listOf("foods" to "Ételek", "recipes" to "Receptek", "meals" to "Étkezés-sablonok", "food_stats" to "Heti összesítő").forEach { (r, l) -> DropdownMenuItem({ Text(l) }, { menu = false; nav.navigate(r) }) } }
+        DropdownMenu(menu, { menu = false }) { listOf("foods" to "Ételek", "recipes" to "Receptek", "meals" to "Étkezés-sablonok", "food_stats" to "Statisztika").forEach { (r, l) -> DropdownMenuItem({ Text(l) }, { menu = false; nav.navigate(r) }) } }
     }) {
         wide {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -98,6 +98,7 @@ fun FoodScreen() {
             val ls = day.filter { it.slot == slot }; val t = Nutrition.total(ls.mapNotNull(look))
             Tile(title = name, trailing = { Row(verticalAlignment = Alignment.CenterVertically) {
                 if (ls.isNotEmpty()) { Muted("${num(t.kcal, 0)} kcal · ${num(t.protein, 0)} g"); IconButton({ saveSlot = slot }) { Icon(Icons.Rounded.BookmarkAdd, "Mentés sablonként") } }
+                IconButton({ dice = slot to name }) { Icon(Icons.Rounded.Casino, "$name: ötlet kockával") }
                 FilledTonalIconButton({ add = slot }) { Icon(Icons.Rounded.Add, "$name: étel hozzáadása") }
             } }) { ls.forEach { l -> look(l)?.let { a -> val m = Nutrition.total(listOf(a)); ListRow(a.food.name, "${g(a.grams)} g · ${num(m.protein, 0)} g fehérje", trailing = { Text("${num(m.kcal, 0)} kcal") }) { edit = l } } } }
         }
@@ -110,6 +111,7 @@ fun FoodScreen() {
             }
         }
     }
+    dice?.let { (k, n) -> MealIdeaSheet(k, n, date) { dice = null } }
     add?.let { slot ->
         FoodPicker({ add = null }, templates.map { t -> t to titems.filter { it.meal_template_id == t.id } }, { its -> scope.launch { repo.save(*its.map { FoodLog(date = date, slot = slot, food_id = it.food_id, grams = it.grams) }.toTypedArray()); add = null } }) { f, r, gr ->
             scope.launch { repo.save(FoodLog(date = date, slot = slot, food_id = f?.id, recipe_id = r?.id, grams = gr)); add = null }
@@ -337,13 +339,14 @@ private fun SwapFood(m: PlannedMeal, old: Food?, foods: List<Food>, onDismiss: (
 @Composable
 fun FoodStatsScreen() {
     val repo = repo(); val d = LocalData.current; val nav = LocalNav.current
-    val logs by remember { repo.dao.foodLogs(addDays(today(), -27)) }.collectAsStateWithLifecycle(emptyList()); val daily by repo.dao.daily().collectAsStateWithLifecycle(emptyList()); val goal by repo.dao.goal().collectAsStateWithLifecycle(null)
-    val look = rememberLookup()
-    Screen("Heti összesítő") {
-        val ds = (13 downTo 0).map { addDays(today(), -it) }
+    val logs by remember { repo.dao.foodLogs(addDays(today(), -29)) }.collectAsStateWithLifecycle(emptyList()); val daily by repo.dao.daily().collectAsStateWithLifecycle(emptyList()); val goal by repo.dao.goal().collectAsStateWithLifecycle(null)
+    val look = rememberLookup(); var n by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(7) }
+    Screen("Étrend-statisztika") {
+        item { ChipRow(listOf(7 to "7 nap", 30 to "30 nap"), { n == it }) { n = it } }
+        val ds = (n - 1 downTo 0).map { addDays(today(), -it) }
         val t = ds.associateWith { x -> Nutrition.total(logs.filter { it.date == x }.mapNotNull(look)) }
-        val last = ds.takeLast(7).map { t.getValue(it) }.filter { it.kcal > 0 }
-        if (last.isNotEmpty()) item { Tile(title = "Az utolsó 7 nap átlaga") { StatGrid(listOf(num(last.map { it.kcal }.average(), 0) to "kcal", "${num(last.map { it.protein }.average(), 0)} g" to "fehérje", "${num(last.map { it.carbs }.average(), 0)} g" to "szénhidrát", "${num(last.map { it.fat }.average(), 0)} g" to "zsír"), 4); Muted("${last.size} naplózott nap alapján.") } }
+        val last = ds.map { t.getValue(it) }.filter { it.kcal > 0 }
+        if (last.isNotEmpty()) item { Tile(title = "Az utóbbi $n nap átlaga") { StatGrid(listOf(num(last.map { it.kcal }.average(), 0) to "kcal", "${num(last.map { it.protein }.average(), 0)} g" to "fehérje", "${num(last.map { it.carbs }.average(), 0)} g" to "szénhidrát", "${num(last.map { it.fat }.average(), 0)} g" to "zsír"), 4); Muted("${last.size} naplózott nap alapján.") } }
         item {
             val fs by produceState<List<Finding>>(emptyList(), logs, daily, goal, LocalConfig.current) { value = repo.foodWeek(today()) }
             if (fs.isNotEmpty()) Tile(title = "Coach") { Findings(fs) }

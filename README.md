@@ -13,6 +13,13 @@ Saját, egyfelhasználós edzés-, futás- és étrendalkalmazás Performance Co
 | Heti terv, sablonszerkesztő, gyakorlattár | ✓ | ✓ |
 | Étrendnapló, ételek, receptek, menü, bevásárlólista | ✓ | ✓ |
 | Vonalkód-olvasás | ✓ | kézzel beírva |
+| Kezdőlap heti / 30 napos összegzéssel, rekordokkal, cipőkkel | ✓ | ✓ |
+| „Ma futsz?”: időjárás és öltözési tanács, felolvasva | ✓ | ✓ |
+| Szünetek, ünnepek, tervkérdések | ✓ | ✓ |
+| Értesítések (napi kérdés, terv, vasárnapi összegzés) | ✓ | |
+| Ételötletek kockával | ✓ | ✓ |
+| Kész edzés- és étrendterv beolvasása Excelből | ✓ | ✓ |
+| Választható színvilág, sötét és világos mód | ✓ | ✓ |
 | Coach-jelentés minden futáshoz, sétához, edzéshez, naphoz, héthez és hónaphoz | ✓ | ✓ |
 | Testreszabható futástípusok, étkezések, célok, zónák, távok és határértékek | ✓ | ✓ |
 
@@ -49,7 +56,9 @@ A telefon a PC nélkül is teljesen használható. A PC-re akkor van szükség, 
 
 1. Telepítsd a [Tailscale-t](https://tailscale.com/download) a PC-re és a telefonra is, és lépj be mindkettőn ugyanazzal a fiókkal.
 2. A PC-n a RunnerAPP **Beállítások** oldala kiírja a gép címeit. A 100-zal kezdődő a Tailscale-cím.
-3. A telefonon a **Beállítások → Szinkronizálás a PC-vel** alatt írd be a címet (pl. `http://100.101.102.103:5000`) és a tokent (a PC-n: **Token másolása**).
+3. A PC-n a **Beállításokban** nyisd meg a **QR-kódot**, a telefonon pedig a **Beállítások → Szinkronizálás a PC-vel → QR-kód beolvasása** gombot. A cím és a token magától kitöltődik, és indul a szinkron. Kézzel is beírható (pl. `http://100.101.102.103:5000`; a PC-n: **Token másolása**).
+
+A QR-kód a tokent is tartalmazza, ezért jelszóként kezeld: ne küldd el, és ne tedd ki sehova.
 
 A szinkron ezután magától fut. Ha a PC ki van kapcsolva, a telefon összegyűjti a változásokat, és később küldi el. Ha ugyanazt mindkét helyen módosítottad, a későbbi módosítás marad meg.
 
@@ -63,6 +72,18 @@ A szerver a gép összes hálózatán figyel az 5000-es porton, de token nélkü
 
 A régi futásjelentések az első indításkor újraszámolódnak.
 
+## Hétköznapi segítségek
+
+- **Ma futsz?** Igen válaszra az app lekéri a mai időjárást, és megmondja, hány réteg kell. Futás után a „Melegem volt / Jó volt / Fáztam” válaszból tanulja meg, mi való neked. Internet nélkül kimarad. Az időjárás-szolgáltatás csak egy kb. 10 km-re kerekített helyet kap.
+- **Szünetek és ünnepek.** Megadhatsz időszakot pihenővel, könnyebb vagy több edzéssel; a magyar ünnepeket magától ismeri, és előttük rákérdez.
+- **Kérdések.** Havonta (vagy hetente) megkérdezi, marad-e a terv. Kimaradt edzésnél és hosszabb kihagyás után is csak kérdez, magától nem rendez át semmit.
+- **Kocka.** Egész napra vagy egy étkezéshez dob ötletet a kalóriacélodhoz igazítva. Csak akkor kerül a naplóba, ha te naplózod.
+- **Cipők és rekordok.** Statisztika és mérföldkövek, figyelmeztetés nélkül.
+
+### Terv Excelből
+
+A **Heti terv** oldalon (PC-n az **Excel-terv** gomb, telefonon a feltöltés ikon) `.xlsx` fájl olvasható be. Mentés előtt látod, mit talált. Felismeri a napokra bontott futásokat és edzéseket, az edzések gyakorlatait, a kódolt étkezéseket kalóriával és fehérjével, valamint a napi lépést, súlyt és megjegyzést. A már elvégzett napokat és a rögzített adataidat nem írja felül. Az elmúlt, késznek nem jelölt napokat kihagyja.
+
 ## Performance Coach
 
 Minden jelentés ugyanúgy épül fel: **Számok · Ami jól ment · Amin javíts · Hatás a hétre · Evés · Következő futás**. A legfontosabb 3–6 megállapítás látszik, a többi a **Több megállapítás** gombbal nyílik. A **Miért?** megmutatja, miből következik, a **Mutasd** kijelöli a szakaszt a térképen és a grafikonokon. Ha a heti terven is változtatni érdemes, egy gomb átírja.
@@ -73,8 +94,9 @@ A **Testreszabás** oldalon (telefonon a Beállításokból, PC-n a bal oldali m
 
 ## Adatok és mentés
 
-- PC: `%APPDATA%\RunnerAPP` (`runnerapp.db` az adatbázis, `config.json` a token és a beállítások). A mentéshez lépj ki a programból, és másold át a mappát.
+- PC: `%APPDATA%\RunnerAPP` (`runnerapp.db` az adatbázis, `config.json` a token és a beállítások). A **Beállításokban** választható egy mappa (akár a Google Drive mappája), ahova naponta mentést készít; ugyanott vissza is állítható.
 - Telefon: az app saját tárhelyén. Eltávolításkor törlődik, ezért előtte szinkronizálj.
+- **Részletes adatok törlése:** az útvonal és a másodperces adat alapból 30 nap után törlődik, a telefonon és a PC-n külön állítható (soha, 90, 60, 30, 15 vagy 7 nap). A távok, idők, részidők, rekordok és elemzések mindig megmaradnak. Ha van PC, a telefon csak a már feltöltött adatot törli.
 
 ## Aláírt kiadás (`v*` tag)
 
@@ -124,5 +146,6 @@ A Coach szabályai nem a kódban vannak: a `shared/coach/rules.json` tartalmazza
 
 - PySide6: LGPLv3. PySide6-Fluent-Widgets: GPLv3, a szerzője a kereskedelmi használatot külön licenchez köti. Ha a Windows-programot másnak is továbbadod, a GPLv3 feltételei vonatkoznak rá.
 - Leaflet (BSD-2), Apache ECharts (Apache-2.0), MapLibre (BSD-2).
-- Térkép: © OpenStreetMap közreműködői (ODbL). Bolti termékek: [Open Food Facts](https://world.openfoodfacts.org) (ODbL).
+- Térkép: © OpenStreetMap közreműködői (ODbL). Bolti termékek: [Open Food Facts](https://world.openfoodfacts.org) (ODbL). Időjárás: [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
+- segno (BSD-3) a QR-kódhoz.
 - A gyakorlatok leírása és animációja saját készítésű. A beépített ételek tápértékei közelítő értékek, az Ételek között átírhatók.

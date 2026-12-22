@@ -1,5 +1,7 @@
 package hu.runnerapp.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -8,7 +10,9 @@ import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.BeachAccess
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Hotel
 import androidx.compose.material.icons.rounded.Refresh
@@ -21,7 +25,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import hu.runnerapp.core.*
 import hu.runnerapp.data.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 fun typeHu(kind: String) = when (kind) { "REST" -> "Pihenő"; "WORKOUT" -> "Edzés"; else -> Conf.runType(kind).s("name")!!.replaceFirstChar { it.uppercase() } }
 /** A választható típusok kódjai (a beállításokban szerkeszthetők). */
@@ -109,8 +115,18 @@ fun PlanScreen() {
     val templates by repo.dao.templates().collectAsStateWithLifecycle(emptyList())
     var edit by remember { mutableStateOf<PlanRow?>(null) }
     var ask by remember { mutableStateOf(false) }
+    val nav = LocalNav.current; val ctx = androidx.compose.ui.platform.LocalContext.current; var file by remember { mutableStateOf<PlanFileData?>(null) }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        if (u != null) scope.launch {
+            runCatching { withContext(Dispatchers.IO) { PlanFile.parse(ctx.contentResolver.openInputStream(u)!!.use { PlanFile.read(it) }) } }
+                .onSuccess { if (it.days.isEmpty()) snack("Nem találtam napokra bontott tervet a fájlban.") else file = it }.onFailure { snack("Nem sikerült: ${it.message ?: "hibás fájl"}.") }
+        }
+    }
     val gen = plans.firstOrNull { it.week_start == start }
-    Screen("Heti terv", actions = { if (start >= monday()) IconButton({ ask = true }) { Icon(Icons.Rounded.Refresh, "Újragenerálás") } }) {
+    Screen("Heti terv", actions = {
+        IconButton({ nav.navigate("breaks") }) { Icon(Icons.Rounded.BeachAccess, "Szünetek és ünnepek") }
+        IconButton({ open.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream")) }) { Icon(Icons.Rounded.UploadFile, "Terv beolvasása Excelből") }
+        if (start >= monday()) IconButton({ ask = true }) { Icon(Icons.Rounded.Refresh, "Újragenerálás") } }) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ start = addDays(start, -7) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Előző hét") }
@@ -124,5 +140,20 @@ fun PlanScreen() {
         item { Muted("Koppints egy napra a módosításhoz. A kézzel átírt napokat a generátor megtartja.") }
     }
     edit?.let { PlanDaySheet(it, days) { edit = null } }
+    file?.let { f -> PlanFileSheet(f, { file = null }) { start = f.week() } }
     if (ask) Confirm("Újratervezzük a hetet?", "A kézzel módosított és a már elvégzett napok megmaradnak.", "Újratervezés", { ask = false }) { scope.launch { repo.generateWeek(start); snack("Elkészült az új terv.") } }
+}
+
+/** A beolvasott Excel-terv összegzése; csak jóváhagyás után kerül a naptárba. */
+@Composable
+fun PlanFileSheet(p: PlanFileData, onDismiss: () -> Unit, onDone: () -> Unit) = Sheet(onDismiss) {
+    val app = app(); val scope = rememberCoroutineScope(); val snack = LocalSnack.current; var busy by remember { mutableStateOf(false) }
+    Text("Ezt találtam a fájlban", style = MaterialTheme.typography.titleLarge)
+    PlanFile.summary(p, today()).forEach { Text("•  $it") }
+    p.problems.take(6).forEach { Muted(it) }
+    Muted("A már elvégzett napokat és a kézzel vagy órával rögzített adataidat nem írja felül.")
+    BigButton(if (busy) "Mentés…" else "Beteszem a naptárba", icon = Icons.Rounded.Check, enabled = !busy) {
+        busy = true
+        scope.launch { runCatching { withContext(Dispatchers.Default) { app.repo.importPlan(p) } }.onSuccess { onDone(); onDismiss(); snack("Bekerült a terv.") }.onFailure { busy = false; snack("Nem sikerült menteni: ${it.message}") } }
+    }
 }

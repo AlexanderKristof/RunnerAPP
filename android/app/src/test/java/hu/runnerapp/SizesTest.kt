@@ -28,7 +28,7 @@ abstract class SizesBase {
     protected fun shot(name: String) { rule.waitForIdle(); captureScreenRoboImage("$shots/size_$name.png") }
     protected fun count(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size
     protected fun wait(text: String) = rule.waitUntil("„$text” megjelenik", 30000) { count(text) > 0 }
-    protected fun start(route: String = "today") = rule.setContent { CompositionLocalProvider(LocalMapStub provides true) { Root(route, false, goto) } }
+    protected fun start(route: String = "today") = rule.setContent { CompositionLocalProvider(LocalMapStub provides true) { Root(route, goto) } }
     protected fun go(route: String, text: String) { rule.runOnUiThread { goto.value = route }; reach(text); rule.waitForIdle() }
     /** Kis ablakban a keresett rész a görgetés alatt lehet. */
     protected fun reach(text: String) = rule.waitUntil("„$text” elérhető", 30000) {
@@ -53,10 +53,10 @@ abstract class SizesBase {
         Demo.onboard(testApp); Demo.runs(testApp); Demo.workouts(testApp, 4); Demo.daily(testApp); testApp.repo.generateWeek()
     }
 
-    protected val routes = listOf("train" to "Sablonok", "runs" to "Heti kilométerek", "coach" to "Terhelési arány", "food" to "Reggeli", "plan" to "Heti terv", "daily" to "Reggeli súly", "goals" to "Elsődleges cél", "custom" to "Határértékek", "settings" to "Testreszabás", "profile" to "Személyes adatok", "trends" to "Trendek", "menu" to "Bevásárlólista", "food_stats" to "Heti összesítő")
+    protected val routes = listOf("train" to "Sablonok", "runs" to "Heti kilométerek", "coach" to "Terhelési arány", "food" to "Reggeli", "plan" to "Heti terv", "daily" to "Reggeli súly", "goals" to "Elsődleges cél", "custom" to "Határértékek", "settings" to "Testreszabás", "profile" to "Személyes adatok", "trends" to "Trendek", "menu" to "Bevásárlólista", "food_stats" to "Étrend-statisztika")
 
     protected fun everyScreen(name: String, rail: Boolean, twoPane: Boolean) {
-        full(); start(); wait("Holnap:"); shot("${name}_today")
+        full(); start(); reach("Holnap:"); shot("${name}_today")
         // a fülek felirata alul, széles ablakban oldalt van
         val tab = rule.onAllNodes(hasText("Étrend") or hasContentDescription("Étrend")).fetchSemanticsNodes().last().boundsInRoot
         val root = rule.onAllNodes(isRoot()).fetchSemanticsNodes().first().size

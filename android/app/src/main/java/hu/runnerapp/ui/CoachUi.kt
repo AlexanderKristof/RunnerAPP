@@ -1,5 +1,6 @@
 package hu.runnerapp.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -48,14 +49,17 @@ private fun GoalHeader(s: Snapshot, goal: String, kinds: Set<String>?, workout: 
     val templates by repo.dao.templates().collectAsStateWithLifecycle(emptyList())
     val g = s.goal ?: return
     val next = days.firstOrNull { d -> d.status != "done" && if (workout) d.type == "WORKOUT" else d.type == "RUN" && (kinds == null || parse<RunPlan>(d.run_plan)?.kind in kinds) }
-    Tile(color = MaterialTheme.colorScheme.primaryContainer) {
+    // az elsődleges cél kék, a további célok lilák
+    val main = g.primary_goal == goal; val second = goal in strings(g.secondary_goals); val c = MaterialTheme.colorScheme
+    Tile(color = if (main) c.primaryContainer else if (second) c.secondaryContainer else c.surfaceContainer) {
+        if (main || second) Text(if (main) "Elsődleges cél" else "További cél", Modifier.background(if (main) LocalAccent.current.strong else LocalAccent.current.strong2, MaterialTheme.shapes.small).padding(12.dp, 4.dp), color = LocalAccent.current.on, style = MaterialTheme.typography.labelLarge)
         Text("Következő lépés", style = MaterialTheme.typography.titleMedium)
         if (next != null) { Text("${relDate(next.date).replaceFirstChar { it.uppercase() }}: ${next.title(templates)}", style = MaterialTheme.typography.titleLarge); parse<RunPlan>(next.run_plan)?.takeIf { next.type == "RUN" }?.let { Text(it.summary()); if (it.note.isNotEmpty()) Text(it.note, style = MaterialTheme.typography.bodyMedium) } }
         else Text(if ((workout && g.mode == "RUN") || (!workout && g.mode == "STRENGTH")) "A mostani módban nincs ilyen edzés a tervben." else "A következő egy hétben nincs ilyen edzés a tervben.")
         Row {
             if (next == null && ((workout && g.mode == "RUN") || (!workout && g.mode == "STRENGTH"))) Button({ scope.launch { repo.saveGoal(g.copy(mode = "BOTH")); snack("Mostantól futás és edzés is lesz a tervben.") } }) { Text("Futás + edzés mód") }
             else if (g.primary_goal != goal && Conf.find("goals", goal) != null) Button({ scope.launch { val f = loadForm(repo, goal); repo.saveGoal(f); snack("Az elsődleges cél: ${goalHu(goal)}. A heti terv és a napi célok frissültek.") } }) { Icon(Icons.Rounded.Flag, null); Text(" Legyen ez az elsődleges cél") }
-            else AssistChip({ nav.navigate("goals") }, { Text("Ez az elsődleges célod") }, leadingIcon = { Icon(Icons.Rounded.Flag, null, Modifier.size(18.dp)) })
+            else TextButton({ nav.navigate("goals") }) { Icon(Icons.Rounded.Flag, null, Modifier.size(18.dp)); Text(" Célok módosítása") }
         }
     }
 }

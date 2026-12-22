@@ -9,7 +9,12 @@ data class Prefs(
     val onboarded: Boolean = false, val serverUrl: String = "", val token: String = "", val since: String = "", val lastSync: String = "", val lastSyncError: String = "",
     val voice: Boolean = true, val autoPause: Boolean = true,
     /** Tempófigyelmeztetés tartománya mp/km-ben; 0 = kikapcsolva. */ val paceFast: Int = 0, val paceSlow: Int = 0,
-    val theme: String = "auto", val seedVersion: Int = 0, val hcToken: String = "", val autoUpdate: Boolean = true,
+    val theme: String = "dark", val seedVersion: Int = 0, val hcToken: String = "", val autoUpdate: Boolean = true,
+    /** Színvilág kódja (themes.json) vagy "system": a telefon háttérképének színei. */ val scheme: String = "blue_purple",
+    /** Ennyi naponál régebbi futások részletes adata törlődik erről a telefonról; 0: soha. */ val keepDays: Int = 30,
+    /** A PC adatbázisának száma: ha más, ott visszaállítás történt, és mindent újra el kell küldeni. */ val dbSerial: Long = 0,
+    val notifyRun: Boolean = true, val notifyAsk: Boolean = true, val notifyWeek: Boolean = true, /** Napi kérdés ideje percben. */ val notifyAt: Int = 8 * 60,
+    /** Utoljára kiküldött értesítések: fajta=kulcs sorok. */ val told: String = "", val choresOn: String = "", /** Becsukott profilkártyák. */ val folded: String = "zones,fit,days,gear",
 )
 
 /** Csak ezen a telefonon élő beállítások (nem szinkronizálódnak). */
@@ -22,13 +27,17 @@ class Settings(ctx: Context) {
     init {
         // új szinkronizált tábla érkezett: egyszer mindent újra elkérünk a PC-től, mert a régi változat kihagyta a sorait
         if (sp.getInt("tables", 0) != SYNC_TABLES.size) { update { it.copy(since = "") }; sp.edit { putInt("tables", SYNC_TABLES.size) } }
+        // az 1.1.0 új kinézete egyszer sötétre vált, utána a választás marad
+        if (sp.getInt("look", 0) < 1) { update { it.copy(theme = "dark") }; sp.edit { putInt("look", 1) } }
     }
 
     private fun read() = Prefs().let { d ->
         Prefs(
             sp.getBoolean("onboarded", false), sp.getString("serverUrl", "")!!, sp.getString("token", "")!!, sp.getString("since", "")!!, sp.getString("lastSync", "")!!, sp.getString("lastSyncError", "")!!,
             sp.getBoolean("voice", true), sp.getBoolean("autoPause", true), sp.getInt("paceFast", 0), sp.getInt("paceSlow", 0),
-            sp.getString("theme", "auto")!!, sp.getInt("seedVersion", 0), sp.getString("hcToken", "")!!, sp.getBoolean("autoUpdate", true),
+            sp.getString("theme", d.theme)!!, sp.getInt("seedVersion", 0), sp.getString("hcToken", "")!!, sp.getBoolean("autoUpdate", true),
+            sp.getString("scheme", d.scheme)!!, sp.getInt("keepDays", d.keepDays), sp.getLong("dbSerial", 0), sp.getBoolean("notifyRun", true), sp.getBoolean("notifyAsk", true), sp.getBoolean("notifyWeek", true), sp.getInt("notifyAt", d.notifyAt),
+            sp.getString("told", "")!!, sp.getString("choresOn", "")!!, sp.getString("folded", d.folded)!!,
         )
     }
 
@@ -39,6 +48,8 @@ class Settings(ctx: Context) {
             putString("lastSync", p.lastSync); putString("lastSyncError", p.lastSyncError); remove("aiKey"); remove("aiModel")
             putBoolean("voice", p.voice); putBoolean("autoPause", p.autoPause); putInt("paceFast", p.paceFast); putInt("paceSlow", p.paceSlow)
             putString("theme", p.theme); putInt("seedVersion", p.seedVersion); putString("hcToken", p.hcToken); putBoolean("autoUpdate", p.autoUpdate)
+            putString("scheme", p.scheme); putInt("keepDays", p.keepDays); putLong("dbSerial", p.dbSerial); putBoolean("notifyRun", p.notifyRun); putBoolean("notifyAsk", p.notifyAsk); putBoolean("notifyWeek", p.notifyWeek); putInt("notifyAt", p.notifyAt)
+            putString("told", p.told); putString("choresOn", p.choresOn); putString("folded", p.folded)
         }
         state.value = p
     }

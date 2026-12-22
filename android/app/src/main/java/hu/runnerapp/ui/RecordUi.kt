@@ -178,23 +178,25 @@ fun LivePane(live: Live, onDone: (String?) -> Unit) {
         map(Modifier.fillMaxWidth().weight(1f))
         Column(Modifier.padding(16.dp, 12.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(gap)) { numbers(); buttons() }
     }
-    if (save) SaveSheet(live, { save = false }) { type, note -> scope.launch { val id = app.recorder.finish(type, note); onDone(id); if (id != null) hu.runnerapp.health.HrWorker.schedule(app) } }
+    if (save) SaveSheet(live, { save = false }) { type, note, feel -> scope.launch { val id = app.recorder.finish(type, note); if (id != null && feel != null) app.repo.editRunInfo(id) { it.copy(feel = feel) }; onDone(id); if (id != null) app.scope.launch { WeatherApi.attach(app.repo, id) }; if (id != null) hu.runnerapp.health.HrWorker.schedule(app) } }
 }
 
 @Composable
-private fun SaveSheet(live: Live, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+private fun SaveSheet(live: Live, onDismiss: () -> Unit, onSave: (String, String, Int?) -> Unit) {
     val app = app(); val scope = rememberCoroutineScope()
     val day by remember { app.repo.dao.planDays(today(), today()) }.collectAsStateWithLifecycle(emptyList())
     var type by remember { mutableStateOf<String?>(null) }
     // a gyaloglás határánál lassabb átlagnál a séta a valószínűbb
     val t = type ?: Conf.items("run_types").firstOrNull { it.b("walk") }?.s("code")?.takeIf { (live.track.avgPace ?: 0.0) > 3600 / Conf.v("walk_kmh") } ?: day.firstOrNull()?.let { parse<RunPlan>(it.run_plan)?.kind }?.takeIf { it in runTypes() } ?: "EASY"
-    var note by remember { mutableStateOf("") }; var drop by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }
+    var feel by remember { mutableStateOf<Int?>(null) }; var note by remember { mutableStateOf("") }; var drop by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }
     Sheet(onDismiss) {
         Text("Mentés", style = MaterialTheme.typography.titleLarge)
         Text("${num(live.track.distanceM / 1000, 2)} km · ${clock(live.track.activeS)}", style = MaterialTheme.typography.headlineSmall)
         ChipFlow(runTypes().map { it to typeHu(it) }, { t == it }) { type = it }
+        Text("Milyen volt a ruhád?", style = MaterialTheme.typography.titleSmall)
+        ChipFlow(FEEL, { feel == it }) { feel = if (feel == it) null else it }
         TextIn(note, "Megjegyzés (nem kötelező)") { note = it }
-        BigButton("Mentés", icon = Icons.Rounded.Check, enabled = !busy) { busy = true; onSave(t, note) }
+        BigButton("Mentés", icon = Icons.Rounded.Check, enabled = !busy) { busy = true; onSave(t, note, feel) }
         Row { TextButton({ scope.launch { app.recorder.resume() }; onDismiss() }) { Text("Folytatom") }; Spacer(Modifier.weight(1f)); TextButton({ drop = true }) { Text("Elvetés", color = MaterialTheme.colorScheme.error) } }
     }
     if (drop) Confirm("Elveted a rögzítést?", "A rögzített útvonal végleg elvész.", "Elvetés", { drop = false }) { scope.launch { app.recorder.discard() } }

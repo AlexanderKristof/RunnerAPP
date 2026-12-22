@@ -11,6 +11,10 @@ object Conf {
     val specLists: Map<String, Obj> = table(spec["lists"])
     @Volatile private var state = build(null)
 
+    /** A választható színvilágok (themes.json). */
+    @Suppress("UNCHECKED_CAST")
+    fun themes(): List<Obj> = CoreJson.parseToJsonElement(Conf::class.java.getResourceAsStream("/coach/themes.json")!!.use { it.readBytes().decodeToString() }).plain() as List<Obj>
+
     internal fun resource(name: String): Obj =
         CoreJson.parseToJsonElement(Conf::class.java.getResourceAsStream("/coach/$name")!!.use { it.readBytes().decodeToString() }).obj()
 

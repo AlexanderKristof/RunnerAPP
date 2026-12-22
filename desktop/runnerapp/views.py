@@ -173,7 +173,7 @@ def summary(st: Store, s: Snapshot, days: int) -> dict:
     r1, w1 = of(runs, a), of(walks, a)
     done = lambda x: [y for y in s.sessions if y["id"] in s.sets and inside(y["date"], x)]
     ses = done(a)
-    mins = lambda x: sum(r["duration_s"] for r in of(runs, x) + of(walks, x)) + sum((parse_time(y["end_time"]) - parse_time(y["start_time"])).total_seconds() for y in done(x) if y["end_time"])
+    mins = lambda x: sum(r["duration_s"] for r in of(runs, x) + of(walks, x)) + sum(min(4 * 3600, max(0, (parse_time(y["end_time"]) - parse_time(y["start_time"])).total_seconds())) for y in done(x) if y["end_time"])
     fd = [f for f in st.food_days(a) if f["kcal"] > 0]
     wt = [(d["date"], d["weight_kg"]) for d in s.daily if d["weight_kg"]]
     m1, m0 = (mean([v for d, v in wt if inside(d, x)] or [0]) for x in (a, b))

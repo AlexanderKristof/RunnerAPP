@@ -24,7 +24,7 @@ class TrainScreensTest {
     @get:Rule val rule = createComposeRule()
     private fun shot(name: String) { rule.waitForIdle(); captureScreenRoboImage("$shots/$name.png") }
     private fun wait(text: String) = rule.waitUntil(20000) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
-    private fun open(route: String) { rule.mainClock.autoAdvance = true; rule.setContent { Root(route, false) } }
+    private fun open(route: String) { rule.mainClock.autoAdvance = true; rule.setContent { Root(route) } }
 
     @Test fun `gyakorlatcsere csak sajat eszkozzel`() = runBlocking {
         testApp.repo.seed()
@@ -58,7 +58,7 @@ class TrainScreensTest {
     @Test @Config(qualifiers = "w412dp-h2200dp-xhdpi") fun `gyakorlat reszletek`() {
         runBlocking { Demo.onboard(testApp); Demo.workouts(testApp) }
         rule.mainClock.autoAdvance = false
-        rule.setContent { Root("exercise/" + runBlocking { testApp.repo.dao.exercises().first().first { it.slug == "goblet-squat" }.id }, false) }
+        rule.setContent { Root("exercise/" + runBlocking { testApp.repo.dao.exercises().first().first { it.slug == "goblet-squat" }.id }) }
         rule.waitUntil(20000) { rule.mainClock.advanceTimeBy(100); rule.onAllNodesWithText("Korábbi alkalmak").fetchSemanticsNodes().isNotEmpty() }
         rule.mainClock.advanceTimeBy(1400); captureScreenRoboImage("$shots/exercise.png")
     }
@@ -67,7 +67,7 @@ class TrainScreensTest {
 
     @Test @Config(qualifiers = "w1200dp-h1900dp-mdpi") fun `osszes poz`() {
         val names = testApp.assets.open("poses.json").use { it.readBytes().decodeToString() }.let { hu.runnerapp.core.CoreJson.decodeFromString<Map<String, Pose>>(it) }.keys.toList()
-        rule.setContent { AppTheme("light", false) { Column { names.chunked(9).forEach { r -> Row { r.forEach { n -> Column(Modifier.width(130.dp)) { Row { PoseView(n, Modifier.size(62.dp, 90.dp), false); PoseView(n, Modifier.size(62.dp, 90.dp), false, 1f) }; Text(n) } } } } } } }
+        rule.setContent { AppTheme("light") { Column { names.chunked(9).forEach { r -> Row { r.forEach { n -> Column(Modifier.width(130.dp)) { Row { PoseView(n, Modifier.size(62.dp, 90.dp), false); PoseView(n, Modifier.size(62.dp, 90.dp), false, 1f) }; Text(n) } } } } } } }
         shot("poses")
     }
 }

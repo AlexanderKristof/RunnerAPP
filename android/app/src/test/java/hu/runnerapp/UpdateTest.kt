@@ -87,10 +87,10 @@ class UpdateTest {
         assertTrue(shown == 1 || shadowOf(app).nextStartedActivity?.action == "megerosites")
     }
 
-    @Test @Config(qualifiers = "w412dp-h1600dp-xhdpi") fun `latszik a verzio es az uj kiadas`() {
+    @Test @Config(qualifiers = "w412dp-h2800dp-xhdpi") fun `latszik a verzio es az uj kiadas`() {
         runBlocking { Demo.onboard(app) }
         val goto = androidx.compose.runtime.mutableStateOf<String?>(null)
-        rule.setContent { CompositionLocalProvider(LocalMapStub provides true) { Root("settings", false, goto) } }
+        rule.setContent { CompositionLocalProvider(LocalMapStub provides true) { Root("settings", goto) } }
         fun wait(t: String) = rule.waitUntil(20000) { rule.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty() }
         wait("RunnerAPP ${BuildConfig.VERSION_NAME}"); rule.waitForIdle(); captureScreenRoboImage("$shots/settings.png")
         app.updater.state.value = UpdateState(Release("9.1.0", "a", "b", 1, "c"))

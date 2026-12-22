@@ -1,8 +1,10 @@
 package hu.runnerapp.ui
 
 import android.os.Build
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -13,28 +15,43 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import hu.runnerapp.core.*
 
-private val Light = lightColorScheme(
-    primary = Color(0xFF0B6B62), onPrimary = Color.White, primaryContainer = Color(0xFFA6F2E6), onPrimaryContainer = Color(0xFF00201C),
-    secondary = Color(0xFF4A635F), onSecondary = Color.White, secondaryContainer = Color(0xFFCCE8E2), onSecondaryContainer = Color(0xFF06201C),
-    tertiary = Color(0xFF8A5100), onTertiary = Color.White, tertiaryContainer = Color(0xFFFFDDB8), onTertiaryContainer = Color(0xFF2C1600),
-    background = Color(0xFFF5FBF8), onBackground = Color(0xFF171D1B), surface = Color(0xFFF5FBF8), onSurface = Color(0xFF171D1B), surfaceVariant = Color(0xFFDAE5E1), onSurfaceVariant = Color(0xFF3F4946),
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFEFF5F2), surfaceContainer = Color(0xFFE9EFEC), surfaceContainerHigh = Color(0xFFE3EAE7), surfaceContainerHighest = Color(0xFFDEE4E1),
-    outline = Color(0xFF6F7976), outlineVariant = Color(0xFFBEC9C5),
-)
-private val Dark = darkColorScheme(
-    primary = Color(0xFF8AD6CA), onPrimary = Color(0xFF003731), primaryContainer = Color(0xFF005048), onPrimaryContainer = Color(0xFFA6F2E6),
-    secondary = Color(0xFFB1CCC6), onSecondary = Color(0xFF1C3531), secondaryContainer = Color(0xFF334B47), onSecondaryContainer = Color(0xFFCCE8E2),
-    tertiary = Color(0xFFFFB961), onTertiary = Color(0xFF4A2800), tertiaryContainer = Color(0xFF693C00), onTertiaryContainer = Color(0xFFFFDDB8),
-    background = Color(0xFF0E1513), onBackground = Color(0xFFDEE4E1), surface = Color(0xFF0E1513), onSurface = Color(0xFFDEE4E1), surfaceVariant = Color(0xFF3F4946), onSurfaceVariant = Color(0xFFBEC9C5),
-    surfaceContainerLowest = Color(0xFF090F0E), surfaceContainerLow = Color(0xFF171D1B), surfaceContainer = Color(0xFF1B211F), surfaceContainerHigh = Color(0xFF252B2A), surfaceContainerHighest = Color(0xFF303634),
-    outline = Color(0xFF899390), outlineVariant = Color(0xFF3F4946),
-)
+/** Egy színvilág a közös themes.json-ból; a PC is ezt használja. */
+class Preset(val code: String, val name: String, private val o: Obj) {
+    fun color(dark: Boolean, k: String) = Color(0xFF000000 or o.o(if (dark) "dark" else "light")!!.s(k)!!.drop(1).toLong(16))
+}
+
+val PRESETS: List<Preset> by lazy { Conf.themes().map { Preset(it.s("code")!!, it.s("name")!!, it) } }
+
+/** A gombok és a kijelölések színei: az első az elsődleges, a második a további választásoké. */
+@Immutable
+class Accent(val strong: Color, val strong2: Color, val on: Color = Color.White) { val brush = Brush.horizontalGradient(listOf(strong, strong2)) }
+
+val LocalAccent = staticCompositionLocalOf { Accent(Color(0xFF3F5BE0), Color(0xFF7D43D8)) }
+
+private fun scheme(p: Preset, dark: Boolean): ColorScheme {
+    fun c(k: String) = p.color(dark, k)
+    val bg = c("bg"); val card = c("card"); val card2 = c("card2"); val ink = if (dark) Color(0xFFF5F6FF) else lerp(Color(0xFF14151F), c("strong"), 0.12f)
+    val on = if (dark) lerp(bg, Color.Black, 0.3f) else Color.White; val b1 = lerp(card2, c("strong"), if (dark) 0.5f else 0.14f); val b2 = lerp(card2, c("strong2"), if (dark) 0.5f else 0.16f)
+    return (if (dark) darkColorScheme() else lightColorScheme()).copy(
+        primary = c("primary"), onPrimary = on, primaryContainer = b1, onPrimaryContainer = ink, secondary = c("secondary"), onSecondary = on, secondaryContainer = b2, onSecondaryContainer = ink,
+        tertiary = Color(if (dark) 0xFFFFC46B else 0xFF8A5100), onTertiary = if (dark) Color(0xFF3A2400) else Color.White, tertiaryContainer = Color(if (dark) 0xFF52390F else 0xFFFFE3C2), onTertiaryContainer = Color(if (dark) 0xFFFFE9CC else 0xFF2C1600),
+        background = bg, onBackground = ink, surface = bg, onSurface = ink, surfaceVariant = card2, onSurfaceVariant = lerp(ink, bg, 0.27f), surfaceTint = c("primary"),
+        surfaceContainerLowest = if (dark) lerp(bg, Color.Black, 0.3f) else Color.White, surfaceContainerLow = lerp(bg, card, 0.5f), surfaceContainer = card, surfaceContainerHigh = lerp(card, card2, 0.5f), surfaceContainerHighest = card2,
+        outline = lerp(ink, bg, 0.45f), outlineVariant = lerp(ink, bg, 0.78f), inversePrimary = c("strong"),
+    )
+}
 
 /** Adatszínek: háttérképtől függetlenek, hogy egy szín mindig ugyanazt jelentse (színtévesztőkre ellenőrzött sorrend). */
 @Immutable
@@ -66,16 +83,18 @@ private val Type = Typography(
     titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold), titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
 )
 
+/** scheme: egy színvilág kódja vagy "system", ekkor a telefon háttérképének színei (Android 12-től). */
 @Composable
-fun AppTheme(mode: String = "auto", dynamic: Boolean = true, content: @Composable () -> Unit) {
+fun AppTheme(mode: String = "dark", scheme: String = "blue_purple", content: @Composable () -> Unit) {
     val dark = when (mode) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
     val ctx = LocalContext.current
-    val scheme = when {
-        dynamic && Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
-        dark -> Dark
-        else -> Light
-    }
-    CompositionLocalProvider(LocalData provides DataColors(dark)) {
-        MaterialTheme(scheme, shapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(28.dp)), typography = Type, content = content)
+    val own = PRESETS.firstOrNull { it.code == scheme } ?: PRESETS.first()
+    val colors = if (scheme == "system" && Build.VERSION.SDK_INT >= 31) (if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)) else remember(own, dark) { scheme(own, dark) }
+    val accent = if (scheme == "system" && Build.VERSION.SDK_INT >= 31) Accent(colors.primary, colors.primary, colors.onPrimary) else remember(own, dark) { Accent(own.color(dark, "strong"), own.color(dark, "strong2")) }
+    // a rendszersáv ikonjai az app színéhez igazodjanak, ne a telefon beállításához
+    val act = LocalActivity.current
+    SideEffect { act?.window?.let { w -> WindowCompat.getInsetsController(w, w.decorView).run { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark } } }
+    CompositionLocalProvider(LocalData provides remember(dark) { DataColors(dark) }, LocalAccent provides accent) {
+        MaterialTheme(colors, shapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(28.dp)), typography = Type, content = content)
     }
 }

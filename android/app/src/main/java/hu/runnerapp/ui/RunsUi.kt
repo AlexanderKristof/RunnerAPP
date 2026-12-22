@@ -101,9 +101,11 @@ fun RunsScreen() {
 fun TrendsScreen() {
     val s = rememberSnapshot()
     val d = LocalData.current
+    var n by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(180) }
     Screen("Trendek") {
+        wide { ChipRow(listOf(7 to "7 nap", 30 to "30 nap", 90 to "90 nap", 180 to "Fél év"), { n == it }) { n = it } }
         if (s == null) return@Screen
-        val ms = s.runsAsc.map { it to s.metricsOf(it) }.filter { daysBetween(localDate(it.first.start_time), today()) <= 180 }
+        val ms = s.runsAsc.map { it to s.metricsOf(it) }.filter { daysBetween(localDate(it.first.start_time), today()) <= n }
         fun line(f: (Run, RunMetrics) -> Double?) = ms.mapNotNull { (r, m) -> f(r, m)?.let { epoch(localDate(r.start_time)) to it } }
         val z2 = RunAnalysis.z2Trend(s.runs.map { DatedPace(localDate(it.start_time), s.metricsOf(it).z2Pace) }, today())
         item {
@@ -124,7 +126,7 @@ fun TrendsScreen() {
         }
         item { Tile(title = "Kadencia") { LineChart(listOf(Line("Kadencia", line { _, m -> m.avgCadence }, d.cadence, dots = true)), xFmt = epochFmt, xDates = true, unit = " lépés/perc") } }
         item { Tile(title = "Lépéshossz") { LineChart(listOf(Line("Lépéshossz", line { _, m -> m.strideM }, d.cadence, dots = true)), yFmt = { num(it, 2) }, xFmt = epochFmt, xDates = true, unit = " m") } }
-        item { Tile(title = "Nyugalmi pulzus") { LineChart(listOf(Line("Nyugalmi pulzus", s.daily.filter { daysBetween(it.date, today()) <= 180 }.mapNotNull { x -> x.resting_hr?.let { epoch(x.date) to it } }, d.hr)), xFmt = epochFmt, xDates = true, unit = " bpm") } }
+        item { Tile(title = "Nyugalmi pulzus") { LineChart(listOf(Line("Nyugalmi pulzus", s.daily.filter { daysBetween(it.date, today()) <= n }.mapNotNull { x -> x.resting_hr?.let { epoch(x.date) to it } }, d.hr)), xFmt = epochFmt, xDates = true, unit = " bpm") } }
     }
 }
 

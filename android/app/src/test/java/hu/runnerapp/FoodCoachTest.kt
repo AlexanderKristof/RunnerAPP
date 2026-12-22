@@ -23,7 +23,7 @@ class FoodCoachTest {
     @get:Rule val rule = createComposeRule()
     private fun shot(name: String) { rule.waitForIdle(); captureScreenRoboImage("$shots/$name.png") }
     private fun wait(text: String) = rule.waitUntil(30000) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
-    private fun open(route: String) = rule.setContent { CompositionLocalProvider(LocalMapStub provides true) { Root(route, false) } }
+    private fun open(route: String) = rule.setContent { CompositionLocalProvider(LocalMapStub provides true) { Root(route) } }
     private fun lastRun() = runBlocking { testApp.repo.dao.runs().first().first() }
 
     private fun all() = runBlocking { Demo.onboard(testApp); Demo.runs(testApp); Demo.workouts(testApp); Demo.daily(testApp); testApp.repo.generateWeek() }

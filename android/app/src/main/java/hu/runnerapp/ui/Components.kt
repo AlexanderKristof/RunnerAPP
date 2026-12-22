@@ -13,11 +13,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -27,6 +31,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import hu.runnerapp.App
 import hu.runnerapp.core.num
@@ -78,16 +86,16 @@ fun Screen(title: String, back: Boolean = true, actions: @Composable RowScope.()
     }
 }
 
-/** Alap kártya. */
+/** Alap kártya. brush: kiemelt, színátmenetes kártya világos szöveggel. */
 @Composable
-fun Tile(modifier: Modifier = Modifier, title: String? = null, onClick: (() -> Unit)? = null, color: Color = MaterialTheme.colorScheme.surfaceContainer, trailing: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun Tile(modifier: Modifier = Modifier, title: String? = null, onClick: (() -> Unit)? = null, color: Color = MaterialTheme.colorScheme.surfaceContainer, brush: Brush? = null, trailing: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val body: @Composable ColumnScope.() -> Unit = {
-        Column(Modifier.padding(16.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column((if (brush != null) Modifier.background(brush) else Modifier).padding(16.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (title != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium); trailing?.invoke() }
             content()
         }
     }
-    val c = CardDefaults.cardColors(containerColor = color)
+    val c = if (brush != null) CardDefaults.cardColors(LocalAccent.current.strong, LocalAccent.current.on) else CardDefaults.cardColors(containerColor = color)
     if (onClick != null) Card(onClick, modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, colors = c, content = body) else Card(modifier.fillMaxWidth(), MaterialTheme.shapes.medium, c, content = body)
 }
 
@@ -120,18 +128,51 @@ fun Fields(vararg fields: @Composable (Modifier) -> Unit) = BoxWithConstraints(M
 
 @Composable
 fun <T> ChipRow(options: List<Pair<T, String>>, selected: (T) -> Boolean, modifier: Modifier = Modifier, onClick: (T) -> Unit) =
-    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { options.forEach { (v, l) -> FilterChip(selected(v), { onClick(v) }, { Text(l) }) } }
+    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { options.forEach { (v, l) -> Pick(selected(v), l) { onClick(v) } } }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun <T> ChipFlow(options: List<Pair<T, String>>, selected: (T) -> Boolean, onClick: (T) -> Unit) =
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { options.forEach { (v, l) -> FilterChip(selected(v), { onClick(v) }, { Text(l) }) } }
+fun <T> ChipFlow(options: List<Pair<T, String>>, selected: (T) -> Boolean, second: Boolean = false, onClick: (T) -> Unit) =
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { options.forEach { (v, l) -> Pick(selected(v), l, second) { onClick(v) } } }
+
+/** Választható címke; a kijelölt telt színű és pipás. second: a második kiemelőszínnel (pl. további célok). */
+@Composable
+private fun Pick(on: Boolean, label: String, second: Boolean = false, onClick: () -> Unit) {
+    val a = LocalAccent.current
+    FilterChip(on, onClick, { Text(label) }, leadingIcon = if (on) ({ Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) }) else null,
+        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = if (second) a.strong2 else a.strong, selectedLabelColor = a.on, selectedLeadingIconColor = a.on))
+}
+
+/** Az app fő gombja kék–lila színátmenettel; ebben a csomagban ez lép a Material gomb helyére. */
+@Composable
+fun Button(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, contentPadding: PaddingValues = ButtonDefaults.ContentPadding, content: @Composable RowScope.() -> Unit) {
+    val a = LocalAccent.current; val shape = ButtonDefaults.shape
+    Surface(onClick, modifier.minimumInteractiveComponentSize().semantics { role = Role.Button }, enabled, shape, if (enabled) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest, if (enabled) a.on else MaterialTheme.colorScheme.onSurfaceVariant) {
+        ProvideTextStyle(MaterialTheme.typography.labelLarge) {
+            Row((if (enabled) Modifier.background(a.brush) else Modifier).defaultMinSize(ButtonDefaults.MinWidth, ButtonDefaults.MinHeight).padding(contentPadding), Arrangement.Center, Alignment.CenterVertically, content)
+        }
+    }
+}
+
+/** Kártya, amelynek a fejlécére koppintva a tartalma becsukható; az állapotot megjegyzi. */
+@Composable
+fun FoldTile(id: String, title: String, content: @Composable ColumnScope.() -> Unit) {
+    val set = app().settings; val p by set.flow.collectAsStateWithLifecycle()
+    val shut = id in p.folded.split(',')
+    Tile {
+        Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClickLabel = if (shut) "Kinyitás" else "Becsukás") { set.update { x -> x.copy(folded = x.folded.split(',').filter { it.isNotEmpty() }.let { if (shut) it - id else it + id }.joinToString(",")) } }.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium); Icon(if (shut) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, null)
+        }
+        if (!shut) content()
+    }
+}
 
 @Composable
-fun BigButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, tonal: Boolean = false, onClick: () -> Unit) {
+fun BigButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, tonal: Boolean = false, light: Boolean = false, onClick: () -> Unit) {
     val m = modifier.fillMaxWidth().height(56.dp)
     val c: @Composable RowScope.() -> Unit = { if (icon != null) { Icon(icon, null); Spacer(Modifier.width(8.dp)) }; Text(text, style = MaterialTheme.typography.titleMedium) }
-    if (tonal) FilledTonalButton(onClick, m, enabled, content = c) else Button(onClick, m, enabled, content = c)
+    if (light) androidx.compose.material3.Button(onClick, m, enabled, colors = ButtonDefaults.buttonColors(Color.White, LocalAccent.current.strong.takeIf { LocalAccent.current.on == Color.White } ?: Color(0xFF14151F)), content = c)
+    else if (tonal) FilledTonalButton(onClick, m, enabled, content = c) else Button(onClick, m, enabled, content = c)
 }
 
 /** Szöveg → szám; vesszőt és pontot is elfogad. */

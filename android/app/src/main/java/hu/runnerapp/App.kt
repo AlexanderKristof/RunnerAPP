@@ -16,6 +16,16 @@ open class App : Application() {
     val health by lazy { hu.runnerapp.health.Health(this, repo) { recorder.flow.value.state != hu.runnerapp.track.RecState.IDLE || recorder.interrupted } }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** Igen válasz a „Ma futsz?” értesítésre: a Ma oldal nyissa meg az időjárást. */ val askRun = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /** Naponta egyszer: heti karbantartás és a régi részletes adatok törlése a beállítás szerint. */
+    suspend fun chores() {
+        repo.dailyMaintenance()
+        if (settings.value.choresOn != today()) { repo.purgeDetails(settings.value.keepDays); settings.update { it.copy(choresOn = today()) } }
+    }
+
+    /** Az értesítések újraütemezése, például új időpontnál. */ fun remind() { if (background) Reminders.schedule(this, settings.value) }
+
     protected open fun openDb() = AppDb.open(this)
     /** Tesztben kikapcsolva: háttérmunka és hálózat. */ protected open val background get() = true
 
@@ -29,6 +39,8 @@ open class App : Application() {
         if (background) {
             SyncWorker.schedule(this)
             hu.runnerapp.health.HrWorker.hourly(this)
+            // KEEP: ha épp az értesítés ébresztette az appot, nem szabad újraütemezni
+            Reminders.schedule(this, settings.value, androidx.work.ExistingWorkPolicy.KEEP)
             if (updater.enabled) { UpdateWorker.schedule(this); scope.launch { if (settings.value.autoUpdate) updater.find(true) } }
             scope.launch {
                 repo.seed()
@@ -36,7 +48,8 @@ open class App : Application() {
                 sync.sync() // előbb a PC-n történt változások, csak utána a heti karbantartás
                 runCatching { health.refresh() }
                 repo.upgradeReports()
-                repo.dailyMaintenance()
+                sync.sync() // a részletes adat csak feltöltés után törölhető
+                chores()
                 sync.sync()
             }
         }

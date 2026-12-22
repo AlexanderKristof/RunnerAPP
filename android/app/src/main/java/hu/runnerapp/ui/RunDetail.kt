@@ -72,7 +72,7 @@ fun RunScreen(id: String) {
     val run by repo.dao.run(id).collectAsStateWithLifecycle(null)
     var fresh by remember { mutableIntStateOf(0) }
     val view by produceState<RunView?>(null, run, fresh, LocalConfig.current) { value = repo.runView(id) }
-    val snap = rememberSnapshot()
+    val snap = rememberSnapshot(); val gone by produceState(false, run) { value = repo.detailDeleted(id) }
     val r = run; val v = view
     val ser = remember(v?.points) { v?.points?.takeIf { it.size >= 2 }?.let { RunSeries(it) } }
     var cur by remember { mutableStateOf<Int?>(null) }
@@ -143,9 +143,11 @@ fun RunScreen(id: String) {
                     r.avg_hr?.let { num(it, 0) to "átlagpulzus" }, r.max_hr?.let { num(it, 0) to "maxpulzus" }, r.avg_cadence?.let { num(it, 0) to "lépés/perc" }, m.strideM?.let { "${num(it, 2)} m" to "lépéshossz" },
                     (r.elevation_gain_m ?: m.elevationGainM)?.let { "${num(it, 0)} m" to "emelkedés" }, (r.kcal ?: m.kcal)?.let { num(it, 0) to "kcal" }))
                 if (r.source == "APP_GPS" && r.hr_matched == 0) HrPart(r)
-                if (r.source == "HEALTH_CONNECT" && ser == null) RoutePart(r)
+                if (gone) Muted("Az útvonal és a másodperces adatok a beállításod szerint már törlődtek a telefonról. Az összesítés és az elemzés megmaradt.")
+                else if (r.source == "HEALTH_CONNECT" && ser == null) RoutePart(r)
             }
         }
+        item { RunExtraTile(r) }
         if (ser != null) item {
             Tile(title = "Grafikonok", trailing = { ChipRow(listOf(true to "Táv", false to "Idő"), { byKm == it }) { byKm = it } }) {
                 val xf: (Double) -> String = { if (byKm) "${num(it, 2)} km" else "${num(it, 0)} p" }

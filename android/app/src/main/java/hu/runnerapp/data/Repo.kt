@@ -106,7 +106,7 @@ class Snapshot(
 
 class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
     val dao = db.dao()
-    private val planLock = Mutex()
+    internal val planLock = Mutex()
 
     /** Minden változásnál nő: a képernyők ebből tudják, hogy a küszöbök vagy a listák módosultak. */
     val config = MutableStateFlow(0)
@@ -191,7 +191,9 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
         val run = if (m == null) old else old.copy(
             distance_m = m.distanceM, duration_s = m.durationS, moving_time_s = m.movingTimeS, avg_hr = m.avgHr ?: old.avg_hr, max_hr = m.maxHr ?: old.max_hr,
             avg_cadence = m.avgCadence ?: old.avg_cadence, elevation_gain_m = m.elevationGainM ?: old.elevation_gain_m, kcal = old.kcal ?: m.kcal)
-        if (m == null) m = summary(old).copy(zonesS = hu.runnerapp.health.HrMatch.zones(hr, s.bounds) ?: s.metrics[runId]?.zonesS)
+        // a részletes adatot már töröltük: a mentett elemzés számai érvényesek
+        val kept = if (m == null && dao.points(runId)?.data == "") s.metrics[runId]?.takeIf { it.bestEfforts.isNotEmpty() || it.splits.isNotEmpty() } else null
+        if (m == null) m = kept ?: summary(old).copy(zonesS = hu.runnerapp.health.HrMatch.zones(hr, s.bounds) ?: s.metrics[runId]?.zonesS)
         m = m.copy(kcal = run.kcal ?: m.kcal) // amit az óra mért, az az igazság
         val date = localDate(run.start_time)
         val walk = Conf.isWalk(run.run_type)
@@ -211,7 +213,7 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
             if (walk) emptyMap() else RunAnalysis.records(before.map { Triple(it.id, it.start_time, s.metricsOf(it)) }).filterKeys { it != "longest" }.mapValues { it.value.value },
             s.unwell(date), if (s.runs.any { it.id == runId } || walk) loads else loads + LoadDay(date, RunAnalysis.load(m.zonesS, m.durationS, run.run_type)), g?.primary_goal.orEmpty(),
             days.firstOrNull { it.date == date && it.type == "RUN" }?.takeIf { !walk && main == runId }?.core()?.runPlan, days.filter { it.date > date }.map { PlannedDay(it.date, it.type, it.core().runPlan, it.status == "done") },
-            if (walk) emptyList() else s.walksNear(run), food, s.weight, s.dailyData().filter { it.date <= date }, if (s.runs.isNotEmpty() || !s.profile?.last_run.isNullOrBlank()) Profile.paceZones(s.est5k()) else null, pts.size > 1,
+            if (walk) emptyList() else s.walksNear(run), food, s.weight, s.dailyData().filter { it.date <= date }, if (s.runs.isNotEmpty() || !s.profile?.last_run.isNullOrBlank()) Profile.paceZones(s.est5k()) else null, pts.size > 1 || kept != null,
             localDateTime(run.start_time).let { it.hour * 60 + it.minute }))
         Analysis(run, m.copy(actualType = rep.actual), rep, pts)
     }
@@ -264,6 +266,7 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
 
     suspend fun saveRun(run: Run, points: List<Point>, hr: List<hu.runnerapp.health.Sample> = emptyList()): String {
         if (points.size >= 2) save(run, RunPoint(uid("points", run.id), run.id, RunAnalysis.pack(points))) else save(run)
+        lastShoe()?.takeIf { dao.runInfo(uid("run_info", run.id)).first() == null }?.let { id -> editRunInfo(run.id) { it.copy(shoe_id = id) } }
         processRun(run.id, hr)
         if (!Conf.isWalk(run.run_type)) markPlanDone(localDate(run.start_time), "RUN")
         return run.id
@@ -273,7 +276,7 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
 
     suspend fun deleteRun(run: Run) {
         val rep = dao.report(uid("report", "RUN:${run.id}")).first()
-        delete(*listOfNotNull(run, dao.points(run.id), rep).toTypedArray())
+        delete(*listOfNotNull(run, dao.points(run.id), rep, dao.runInfo(uid("run_info", run.id)).first()).toTypedArray())
     }
 
     suspend fun importTrack(text: String): String {
@@ -372,7 +375,7 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
         val templates = Conf.items("strength_splits").flatMap { it.s("codes")!!.split(",") }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             .mapNotNull { c -> (all.firstOrNull { it.name == c } ?: all.firstOrNull { it.id == uid("template", c) })?.let { c to it.id } }.toMap()
         val w = Planner.generate(PlanInput(weekStart, g.mode, g.primary_goal, ints(p.available_days), p.minutes_per_day.takeIf { it > 0 } ?: 60, Profile.paceZones(s.est5k()), s.bounds,
-            planHistory(s, weekStart, prev), templates, keep.map { it.core() }))
+            planHistory(s, weekStart, prev), templates, keep.map { it.core() }, breaks()))
         val kept = keep.map { it.date }.toSet()
         val byDate = cur.associateBy { it.date }
         val version = (dao.generatedPlans().first().firstOrNull { it.week_start == weekStart }?.version ?: 0) + 1
@@ -387,24 +390,13 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
         save(day.row(old, if (edited) 1 else 0))
     }
 
-    private fun PlanDay.row(old: PlanRow?, edited: Int) = PlanRow(uid("plan_day", date), date, type, templateId, runPlan?.let { CoreJson.encodeToString(it) }, "", edited, updated_at = old?.updated_at.orEmpty())
+    internal fun PlanDay.row(old: PlanRow?, edited: Int) = PlanRow(uid("plan_day", date), date, type, templateId, runPlan?.let { CoreJson.encodeToString(it) }, "", edited, updated_at = old?.updated_at.orEmpty())
 
-    /** App indításakor: új hét terve, kimaradt edzések átütemezése, lezárt hét/hónap jelentése. */
+    /** App indításakor: új hét terve, lezárt hét/hónap jelentése. */
     suspend fun dailyMaintenance() {
         if (dao.goal().first() == null) return
         val ws = monday()
         if (dao.generatedPlans().first().none { it.week_start == ws }) generateWeek(ws)
-        planLock.withLock {
-            val rows = dao.planDays(ws, addDays(ws, 6)).first()
-            if (rows.size == 7 && !snapshot().unwell()) {
-                val r = Planner.reschedule(rows.map { it.core() }, today(), rows.filter { it.status == "done" }.map { it.date }, ints(dao.profile().first()?.available_days.orEmpty()).ifEmpty { (1..7).toList() })
-                val byDate = rows.associateBy { it.date }
-                for (m in r.moved) {
-                    val to = r.days.first { it.date == m.to }
-                    save(to.row(byDate[m.to], 0).copy(status = "moved"), PlanDay(m.from, "REST").row(byDate[m.from], 0).copy(status = "missed"))
-                }
-            }
-        }
         val lastSunday = addDays(ws, -1)
         periodReport("WEEK", lastSunday, onlyIfMissing = true)
         periodReport("MONTH", LocalDate.now().withDayOfMonth(1).minusDays(1).toString(), onlyIfMissing = true)

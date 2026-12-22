@@ -22,7 +22,7 @@ class ScreensTest {
     private fun shot(name: String) { rule.waitForIdle(); captureScreenRoboImage("$shots/$name.png") }
 
     @Test fun `varazslo vegig`() {
-        rule.setContent { Root(dynamic = false) }
+        rule.setContent { Root() }
         rule.waitUntil(20000) { rule.onAllNodesWithText("Elfogadom, kezdjük").fetchSemanticsNodes().isNotEmpty() }
         shot("onb0")
         rule.onNodeWithText("Elfogadom, kezdjük").performClick()

@@ -56,6 +56,12 @@ interface AppDao {
     @Query("SELECT * FROM coach_reports WHERE id=:id AND deleted=0") fun report(id: String): Flow<CoachReport?>
     @Query("SELECT * FROM advice_log WHERE deleted=0 AND date>=:from") suspend fun adviceLog(from: String): List<AdviceLog>
     @Query("SELECT * FROM settings WHERE deleted=0 ORDER BY `key`") fun overrides(): Flow<List<SettingRow>>
+    @Query("SELECT * FROM breaks WHERE deleted=0 ORDER BY date_from") fun breaks(): Flow<List<BreakRow>>
+    @Query("SELECT * FROM shoes WHERE deleted=0 ORDER BY name") fun shoes(): Flow<List<Shoe>>
+    @Query("SELECT * FROM run_info WHERE deleted=0") fun runInfos(): Flow<List<RunInfo>>
+    @Query("SELECT * FROM run_info WHERE id=:id AND deleted=0") fun runInfo(id: String): Flow<RunInfo?>
+    /** Csak erről a telefonról törli az útvonalat: az időbélyeg nem változik, így a PC a saját beállítása szerint dönt. */
+    @Query("UPDATE run_points SET data='' WHERE run_id=:id AND data<>'' AND (dirty=0 OR :force)") suspend fun dropPoints(id: String, force: Boolean): Int
     @Insert suspend fun addLive(p: LivePoint)
     @Query("SELECT * FROM live_points ORDER BY n") suspend fun live(): List<LivePoint>
     @Query("DELETE FROM live_points") suspend fun clearLive()
@@ -64,8 +70,8 @@ interface AppDao {
 @Database(
     entities = [Equipment::class, Exercise::class, WorkoutTemplate::class, TemplateItem::class, PlanRow::class, WorkoutSession::class, WorkoutSet::class, Run::class, RunPoint::class,
         RunSplit::class, Food::class, Recipe::class, RecipeItem::class, MealTemplate::class, MealTemplateItem::class, FoodLog::class, PlannedMeal::class, Daily::class, ProfileRow::class,
-        Goal::class, GeneratedPlan::class, CoachReport::class, AdviceLog::class, SettingRow::class, LivePoint::class],
-    version = 2, autoMigrations = [AutoMigration(1, 2)],
+        Goal::class, GeneratedPlan::class, CoachReport::class, AdviceLog::class, SettingRow::class, BreakRow::class, Shoe::class, RunInfo::class, LivePoint::class],
+    version = 3, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3)],
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): AppDao
@@ -95,6 +101,9 @@ abstract class AppDb : RoomDatabase() {
         }
     }
 
+    /** Mindent újra fel kell tölteni (a PC-n visszaállítás történt). A már törölt részletek üresen nem mennek fel. */
+    fun markAllDirty() = runInTransaction { for (t in SYNC_TABLES) openHelper.writableDatabase.execSQL("UPDATE `$t` SET dirty=1" + if (t == "run_points") " WHERE data<>''" else "") }
+
     /** Feltöltve – kivéve, ha a sor közben helyben megint módosult. */
     fun markClean(table: String, rows: List<JsonObject>) = runInTransaction {
         cols(table)
@@ -109,6 +118,8 @@ abstract class AppDb : RoomDatabase() {
             if (!seed) {
                 val local = w.query("SELECT updated_at FROM `$table` WHERE id=?", arrayOf(r.text("id"))).use { if (it.moveToFirst()) it.getString(0) else null }
                 if (local != null && local > r.text("updated_at")) continue
+                // ha a PC már törölte a részletes adatot, attól a telefoné még megmarad
+                if (table == "run_points" && local == r.text("updated_at") && (r["data"] as? JsonPrimitive)?.contentOrNull.isNullOrEmpty()) continue
             }
             val v = ContentValues()
             v.put("dirty", 0)

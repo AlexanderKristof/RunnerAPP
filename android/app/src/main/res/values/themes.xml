@@ -1,3 +1,5 @@
 <resources>
-    <style name="Theme.RunnerAPP" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.RunnerAPP" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0D0F1F</item>
+    </style>
 </resources>

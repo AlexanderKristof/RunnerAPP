@@ -3,6 +3,10 @@ package hu.runnerapp.data
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import hu.runnerapp.core.CoreJson
+import hu.runnerapp.core.d
+import hu.runnerapp.core.obj
+import hu.runnerapp.core.str
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
@@ -30,7 +34,7 @@ import retrofit2.http.Header
 import retrofit2.http.POST
 
 @Serializable data class SyncRequest(val since: String, val changes: Map<String, List<JsonObject>>)
-@Serializable data class SyncResponse(val server_time: String, val changes: Map<String, List<JsonObject>>, val has_more: Boolean = false)
+@Serializable data class SyncResponse(val server_time: String, val changes: Map<String, List<JsonObject>>, val has_more: Boolean = false, val db: Long = 0)
 @Serializable data class Health(val status: String)
 
 interface SyncApi {
@@ -53,6 +57,18 @@ class SyncClient(private val db: AppDb, private val settings: Settings) {
     private fun api(url: String): SyncApi = Retrofit.Builder().baseUrl(normalize(url)).client(http)
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(SyncApi::class.java)
 
+    /** Párosítás a PC QR-kódjával: a felsorolt címek közül az első működő marad meg. */
+    suspend fun pair(urls: List<String>, token: String): SyncResult {
+        val old = settings.value; var last: SyncResult = SyncResult.Offline
+        for (u in urls) {
+            settings.update { it.copy(serverUrl = u, token = token, since = if (old.serverUrl == u) old.since else "") }
+            last = sync()
+            if (last is SyncResult.Ok) return last
+        }
+        settings.update { it.copy(serverUrl = old.serverUrl, token = old.token, since = old.since) }
+        return last
+    }
+
     suspend fun sync(): SyncResult = lock.withLock { withContext(Dispatchers.IO) { run() } }
 
     private suspend fun run(): SyncResult {
@@ -72,6 +88,11 @@ class SyncClient(private val db: AppDb, private val settings: Settings) {
                     if (rows.isNotEmpty()) { changes[t] = rows; batch += rows.size }
                 }
                 val res = api.sync("Bearer ${p.token}", SyncRequest(settings.value.since, changes))
+                val known = settings.value.dbSerial
+                if (res.db != 0L && res.db != known) {
+                    settings.update { it.copy(dbSerial = res.db) }
+                    if (known != 0L) { db.markAllDirty(); settings.update { it.copy(since = "") }; batch = 1; continue }
+                }
                 changes.forEach { (t, rows) -> db.markClean(t, rows) }
                 res.changes.forEach { (t, rows) -> if (t in SYNC_TABLES) { db.writeRows(t, rows); received += rows.size } }
                 sent += batch
@@ -117,3 +138,9 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         )
     }
 }
+
+/** A PC QR-kódja: címek és token; null, ha a kód nem tőlünk való. */
+fun readPairing(text: String): Pair<List<String>, String>? = runCatching {
+    val o = CoreJson.parseToJsonElement(text).obj(); val urls = (o["urls"] as List<*>).filterIsInstance<String>().filter { it.startsWith("http://") || it.startsWith("https://") }
+    if (o.d("runnerapp") == null || urls.isEmpty() || o.str("token") == null) null else urls to o.str("token")!!
+}.getOrNull()

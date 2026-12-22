@@ -31,5 +31,9 @@ class MainActivity : ComponentActivity() {
         read(i)
     }
 
-    private fun read(i: Intent) { if (i.getStringExtra("route") == "record") goto.value = "record" }
+    private fun read(i: Intent) {
+        val r = i.getStringExtra("route") ?: return
+        if (r in setOf("record", "today", "runtoday") || r.startsWith("report/")) goto.value = r
+        i.getIntExtra("note", 0).takeIf { it > 0 }?.let { androidx.core.app.NotificationManagerCompat.from(this).cancel(it) }
+    }
 }

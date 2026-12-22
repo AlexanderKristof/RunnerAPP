@@ -19,27 +19,33 @@ fun TodayScreen() {
     var menu by remember { mutableStateOf(false) }; val updater = app.updater; val upd by updater.state.collectAsStateWithLifecycle()
     val s = rememberSnapshot(); val t = today()
     val plan by remember(t) { repo.dao.planDays(t, addDays(t, 1)) }.collectAsStateWithLifecycle(emptyList()); val templates by repo.dao.templates().collectAsStateWithLifecycle(emptyList())
+    val sets by repo.dao.overrides().collectAsStateWithLifecycle(emptyList()); val shoes = rememberShoes(); var range by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(7) }
+    val asks by produceState<List<Question>>(emptyList(), s, sets, plan) { value = repo.questions() }
     val logs by remember(t) { repo.dao.foodLogs(t) }.collectAsStateWithLifecycle(emptyList()); val look = rememberLookup(); val target = targetFor(t)
     Screen("Ma", false, actions = {
         IconButton({ menu = true }) { Icon(Icons.Rounded.Person, "Profil és beállítások") }
-        DropdownMenu(menu, { menu = false }) { listOf("daily" to "Napi adatok", "profile" to "Profil", "goals" to "Célok", "settings" to "Beállítások").forEach { (r, l) -> DropdownMenuItem({ Text(l) }, { menu = false; nav.navigate(r) }) } }
+        DropdownMenu(menu, { menu = false }) { listOf("daily" to "Napi adatok", "profile" to "Profil", "goals" to "Célok", "shoes" to "Cipőid", "breaks" to "Szünetek és ünnepek", "settings" to "Beállítások").forEach { (r, l) -> DropdownMenuItem({ Text(l) }, { menu = false; nav.navigate(r) }) } }
     }) {
         if (s == null) return@Screen
         val p = plan.firstOrNull { it.date == t }
         if (upd.found != null) item { Tile(title = "Új verzió: ${upd.found!!.version}") { UpdateButton(upd, updater) } }
+        wide { SummaryTile(s, range) { range = it } }
         item {
-            Tile(color = MaterialTheme.colorScheme.primaryContainer) {
+            Tile(brush = LocalAccent.current.brush) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    PlanIcon(p?.type ?: "REST", p?.status == "done")
+                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) { PlanIcon(p?.type ?: "REST", p?.status == "done") }
                     Column(Modifier.weight(1f)) { Text(p?.title(templates) ?: "Nincs mára terv", style = MaterialTheme.typography.titleLarge); if (p?.type == "RUN") parse<RunPlan>(p.run_plan)?.let { Text(it.summary()) } else if (p?.type == "REST") Text("Pihenj, vagy sétálj egyet.") }
                 }
                 if (s.unwell()) Text("Betegséget vagy fájdalmat jeleztél: ma inkább pihenj.")
-                when { p == null -> BigButton("Heti terv megnyitása", tonal = true) { nav.navigate("plan") }; p.status == "done" -> Text("Megvan, szép munka!")
-                    p.type == "RUN" -> BigButton("Futás indítása", icon = Icons.Rounded.PlayArrow) { nav.navigate("record") }
-                    p.type == "WORKOUT" -> BigButton("Edzés indítása", icon = Icons.Rounded.PlayArrow) { scope.launch { nav.navigate("workout/${repo.startWorkout(p.template_id)}") } } }
+                when { p == null -> BigButton("Heti terv megnyitása", light = true) { nav.navigate("plan") }; p.status == "done" -> Text("Megvan, szép munka!")
+                    p.type == "RUN" -> BigButton("Futás indítása", icon = Icons.Rounded.PlayArrow, light = true) { nav.navigate("record") }
+                    p.type == "WORKOUT" -> BigButton("Edzés indítása", icon = Icons.Rounded.PlayArrow, light = true) { scope.launch { nav.navigate("workout/${repo.startWorkout(p.template_id)}") } } }
                 plan.firstOrNull { it.date > t }?.let { Text("Holnap: ${it.title(templates)}", style = MaterialTheme.typography.bodyMedium) }
             }
         }
+        item { RunTodayTile(s, p, templates) }
+        asks.take(2).forEach { q -> item(q.key) { QuestionTile(q) } }
+        item { NotifyTile() }
         item {
             val advice by produceState<List<Finding>?>(null, s) { value = repo.advice() }
             advice?.takeIf { it.isNotEmpty() }?.let { a -> Tile(title = "Napi tanács") { Findings(a, 3) } }
@@ -54,6 +60,7 @@ fun TodayScreen() {
                 Muted(if (missing.isEmpty()) "Minden étkezés naplózva." else "Még nincs naplózva: ${missing.joinToString(", ") { it.second.lowercase() }}.")
             }
         } }
+        item { IdeasTile() }
         item {
             val day = s.daily.firstOrNull { it.date == t }; var w by remember(day?.weight_kg) { mutableStateOf(day?.weight_kg?.let { num(it) } ?: "") }
             Tile(title = "Napi adatok", trailing = { TextButton({ nav.navigate("daily") }) { Text("Részletek") } }) {
@@ -65,14 +72,9 @@ fun TodayScreen() {
             }
         }
         s.runs.firstOrNull()?.let { r -> item { LastRun(r) } }
-        item {
-            val ws = monday(); val runs = s.runs.filter { localDate(it.start_time) >= ws }; val walks = s.walks.filter { localDate(it.start_time) >= ws }
-            val food by produceState<List<FoodDay>>(emptyList(), logs, s) { value = repo.foodDays(ws).filter { it.kcal > 0 } }
-            val weights = s.daily.mapNotNull { x -> x.weight_kg?.let { x.date to it } }
-            fun avg(from: String, to: String) = weights.filter { it.first in from..to }.map { it.second }.takeIf { it.isNotEmpty() }?.average()
-            val now = avg(addDays(t, -6), t); val before = avg(addDays(t, -13), addDays(t, -7))
-            Tile(title = "Ez a hét") { StatGrid(listOfNotNull("${s.sessions.count { it.date >= ws && it.end_time != null }}" to "edzés", "${num(runs.sumOf { it.distance_m } / 1000)} km" to "${runs.size} futás", if (walks.isEmpty()) null else "${num(walks.sumOf { it.distance_m } / 1000)} km" to "${walks.size} séta", food.takeIf { it.isNotEmpty() }?.let { f -> num(f.map { it.kcal }.average(), 0) to "átlag kcal" }, food.takeIf { it.isNotEmpty() }?.let { f -> "${num(f.map { it.protein }.average(), 0)} g" to "átlag fehérje" }, if (now != null && before != null) "${if (now > before) "+" else ""}${num(now - before)} kg" to "súlyváltozás" else null)) }
-        }
+        item { RecordsTile(s) }
+        if (shoes.any { it.shoe.retired == 0 }) item { ShoesTile(shoes) }
+        item { HolidaysTile() }
     }
 }
 

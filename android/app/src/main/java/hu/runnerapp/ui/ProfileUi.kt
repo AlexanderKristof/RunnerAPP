@@ -9,6 +9,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
+import androidx.compose.material.icons.rounded.BeachAccess
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.*
@@ -175,7 +177,7 @@ fun GoalPart(f: ProfileForm) = Column(verticalArrangement = Arrangement.spacedBy
     Text("Elsődleges cél", style = MaterialTheme.typography.titleMedium)
     ChipFlow(goals(), { f.primary == it }) { f.primary = it }
     Text("További célok", style = MaterialTheme.typography.titleMedium)
-    ChipFlow(goals().filter { it.first != f.primary }, { it in f.secondary }) { if (!f.secondary.remove(it)) f.secondary += it }
+    ChipFlow(goals().filter { it.first != f.primary }, { it in f.secondary }, true) { if (!f.secondary.remove(it)) f.secondary += it }
     if ((f.secondary + f.primary).any { Conf.goal(it).b("quality") }) {
         Text("Célverseny", style = MaterialTheme.typography.titleMedium)
         ChipRow(distances("predict").map { (_, l, m) -> num(m / 1000, 1) to l }, { f.evKm == it }) { f.evKm = it }
@@ -277,11 +279,12 @@ fun ProfileScreen() {
         } } }
     }) {
         val f = form ?: return@Screen
-        item { Tile(title = "Személyes adatok") { PersonalPart(f) } }
-        item { Tile(title = "Pulzuszónák") { if (f.personalError() == null) ZonesPart(f) } }
-        item { Tile(title = "Edzésmúlt") { FitnessPart(f) } }
-        item { Tile(title = "Elérhető napok") { DaysPart(f) } }
-        item { Tile(title = "Eszközeim") { EquipmentPart() } }
+        item { FoldTile("me", "Személyes adatok") { PersonalPart(f) } }
+        item { FoldTile("zones", "Pulzuszónák") { if (f.personalError() == null) ZonesPart(f) } }
+        item { FoldTile("fit", "Edzésmúlt") { FitnessPart(f) } }
+        item { FoldTile("days", "Elérhető napok") { DaysPart(f) } }
+        item { FoldTile("gear", "Eszközeim") { EquipmentPart() } }
+        item { Tile { ListRow("Cipőid", "Kilométerek, rekordok, mérföldkövek", { Icon(Icons.AutoMirrored.Rounded.DirectionsRun, null) }) { nav.navigate("shoes") }; ListRow("Szünetek és ünnepek", "A terv ezekhez igazodik", { Icon(Icons.Rounded.BeachAccess, null) }) { nav.navigate("breaks") } } }
     }
 }
 

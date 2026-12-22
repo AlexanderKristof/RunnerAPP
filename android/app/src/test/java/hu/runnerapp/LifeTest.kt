@@ -1,0 +1,169 @@
+package hu.runnerapp
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import hu.runnerapp.core.*
+import hu.runnerapp.data.*
+import hu.runnerapp.ui.Root
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.DayOfWeek
+import java.time.temporal.TemporalAdjusters
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Az 1.1.0 újdonságai: szünetek, kérdések, cipők, időjárás, ötletek, Excel-terv, törlés, párosítás, értesítések. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+class LifeTest {
+    @get:Rule val rule = createComposeRule()
+    private val app get() = testApp
+    private val repo get() = app.repo
+
+    @Before fun demo() = runBlocking { Demo.onboard(app); Demo.runs(app) }
+
+    private fun shot(name: String) { rule.waitForIdle(); captureScreenRoboImage("$shots/$name.png") }
+    private fun wait(text: String) = rule.waitUntil(20000) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    private fun scrollTo(text: String) { rule.waitUntil(20000) { runCatching { rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(text, substring = true)); true }.getOrDefault(false) }; rule.waitForIdle() }
+
+    @Test fun `reszletes adat torlese utan az elemzes megmarad`() = runBlocking {
+        val old = repo.dao.runs().first().minBy { it.start_time }; val before = repo.snapshot().metrics.getValue(old.id)
+        val stamp = repo.dao.points(old.id)!!.updated_at
+        assertEquals(0, repo.purgeDetails(0))
+        assertEquals(1, repo.purgeDetails(24)) // a legrégebbi futás 25 napos
+        assertTrue(repo.detailDeleted(old.id)); assertEquals(stamp, repo.dao.points(old.id)!!.updated_at)
+        repo.processRun(old.id)
+        val after = repo.snapshot().metrics.getValue(old.id)
+        assertEquals(before.bestEfforts, after.bestEfforts); assertEquals(before.splits.size, after.splits.size)
+        assertTrue(repo.runView(old.id) != null)
+        // a PC-ről érkező, ott már törölt részlet nem írja felül a telefonét
+        val keep = repo.dao.runs().first().maxBy { it.start_time }; val p = repo.dao.points(keep.id)!!
+        repo.db.writeRows("run_points", listOf(toJson(mapOf("id" to p.id, "run_id" to p.run_id, "data" to "", "updated_at" to p.updated_at, "deleted" to 0)) as kotlinx.serialization.json.JsonObject))
+        assertTrue(repo.dao.points(keep.id)!!.data.isNotEmpty())
+        // PC mellett a még fel nem töltött adat nem törlődhet
+        app.settings.update { it.copy(serverUrl = "http://100.1.1.1:5000") }
+        assertEquals(0, repo.purgeDetails(1))
+    }
+
+    @Test fun `szunet es kerdes`() = runBlocking {
+        val next = addDays(monday(), 7); repo.generateWeek(next)
+        assertTrue(repo.dao.planDays(next, addDays(next, 6)).first().any { it.type != "REST" })
+        repo.addBreak(next, addDays(next, 6), "OFF", "nyaralás")
+        assertTrue(repo.dao.planDays(next, addDays(next, 6)).first().all { it.type == "REST" })
+        repo.removeBreak(repo.dao.breaks().first().single())
+        assertTrue(repo.dao.planDays(next, addDays(next, 6)).first().any { it.type != "REST" })
+        repo.answer("away:x", "ill")
+        assertEquals("RETURN", repo.dao.breaks().first().single().mode)
+        assertEquals("ill", repo.setting("q:away:x"))
+        // kihagyott edzés: magától semmi nem mozdul
+        val plan = repo.dao.planDays(monday(), addDays(monday(), 6)).first().map { it.date to it.status }
+        repo.dailyMaintenance()
+        assertEquals(plan, repo.dao.planDays(monday(), addDays(monday(), 6)).first().map { it.date to it.status })
+    }
+
+    @Test fun `cipo es ruhatanacs`() = runBlocking {
+        repo.save(Shoe(name = "Pegasus", start_km = 95.0)); val shoe = repo.dao.shoes().first().single()
+        val runs = repo.dao.runs().first(); runs.take(3).forEach { r -> repo.editRunInfo(r.id) { it.copy(shoe_id = shoe.id, temp_c = 5.0, feels_c = 3.0, feel = -1) } }
+        val v = repo.shoes().single(); assertEquals(3, v.stats.runs); assertTrue(v.stats.km > 100); assertTrue(v.stats.lines.isNotEmpty())
+        val pts = Demo.track(3.0, 400.0, 140.0, 5)
+        repo.saveRun(Run(id = "uj", start_time = ISO_UTC.format(Demo.at(0, 0, 1)), end_time = ISO_UTC.format(Demo.at(0, 0, 21)), run_type = "EASY", source = "APP_GPS"), pts)
+        assertEquals(shoe.id, repo.dao.runInfo(uid("run_info", "uj")).first()!!.shoe_id)
+        val cold = repo.outfit(Weather(5.0, 3.0)); assertTrue(cold.shift < 0)
+        assertTrue(cold.lines.isNotEmpty() && cold.speech.isNotEmpty())
+    }
+
+    @Test fun `parositas es visszaallitott pc`() = runBlocking {
+        val server = MockWebServer(); val seen = mutableListOf<String>(); var serial = 5
+        server.dispatcher = object : Dispatcher() { override fun dispatch(r: RecordedRequest): MockResponse {
+            if (r.getHeader("Authorization") != "Bearer titok") return MockResponse().setResponseCode(401)
+            seen += r.body.readUtf8(); return MockResponse().setHeader("Content-Type", "application/json").setBody("""{"server_time":"2030-01-01T00:00:00.000Z","changes":{},"has_more":false,"db":$serial}""")
+        } }
+        server.start()
+        val good = "http://127.0.0.1:${server.port}"
+        val (urls, token) = readPairing("""{"runnerapp":1,"urls":["http://127.0.0.1:1","$good"],"token":"titok"}""")!!
+        assertNull(readPairing("https://pelda.hu")); assertNull(readPairing("""{"urls":["$good"],"token":"x"}"""))
+        assertTrue(app.sync.pair(urls, token) is SyncResult.Ok)
+        assertEquals(good, app.settings.value.serverUrl); assertEquals(5L, app.settings.value.dbSerial)
+        assertTrue(seen.any { "\"runs\"" in it }); seen.clear()
+        app.sync.sync(); assertFalse(seen.any { "\"runs\"" in it }); seen.clear()
+        serial = 6 // visszaállítás a PC-n: minden újra felmegy
+        assertTrue(app.sync.sync() is SyncResult.Ok); assertTrue(seen.any { "\"runs\"" in it }); assertEquals(6L, app.settings.value.dbSerial)
+        assertFalse(app.sync.pair(listOf("http://127.0.0.1:1"), "rossz") is SyncResult.Ok); assertEquals(good, app.settings.value.serverUrl)
+        server.shutdown()
+    }
+
+    @Test fun `excel terv`() = runBlocking {
+        val t = today(); val d = addDays(t, 1)
+        fun day(date: String, type: String, text: String, run: FileRun? = null, workout: String? = null, meals: List<EatMark> = emptyList(), steps: Int? = null) = FileDay(date, type, text, text, run, workout, null, meals, false, steps, null, null, "")
+        val f = PlanFileData(listOf(day(t, "REST", "Pihenő", meals = listOf(EatMark("breakfast", "X9")), steps = 8000), day(d, "RUN", "5 km könnyű", FileRun("EASY", 5.0, listOf(380, 420))), day(addDays(t, 2), "WORKOUT", "A edzés", workout = "A"), day(addDays(t, 3), "REST", "Pihenő")),
+            listOf(PlanMeal("X9", "breakfast", "Különleges zabkása", 510.0, 32.0)), listOf(PlanWorkout("A", listOf(PlanExercise("Fekvőtámasz", 3, 8, 12, false, ""), PlanExercise("Saját csodagyakorlat", 2, 30, 40, true, "")))), emptyList())
+        repeat(2) { repo.importPlan(f) }
+        val days = repo.dao.planDays(d, addDays(t, 3)).first().associateBy { it.date }
+        assertEquals(listOf("RUN", "WORKOUT", "REST"), listOf(d, addDays(t, 2), addDays(t, 3)).map { days.getValue(it).type }); assertTrue(days.values.all { it.edited == 1 })
+        assertEquals("5 km könnyű", parse<RunPlan>(days.getValue(d).run_plan)!!.note)
+        val items = repo.dao.templateItems(days.getValue(addDays(t, 2)).template_id!!).first(); assertEquals(2, items.size)
+        assertEquals("Saját csodagyakorlat", repo.dao.exercises().first().first { it.id == items.maxBy { x -> x.position }.exercise_id }.name)
+        assertEquals(1, repo.dao.plannedMeals(t, t).first().size); assertEquals(8000, repo.dao.daily().first().first { it.date == t }.steps)
+    }
+
+    @Test fun `ertesitesek egyszer szolnak`() = runBlocking {
+        val sun = LocalDate.now().with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY)); val p = app.settings.value
+        assertEquals(sun.atTime(18, 0), Reminders.next(sun.atTime(9, 0), p)); assertEquals(sun.plusDays(1).atTime(8, 0), Reminders.next(sun.atTime(19, 0), p))
+        assertTrue(Reminders.due(repo, p, LocalDateTime.of(LocalDate.now(), LocalTime.of(5, 0))).isEmpty())
+        val now = LocalDate.now().atTime(8, 5); assertTrue(Reminders.due(repo, p, now).any { it.kind == "run" })
+        Reminders.run(app, now); val nm = shadowOf(app.getSystemService(android.app.NotificationManager::class.java)); assertTrue(nm.size() >= 1)
+        assertTrue(Reminders.due(repo, app.settings.value, now).none { it.kind == "run" })
+        assertTrue(Reminders.due(repo, p.copy(notifyRun = false, notifyAsk = false), now).isEmpty())
+        assertTrue(Reminders.due(repo, p, sun.atTime(18, 5)).any { it.kind == "week" && it.route.startsWith("report/") })
+    }
+
+    @Test @Config(qualifiers = "w411dp-h2600dp") fun `kezdolap`() {
+        val server = MockWebServer(); val t = System.currentTimeMillis() / 1000 / 3600 * 3600
+        val xs = (-24..23).toList(); fun col(v: Any) = xs.joinToString(",", "[", "]") { "$v" }
+        server.enqueue(MockResponse().setBody("""{"hourly":{"time":${xs.joinToString(",", "[", "]") { "${t + it * 3600}" }},"temperature_2m":${col(4.2)},"apparent_temperature":${col(1.0)},"precipitation_probability":${col(20)},"precipitation":${col(0.0)},"wind_speed_10m":${col(12.0)}}}"""))
+        server.start(); WeatherApi.base = server.url("/").toString()
+        runBlocking { Demo.workouts(app); val shoe = Shoe(name = "Pegasus", start_km = 95.0); repo.save(shoe); repo.editRunInfo(repo.dao.runs().first().first().id) { it.copy(shoe_id = shoe.id) } }
+        shadowOf(app).grantPermissions(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        rule.setContent { Root() }
+        wait("Összegzés"); wait("Ma futsz?"); shot("home1")
+        rule.onNodeWithText("Ez a hét").performClick(); rule.onNodeWithText("Utóbbi 30 nap").performClick(); rule.waitForIdle()
+        scrollTo("Napi ötletek"); rule.onNodeWithText("Napi ötletek").performClick(); wait("Összesen"); shot("home2")
+        scrollTo("Egyéni rekordjaid"); shot("home3")
+        scrollTo("Igen, futok"); rule.onNodeWithText("Igen, futok").performClick()
+        wait("Felolvasás újra"); shot("home_outfit")
+        assertTrue(server.takeRequest().path!!.let { "latitude=47.5&longitude=19.1" in it || "latitude=47.5&longitude=19.0" in it })
+        server.shutdown()
+    }
+
+    @Test @Config(qualifiers = "w411dp-h1500dp") fun `uj kepernyok`() {
+        rule.setContent { Root("settings") }
+        wait("Megjelenés"); shot("set1"); scrollTo("Részletes adatok"); shot("set2")
+        scrollTo("Lila"); rule.onNodeWithText("Lila").performClick(); rule.waitUntil(5000) { app.settings.value.scheme == "purple" }
+    }
+
+    @Test @Config(qualifiers = "w411dp-h1100dp") fun `szunetek es profil`() {
+        rule.setContent { Root("profile") }
+        wait("Személyes adatok"); shot("prof1"); rule.onAllNodesWithText("Lépések").assertCountEquals(0)
+        rule.onNodeWithText("Eszközeim").performScrollTo().performClick(); rule.waitForIdle(); rule.waitUntil(5000) { "gear" !in app.settings.value.folded.split(',') }
+        scrollTo("Szünetek és ünnepek"); rule.onNodeWithText("Szünetek és ünnepek").performClick()
+        wait("Közelgő ünnepek"); shot("breaks"); rule.onNode(hasText("Új időszak") and hasClickAction()).performClick(); wait("Fokozatos visszatérés"); shot("break_sheet")
+        rule.onNode(hasText("Könnyebb edzések")).performClick(); rule.onNode(hasText("Mentés") and hasClickAction()).performScrollTo().performClick()
+        rule.waitUntil(10000) { runBlocking { repo.dao.breaks().first().singleOrNull()?.mode == "LIGHT" } }
+    }
+}

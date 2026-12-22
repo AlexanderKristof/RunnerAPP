@@ -27,10 +27,10 @@ private val TABS = listOf(Triple("today", "Ma", Icons.Rounded.WbSunny), Triple("
     Triple("coach", "Coach", Icons.Rounded.Insights), Triple("food", "Étrend", Icons.Rounded.Restaurant))
 
 @Composable
-fun Root(start: String = "today", dynamic: Boolean = true, goto: MutableState<String?> = remember { mutableStateOf(null) }) {
+fun Root(start: String = "today", goto: MutableState<String?> = remember { mutableStateOf(null) }) {
     val app = app()
     val p by app.settings.flow.collectAsStateWithLifecycle()
-    AppTheme(p.theme, dynamic) {
+    AppTheme(p.theme, p.scheme) {
         Surface(color = MaterialTheme.colorScheme.surface) {
             if (!p.onboarded) Onboarding {} else Main(start, goto)
         }
@@ -39,24 +39,28 @@ fun Root(start: String = "today", dynamic: Boolean = true, goto: MutableState<St
 
 @Composable
 private fun Main(start: String, goto: MutableState<String?>) {
-    val nav = rememberNavController()
+    val app = app(); val nav = rememberNavController()
+    fun go(r: String) = nav.navigate(r) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
     val snack = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    LaunchedEffect(goto.value, route) { if (route != null) goto.value?.let { goto.value = null; if (route != it) nav.navigate(it) { launchSingleTop = true } } }
-    val repo = app().repo
+    LaunchedEffect(goto.value, route) { if (route != null) goto.value?.let { g ->
+        goto.value = null
+        val to = if (g == "runtoday") { app.askRun.value = true; "today" } else g
+        if (route != to) if (TABS.any { it.first == to }) go(to) else nav.navigate(to) { launchSingleTop = true }
+    } }
+    val repo = app.repo
     val config by repo.config.collectAsStateWithLifecycle()
     LaunchedEffect(repo) { repo.dao.overrides().collect { repo.applyConfig(it) } } // szinkronnal érkezett módosításnál is
     val size = windowSize()
-    fun go(r: String) = nav.navigate(r) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
     CompositionLocalProvider(LocalConfig provides config, LocalNav provides nav, LocalSnack provides { t -> scope.launch { snack.currentSnackbarData?.dismiss(); snack.showSnackbar(t) } }) {
         Scaffold(
             snackbarHost = { SnackbarHost(snack) }, contentWindowInsets = WindowInsets(0.dp),
             bottomBar = {
                 if (!size.rail && (route == null || TABS.any { it.first == route })) NavigationBar {
                     TABS.forEach { (r, l, i) ->
-                        NavigationBarItem(route == r, { go(r) }, { Icon(i, null) }, label = { Text(l) })
+                        NavigationBarItem(route == r, { go(r) }, { Icon(i, null) }, label = { Text(l) }, colors = NavigationBarItemDefaults.colors(indicatorColor = LocalAccent.current.strong, selectedIconColor = LocalAccent.current.on))
                     }
                 }
             },
@@ -66,7 +70,9 @@ private fun Main(start: String, goto: MutableState<String?>) {
             if (size.rail && route != "record") Rail(route, size.short, ::go)
             NavHost(nav, start, Modifier.weight(1f),
                 enterTransition = { fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 12 } }, exitTransition = { fadeOut(tween(120)) },
-                popEnterTransition = { fadeIn(tween(220)) }, popExitTransition = { fadeOut(tween(120)) + slideOutHorizontally(tween(220)) { it / 12 } }) {
+                popEnterTransition = { fadeIn(tween(220)) }, popExitTransition = { fadeOut(tween(120)) + slideOutHorizontally(tween(220)) { it / 12 } },
+                // az alapértelmezett visszalépés-animáció a képernyő közepére zsugorítaná az oldalt
+                predictivePopEnterTransition = { fadeIn(tween(220)) }, predictivePopExitTransition = { fadeOut(tween(120)) + slideOutHorizontally(tween(220)) { it / 12 } }) {
                 composable("today") { TodayScreen() }
                 composable("train") { TrainScreen() }
                 composable("runs") { RunsScreen() }
@@ -92,6 +98,8 @@ private fun Main(start: String, goto: MutableState<String?>) {
                 composable("menu") { MenuScreen() }
                 composable("food_stats") { FoodStatsScreen() }
                 composable("daily") { DailyScreen() }
+                composable("shoes") { ShoesScreen() }
+                composable("breaks") { BreaksScreen() }
                 composable("health") { HealthScreen() }
                 composable("plan") { PlanScreen() }
                 composable("library") { ExerciseLibrary() }
@@ -110,7 +118,7 @@ private fun Main(start: String, goto: MutableState<String?>) {
 @Composable
 private fun Rail(route: String?, short: Boolean, go: (String) -> Unit) = Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState())) {
     NavigationRail {
-        TABS.forEach { (r, l, i) -> NavigationRailItem(route == r, { go(r) }, { Icon(i, if (short) l else null) }, label = if (short) null else ({ Text(l) })) }
+        TABS.forEach { (r, l, i) -> NavigationRailItem(route == r, { go(r) }, { Icon(i, if (short) l else null) }, label = if (short) null else ({ Text(l) }), colors = NavigationRailItemDefaults.colors(indicatorColor = LocalAccent.current.strong, selectedIconColor = LocalAccent.current.on)) }
     }
 }
 

@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.material.icons.Icons
@@ -30,6 +31,10 @@ import kotlinx.coroutines.launch
 val RANGES = listOf(7 to "Ez a hét", 30 to "Utóbbi 30 nap")
 private fun String.cap() = replaceFirstChar { it.uppercase() }
 private fun signed(x: Double) = (if (x > 0) "+" else "") + num(x)
+
+/** Másodlagos válasz színes kártyán: fehér felirat, jól látható keret. */
+@Composable
+private fun SideButton(text: String, onClick: () -> Unit) = OutlinedButton(onClick, colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalContentColor.current), border = BorderStroke(1.dp, LocalContentColor.current.copy(alpha = 0.6f))) { Text(text) }
 
 // --- összegzés ---
 /** Hány egymást követő héten volt mozgás; a még üres mostani hét nem szakítja meg. */
@@ -91,7 +96,7 @@ fun QuestionTile(q: Question) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ANSWERS.getValue(q.kind).forEachIndexed { i, (l, v) ->
                 val go = { if (v == "change") plan = true else { scope.launch { snack(repo.answer(q.key, v)) }; Unit } }
-                if (i == 0) Button(go) { Text(l) } else OutlinedButton(go) { Text(l) }
+                if (i == 0) Button(go) { Text(l) } else SideButton(l, go)
             }
         }
     }
@@ -128,7 +133,7 @@ fun RunTodayTile(s: Snapshot, plan: PlanRow?, templates: List<WorkoutTemplate>) 
     when {
         state == null -> Tile(title = "Ma futsz?", color = MaterialTheme.colorScheme.secondaryContainer) {
             Text((if (planned) "A mai tervben futás van. " else "") + "Igen esetén megnézem az időjárást, és megmondom, hány réteget érdemes felvenni.")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button(::yes) { Text("Igen, futok") }; OutlinedButton({ set(false) }) { Text("Ma nem") } }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button(::yes) { Text("Igen, futok") }; SideButton("Ma nem") { set(false) } }
         }
         !state.b("run") -> Tile(title = "Ma futsz?") { Text("Ma nem futsz, a pihenés is az edzés része."); TextButton(::yes) { Text("Mégis futok") } }
         s.runs.firstOrNull()?.let { localDate(it.start_time) } == today() -> {}

@@ -38,7 +38,7 @@ class FoodCoachTest {
     @Test @Config(qualifiers = "w412dp-h2000dp-xhdpi") fun `etrend statisztika`() { all(); open("food_stats"); wait("Súlytrend"); shot("food_stats") }
     @Test @Config(qualifiers = "w412dp-h1700dp-xhdpi") fun `napi adatok`() { all(); open("daily"); wait("Alvás"); shot("daily") }
     @Test @Config(qualifiers = "w412dp-h1900dp-xhdpi") fun `sablon naplozasa`() {
-        all(); open("food"); wait("Reggeli")
+        all(); open("food"); wait("Miből jött"); wait("Miért?") // a betöltődő kártyák lejjebb tolják a gombot
         rule.onNodeWithContentDescription("Vacsora: étel hozzáadása").performClick(); wait("Étkezés-sablonok"); shot("picker")
         rule.onAllNodesWithText("V1")[0].performClick()
         rule.waitUntil(10000) { runBlocking { testApp.repo.dao.foodLogs(today()).first().count { it.slot == "dinner" } == 3 } }

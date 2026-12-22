@@ -1,0 +1,3 @@
+<!-- A szinkronszerver címét a felhasználó adja meg, ezért tartománylistát itt nem lehet előre felsorolni.
+     Sima HTTP-t az app csak a beállított szervercím felé használ, minden más cím a kódban HTTPS. -->
+<network-security-config><base-config cleartextTrafficPermitted="true" /></network-security-config>

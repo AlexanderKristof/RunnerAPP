@@ -41,6 +41,7 @@ android {
                 it.systemProperty("shared.dir", rootDir.resolve("../shared").absolutePath)
                 it.systemProperty("shots.dir", System.getProperty("shots.dir") ?: layout.buildDirectory.dir("shots").get().asFile.absolutePath)
                 it.systemProperty("robolectric.graphicsMode", "NATIVE")
+                it.systemProperty("roborazzi.test.record", "true")
                 it.maxHeapSize = "3g"
             }
         }

@@ -1,0 +1,70 @@
+package hu.runnerapp.ui
+
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.launch
+
+private val TABS = listOf(Triple("today", "Ma", Icons.Rounded.WbSunny), Triple("train", "Edzés", Icons.Rounded.FitnessCenter), Triple("runs", "Futás", Icons.AutoMirrored.Rounded.DirectionsRun),
+    Triple("coach", "Coach", Icons.Rounded.Insights), Triple("food", "Étrend", Icons.Rounded.Restaurant))
+
+@Composable
+fun Root(start: String = "today", dynamic: Boolean = true) {
+    val app = app()
+    val p by app.settings.flow.collectAsStateWithLifecycle()
+    AppTheme(p.theme, dynamic) {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            if (!p.onboarded) Onboarding {} else Main(start)
+        }
+    }
+}
+
+@Composable
+private fun Main(start: String) {
+    val nav = rememberNavController()
+    val snack = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val entry by nav.currentBackStackEntryAsState()
+    val route = entry?.destination?.route
+    CompositionLocalProvider(LocalNav provides nav, LocalSnack provides { t -> scope.launch { snack.currentSnackbarData?.dismiss(); snack.showSnackbar(t) } }) {
+        Scaffold(
+            snackbarHost = { SnackbarHost(snack) }, contentWindowInsets = WindowInsets(0.dp),
+            bottomBar = {
+                if (route == null || TABS.any { it.first == route }) NavigationBar {
+                    TABS.forEach { (r, l, i) ->
+                        NavigationBarItem(route == r, { nav.navigate(r) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true } }, { Icon(i, null) }, label = { Text(l) })
+                    }
+                }
+            },
+        ) { pad ->
+            NavHost(nav, start, Modifier.padding(pad).consumeWindowInsets(pad),
+                enterTransition = { fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 12 } }, exitTransition = { fadeOut(tween(120)) },
+                popEnterTransition = { fadeIn(tween(220)) }, popExitTransition = { fadeOut(tween(120)) + slideOutHorizontally(tween(220)) { it / 12 } }) {
+                composable("today") { TodayScreen() }
+                composable("train") { Screen("Edzés", false) {} }
+                composable("runs") { Screen("Futás", false) {} }
+                composable("coach") { Screen("Coach", false) {} }
+                composable("food") { Screen("Étrend", false) {} }
+                composable("profile") { ProfileScreen() }
+                composable("goals") { GoalsScreen() }
+                composable("settings") { SettingsScreen() }
+            }
+        }
+    }
+}

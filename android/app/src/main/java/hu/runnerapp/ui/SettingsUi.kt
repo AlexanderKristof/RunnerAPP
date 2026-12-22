@@ -64,7 +64,6 @@ fun SettingsScreen() {
             }
         }
         item { Tile(title = "Megjelenés") { ChipRow(listOf("auto" to "Rendszer szerint", "light" to "Világos", "dark" to "Sötét"), { p.theme == it }) { v -> app.settings.update { it.copy(theme = v) } } } }
-        item { AiSettings() }
         item { Tile(title = "Névjegy") { Muted(DISCLAIMER); Muted("Térképadatok: © OpenStreetMap közreműködői (ODbL). Termékadatok: Open Food Facts (ODbL).") } }
     }
 }

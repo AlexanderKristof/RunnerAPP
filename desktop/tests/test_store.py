@@ -3,7 +3,7 @@ import json
 import pytest
 
 import demo
-from runnerapp import ai, off, views
+from runnerapp import off, views
 from runnerapp.core import nutrition, run
 from runnerapp.core.util import add_days
 from runnerapp.db import uid
@@ -83,32 +83,6 @@ def test_menu_es_bevasarlolista(full):
         t = nutrition.total([{"food": foods[m["food_id"]], "grams": m["grams"]} for m in full.db.rows("planned_meals", date=d)])
         assert abs(t["protein"] - g["protein_g"]) <= 0.051 * g["protein_g"] and abs(t["kcal"] - full.kcal_target(d)) <= 0.051 * full.kcal_target(d)
     assert len(full.shopping(today())) > 10
-
-
-def test_ai_csak_osszesitett_adat(full):
-    p = full.points(full.ids[-1])[50]
-    for c in (ai.overview(full), ai.report_context(full.db.rows("coach_reports", ref_id=full.ids[-1])[0])):
-        t = json.dumps(ai.messages(c, [("user", "?")]))
-        assert '\\"lat' not in t and '\\"lon' not in t and str(p["lat"])[:6] not in t
-
-
-def test_ai_hivas():
-    class Block:
-        type, text = "text", "Szia"
-
-    class Client:
-        def __init__(self, stop):
-            self.beta = self.messages = self
-            self.stop = stop
-
-        def create(self, **kw):
-            self.kw = kw
-            return type("R", (), {"content": [Block()], "stop_reason": self.stop})
-    c = Client("end_turn")
-    assert ai.ask({"ai_model": "m"}, {"a": 1}, [("user", "x")], c) == "Szia"
-    assert "temperature" not in c.kw and c.kw["messages"][0]["content"].startswith("Adatok:")
-    with pytest.raises(ai.AiError):
-        ai.ask({"ai_model": "m"}, {}, [("user", "x")], Client("refusal"))
 
 
 def test_open_food_facts():

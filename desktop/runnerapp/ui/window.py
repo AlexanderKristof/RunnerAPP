@@ -5,13 +5,13 @@ import sys
 
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QFileDialog, QHBoxLayout, QLineEdit, QSystemTrayIcon, QTextEdit
-from qfluentwidgets import Action, FluentIcon as I, FluentWindow, NavigationItemPosition, PlainTextEdit, SearchLineEdit, SystemThemeListener, SystemTrayMenu, Theme, setTheme, setThemeColor
+from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QFileDialog, QLineEdit, QSystemTrayIcon, QTextEdit
+from qfluentwidgets import Action, FluentIcon as I, FluentWindow, NavigationItemPosition, SearchLineEdit, SystemThemeListener, SystemTrayMenu, Theme, setTheme, setThemeColor
 
-from .. import ai, config, views
+from .. import config, views
 from ..core.util import num
 from ..store import Store, local_date, today
-from .common import Form, Page, Tab, Tabs, Web, WebPage, WebTab, background, combo, confirm, dbl, info, line
+from .common import Form, Page, Tabs, WebPage, WebTab, combo, confirm, dbl, info, line
 from .food import FoodPage
 from .profile import ProfilePage, SettingsPage
 from .training import ListWeb, TrainingPage
@@ -138,53 +138,11 @@ class TrendsPage(Tabs):
         super().__init__(win, "trends", [("trends", "Trendek és rekordok", lambda: WebTab(self, "trends")), ("heatmap", "Hőtérkép", lambda: WebTab(self, "heatmap"))])
 
 
-class ChatTab(Tab):
-    def __init__(self, page):
-        super().__init__(page)
-        self.turns = []
-        self.web = Web(self)
-        self.web.link.connect(lambda x: self.win.go(x, self))
-        self.box.addWidget(self.web, 1)
-        self.q = PlainTextEdit(self)
-        self.q.setPlaceholderText("Pl. miért magas a pulzusom könnyű futásnál?")
-        self.q.setFixedHeight(76)
-        row = QHBoxLayout()
-        row.addWidget(self.q, 1)
-        self.box.addLayout(row)
-        self.send_b = self.button("Kérdés küldése", self.send, I.SEND, True, row)
-
-    def refresh(self, keep=False):
-        on = bool(self.win.cfg["ai_key"])
-        self.send_b.setEnabled(on)
-        cards = [views.card("Te" if r == "user" else "Coach", views.text(*t.split("\n")), accent=r == "user") for r, t in self.turns]
-        if not on:
-            cards = [views.card("Kérdezd a Coachot", views.text("Ehhez saját Claude API-kulcs kell. Enélkül is minden elemzés és tanács működik."), views.actions(["Beállítások", "page/settings", True]))]
-        self.web.show_cards(cards or [views.card("Kérdezd a Coachot", views.muted("A kérdésed mellé az összesített mutatóidat küldjük el, a GPS-útvonalaidat soha."))], keep)
-
-    def send(self):
-        t = self.q.toPlainText().strip()
-        if not t:
-            return
-        turns, cfg, ctx = self.turns + [("user", t)], dict(self.win.cfg), ai.overview(self.st)
-        self.send_b.setEnabled(False)
-        self.send_b.setText("Gondolkodik…")
-
-        def done(r, e):
-            self.send_b.setText("Kérdés küldése")
-            if e:
-                info(self, e, False)
-            else:
-                self.turns = turns + [("assistant", r)]
-                self.q.clear()
-            self.refresh()
-        background(lambda: ai.ask(cfg, ctx, turns), done)
-
-
 class CoachPage(Tabs):
     title, icon = "Coach", I.ROBOT
 
     def __init__(self, win):
-        super().__init__(win, "coach", [(k, t, lambda k=k: WebTab(self, "coach", k)) for k, t in views.TABS] + [("chat", "Kérdezd a Coachot", lambda: ChatTab(self))])
+        super().__init__(win, "coach", [(k, t, lambda k=k: WebTab(self, "coach", k)) for k, t in views.TABS])
 
 
 class Bus(QObject):
@@ -195,7 +153,6 @@ class MainWindow(FluentWindow):
     def __init__(self, st: Store, cfg: dict, server_error=""):
         super().__init__()
         self.st, self.cfg, self.server_error, self.last_sync, self.told = st, cfg, server_error, "", False
-        self.busy = set()
         if sys.platform.startswith("linux"):  # az alkalmazásszintű eseményszűrő ott összeomlasztja a WebEngine-t (Windowson nincs ilyen)
             QApplication.instance().removeEventFilter(self)
         self.setWindowTitle("RunnerAPP")
@@ -247,8 +204,6 @@ class MainWindow(FluentWindow):
         elif k == "period":
             if self.st.period_report(a[0], today()):
                 self.open_view(src, "report", views.uid("report", f"{a[0]}:{today()}"))
-        elif k == "ai":
-            self.explain(a[0], src)
         elif k in views.PAGES:
             self.open_view(src, k, *a)
 
@@ -260,24 +215,6 @@ class MainWindow(FluentWindow):
             self.show_page("coach")
             t.select("overview")
             t.tab("overview").open(*view)
-
-    def explain(self, rid, src):
-        if not self.cfg["ai_key"]:
-            info(self, "Az AI-magyarázathoz add meg a saját Claude API-kulcsodat.", False)
-            return self.show_page("settings")
-        if rid in self.busy:
-            return
-        self.busy.add(rid)
-        r, cfg = self.st.db.get("coach_reports", rid), dict(self.cfg)
-        info(self, "Készül a magyarázat…")
-
-        def done(t, e):
-            self.busy.discard(rid)
-            if e:
-                return info(self, e, False)
-            self.st.db.put("coach_reports", {"id": rid, "ai_text": t})
-            src.refresh(True)
-        background(lambda: ai.ask(cfg, ai.report_context(r), [("user", ai.EXPLAIN)]), done)
 
     # --- szinkron és idő ---
     def synced(self, tables):

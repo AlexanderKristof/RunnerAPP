@@ -127,7 +127,6 @@ fun RunScreen(id: String) {
         parse<RunReport>(rep?.findings)?.let { rr ->
             item { Tile(title = "Coach-jelentés") { rr.findings.forEach { FindingRow(it) } } }
             item { Tile(title = "Következő futás", color = MaterialTheme.colorScheme.primaryContainer) { Text(rr.next.text, style = MaterialTheme.typography.bodyLarge); Text(rr.next.why, style = MaterialTheme.typography.bodyMedium) } }
-            item { AiPart(rep!!) }
         }
         if (ser != null) item {
             Tile(title = "Grafikonok", trailing = { ChipRow(listOf(true to "Táv", false to "Idő"), { byKm == it }) { byKm = it } }) {

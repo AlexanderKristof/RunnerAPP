@@ -68,21 +68,4 @@ class FoodCoachTest {
         assertNull(Off.parse(Json.parseToJsonElement("""{"product_name":"X","nutriments":{}}""").jsonObject))
     }
 
-    @Test fun `az ai nem kap utvonalat`() = runBlocking {
-        all()
-        val r = testApp.repo.dao.runs().first().first()
-        val p = testApp.repo.runView(r.id)!!.points[50]
-        val rep = testApp.repo.dao.report(uid("report", "RUN:${r.id}")).first()!!
-        for (c in listOf(Ai.report(rep), Ai.overview(testApp.repo.snapshot(), testApp.repo.periodReport("MONTH", today())))) {
-            val b = Ai.body("m", c, listOf(Turn(true, "?"), Turn(false, "a"), Turn(true, "b"))).toString()
-            assertFalse(b.contains("\"lat") || b.contains("\"lon") || b.contains(p.lat.toString()) || b.contains(p.lat.toString().take(6)))
-            assertTrue(b.length in 500..60000)
-        }
-    }
-
-    @Test fun `ai valasz es hibak`() {
-        assertEquals("Szia", Ai.answer(200, """{"stop_reason":"end_turn","content":[{"type":"thinking","thinking":""},{"type":"text","text":"Szia"}]}"""))
-        assertTrue(runCatching { Ai.answer(401, "") }.exceptionOrNull()!!.message!!.contains("API-kulcs"))
-        assertTrue(runCatching { Ai.answer(200, """{"stop_reason":"refusal","content":[]}""") }.isFailure)
-    }
 }

@@ -20,7 +20,6 @@ fun ReportScreen(id: String) {
         if (rep == null) return@Screen
         item { Muted(huDate(rep.date, true)) }
         if (rep.scope == "WORKOUT") workoutReport(rep) { nav.navigate("exercise/$it") } else periodReport(rep)
-        item { AiPart(rep) }
     }
 }
 

@@ -12,7 +12,9 @@ Saját, egyfelhasználós edzés-, futás- és étrendalkalmazás Performance Co
 | Heti terv, sablonszerkesztő, gyakorlattár | ✓ | ✓ |
 | Étrendnapló, ételek, receptek, menü, bevásárlólista | ✓ | ✓ |
 | Vonalkód-olvasás | ✓ | kézzel beírva |
-| Coach-jelentések, heti és havi összesítő, opcionális AI-magyarázat | ✓ | ✓ |
+| Coach-jelentések, heti és havi összesítő | ✓ | ✓ |
+
+Minden része ingyenes: nincs előfizetés, fizetős szolgáltatás vagy API-kulcs. (A Tailscale személyes csomagja is ingyenes.)
 
 A tanácsok általános edzéselméleti útmutatások, nem orvosi tanácsok.
 
@@ -50,10 +52,6 @@ A telefon a PC nélkül is teljesen használható. A PC-re akkor van szükség, 
 A szinkron ezután magától fut. Ha a PC ki van kapcsolva, a telefon összegyűjti a változásokat, és később küldi el. Ha ugyanazt mindkét helyen módosítottad, a későbbi módosítás marad meg.
 
 A szerver a gép összes hálózatán figyel az 5000-es porton, de token nélkül minden `/api` hívást elutasít. A kapcsolat sima HTTP, a titkosítást a Tailscale adja: **a portot ne nyisd ki az internet felé a routeren**, és idegen Wi-Fin csak a Tailscale-címet használd.
-
-### 5. AI-magyarázat (nem kötelező)
-
-Saját Claude API-kulccsal (a **Beállításokban** adható meg, a telefonon és a PC-n külön) a Coach szövegesen is elmagyarázza a jelentéseket, és kérdezhetsz tőle. Az Anthropic a használatot a te fiókodon számlázza, és az alapértelmezett modellnél 30 napig megőrzi az adatokat. Csak összesített mutatók mennek ki, a GPS-útvonalad soha. Kulcs nélkül minden más ugyanúgy működik.
 
 ## Adatok és mentés
 
@@ -105,6 +103,6 @@ Az elemző és Coach-logika Kotlinban és Pythonban is megvan. A `shared/testdat
 ## Felhasznált elemek és licencek
 
 - PySide6: LGPLv3. PySide6-Fluent-Widgets: GPLv3, a szerzője a kereskedelmi használatot külön licenchez köti. Ha a Windows-programot másnak is továbbadod, a GPLv3 feltételei vonatkoznak rá.
-- Leaflet (BSD-2), Apache ECharts (Apache-2.0), Anthropic Python SDK (MIT), MapLibre (BSD-2).
+- Leaflet (BSD-2), Apache ECharts (Apache-2.0), MapLibre (BSD-2).
 - Térkép: © OpenStreetMap közreműködői (ODbL). Bolti termékek: [Open Food Facts](https://world.openfoodfacts.org) (ODbL).
 - A gyakorlatok leírása és animációja saját készítésű. A beépített ételek tápértékei közelítő értékek, az Ételek között átírhatók.

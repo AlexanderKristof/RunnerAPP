@@ -101,7 +101,6 @@ private fun LazyListScope.overview(s: Snapshot) {
             reports.filter { it.scope == "WEEK" || it.scope == "MONTH" }.take(6).forEach { r -> ListRow(if (r.scope == "WEEK") "Heti jelentés" else "Havi jelentés", "${huDate(r.date)}-ig") { nav.navigate("report/${r.id}") } }
         }
     }
-    item { AiChat() }
 }
 
 private fun weeks(n: Int = 8) = (n - 1 downTo 0).map { addDays(monday(), -7 * it) }

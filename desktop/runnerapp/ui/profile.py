@@ -7,7 +7,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
 from qfluentwidgets import BodyLabel, CaptionLabel, CardWidget, CheckBox, DateEdit, FluentIcon as I, FlowLayout, PasswordLineEdit, SmoothScrollArea, StrongBodyLabel, SwitchButton
 
-from .. import autostart, config, paths, views
+from .. import autostart, paths, views
 from ..core import profile
 from ..core.plan import GOAL_HU
 from ..core.util import clock, num
@@ -240,14 +240,6 @@ class SettingsPage(ScrollPage):
         v.addWidget(self.auto)
         self.theme = combo(self.host, [("auto", "A rendszer szerint"), ("light", "Világos"), ("dark", "Sötét")], cfg["theme"], self.set_theme)
         self.grid(v, [("Téma", self.theme)], 3)
-        v = self.card("AI-magyarázat (nem kötelező)", "Saját Claude API-kulccsal a Coach szövegesen is elmagyarázza a jelentéseket, és kérdezhetsz tőle. A használatot az Anthropic a te fiókodon számlázza, és az adatokat 30 napig megőrzi. Csak összesített mutatók mennek ki (tempó, pulzus, terhelés, súly, étrend), a GPS-útvonalad soha.")
-        self.key, self.model = PasswordLineEdit(self.host), line(cfg["ai_model"])
-        self.key.setText(cfg["ai_key"])
-        self.grid(v, [("API-kulcs", self.key), ("Modell", self.model)], 2)
-        row = QHBoxLayout()
-        v.addLayout(row)
-        self.button("Mentés", self.save_ai, I.SAVE, layout=row)
-        row.addStretch(1)
         v = self.card("Adatok és licencek", f"Az adataid itt vannak: {paths.data_dir()}. A mentéshez elég ezt a mappát átmásolni.\nFelhasznált nyílt forrású elemek: PySide6 (LGPLv3), PySide6-Fluent-Widgets (GPLv3, nem kereskedelmi használatra), Leaflet (BSD-2), Apache ECharts (Apache-2.0). Térkép: © OpenStreetMap közreműködői. Termékadatok: Open Food Facts (ODbL).")
         row = QHBoxLayout()
         v.addLayout(row)
@@ -269,7 +261,3 @@ class SettingsPage(ScrollPage):
     def set_theme(self, t):
         self.win.set_cfg(theme=t)
         self.win.apply_theme()
-
-    def save_ai(self):
-        self.win.set_cfg(ai_key=self.key.text().strip(), ai_model=self.model.text().strip() or config.DEFAULTS["ai_model"])
-        info(self, "Mentve.")

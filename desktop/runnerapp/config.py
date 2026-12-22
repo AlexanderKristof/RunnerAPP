@@ -4,7 +4,7 @@ import secrets
 
 from .paths import data_dir
 
-DEFAULTS = {"host": "0.0.0.0", "port": 5000, "token": "", "autostart": False, "ai_key": "", "ai_model": "claude-opus-5-6", "theme": "auto"}
+DEFAULTS = {"host": "0.0.0.0", "port": 5000, "token": "", "autostart": False, "theme": "auto"}
 
 
 def config_path():
@@ -15,7 +15,7 @@ def load() -> dict:
     p = config_path()
     cfg = dict(DEFAULTS)
     if p.exists():
-        cfg.update(json.loads(p.read_text("utf-8")))
+        cfg.update({k: v for k, v in json.loads(p.read_text("utf-8")).items() if k in DEFAULTS})
     if not cfg["token"]:
         cfg["token"] = secrets.token_urlsafe(24)
         save(cfg)

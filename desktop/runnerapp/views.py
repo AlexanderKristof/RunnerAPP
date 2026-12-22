@@ -207,7 +207,7 @@ def run_page(st: Store, rid: str) -> list:
     rep = js(rp["findings"]) if rp else None
     if rep:
         nx = rep["next"]
-        out.append(card("Coach-jelentés", finds(rep["findings"]), text(nx["text"], cls="big"), muted(nx["why"]), *ai_parts(rp), w=4 if len(pts) > 1 else 12, accent=len(pts) < 2))
+        out.append(card("Coach-jelentés", finds(rep["findings"]), text(nx["text"], cls="big"), muted(nx["why"]), w=4 if len(pts) > 1 else 12, accent=len(pts) < 2))
     if m.get("zones_s") and sum(m["zones_s"]) > 0:
         out.append(card("Idő a pulzuszónákban", zones_donut(m["zones_s"], s.bounds), w=4))
     full = [x for x in m["splits"] if x["distance_m"] >= 999]
@@ -221,10 +221,6 @@ def run_page(st: Store, rid: str) -> list:
         out.append(card("Ugyanezen az útvonalon", line("Átlagtempó", ("tempó", [[local_date(x["start_time"]), x["duration_s"] / x["distance_m"] * 1000] for x in sorted(same + [r], key=lambda x: x["start_time"])], "blue", True), fmt="pace", invert=True, unit=" /km") if same else None,
                         rows([{**run_row(x), "link": f"compare/{rid}/{x['id']}"} for x in same[:6]], "Még nincs másik futásod ezen az útvonalon."), actions(["Összehasonlítás", f"compare/{rid}/"]), w=12))
     return out
-
-
-def ai_parts(rp):
-    return [text(rp["ai_text"]) if rp.get("ai_text") else None, actions(["AI-magyarázat" if not rp.get("ai_text") else "Új AI-magyarázat", f"ai/{rp['id']}"])]
 
 
 def compare(st: Store, a: str, b: str | None) -> list:
@@ -380,7 +376,7 @@ def report_page(st: Store, rid: str) -> list:
     m = x["metrics"]
     return [card(("Heti" if r["scope"] == "WEEK" else "Havi") + f" jelentés, {hu(r['date'])}-ig", stats([f"{num(m['km'])} km", f"futás (előtte {num(m['km_prev'])})"], [str(m["runs"]), "futás"], [str(m["workouts"]), "edzés"], [f"{num(m['volume_kg'], 0)} kg", "edzésvolumen"], m["acwr"]["ratio"] and [num(m["acwr"]["ratio"], 2), "terhelési arány"],
                  m["weight_avg"] and [f"{num(m['weight_avg'])} kg", "átlagsúly"], m["kcal_avg"] and [num(m["kcal_avg"], 0), "kcal naponta"], m["protein_avg"] and [f"{num(m['protein_avg'], 0)} g", "fehérje naponta"], m["resting_hr"] and [num(m["resting_hr"], 0), "nyugalmi pulzus"], m["sleep_min"] and [f"{num(m['sleep_min'] / 60)} óra", "alvás"], m["bloat"] and [num(m["bloat"]), "puffadás (1–5)"])),
-            card("Teendők", rows([{"title": f"{i + 1}. {t}"} for i, t in enumerate(x["todo"])], "Haladj tovább így."), w=6, accent=True), card("Coach", finds(x["findings"]), *ai_parts(r), w=6), card("Idő a pulzuszónákban", zones_donut(m["zones_s"], s.bounds) or muted("Nem volt pulzussal mért futás."), w=6)]
+            card("Teendők", rows([{"title": f"{i + 1}. {t}"} for i, t in enumerate(x["todo"])], "Haladj tovább így."), w=6, accent=True), card("Coach", finds(x["findings"]), w=6), card("Idő a pulzuszónákban", zones_donut(m["zones_s"], s.bounds) or muted("Nem volt pulzussal mért futás."), w=6)]
 
 
 def workout_page(st: Store, sid: str) -> list:
@@ -397,7 +393,7 @@ def workout_page(st: Store, sid: str) -> list:
     tm = (parse_time(x["end_time"]) - parse_time(x["start_time"])).total_seconds() if x["end_time"] else None
     return [card(f"{templates(st).get(x['template_id'], 'Szabad edzés')}, {rel(x['date'])}", stats([str(len(s.sets[sid])), "sorozat"], [f"{num(vol, 0)} kg", "volumen"], tm and [clock(tm), "idő"]), muted(x["note"])),
             card("Sorozatok", rows([{"title": s.exercises.get(k, {}).get("name", "Törölt gyakorlat"), "sub": ", ".join(f(y) for y in v), "link": f"exercise/{k}"} for k, v in by.items()]), w=6),
-            card("Coach-jelentés", finds(js(rp["findings"], [])) if rp else muted("Még nincs jelentés."), *(ai_parts(rp) if rp else []), w=6)]
+            card("Coach-jelentés", finds(js(rp["findings"], [])) if rp else muted("Még nincs jelentés."), w=6)]
 
 
 def exercise_page(st: Store, eid: str) -> list:

@@ -190,7 +190,9 @@ class FoodsTab(Tab):
         self.t = table(self, ["Név", "kcal", "Fehérje", "Szénhidrát", "Zsír", "Rost", "Só", "Adag (g)", "Kedvenc", "Menübe kerülhet"])
         self.t.cellChanged.connect(self.edited)
         self.box.addWidget(self.t, 1)
-        self.box.addWidget(CaptionLabel("Az értékek 100 g-ra vonatkoznak. Dupla kattintással bármelyik átírható.", self))
+        hint = CaptionLabel("Az értékek 100 g-ra vonatkoznak. Dupla kattintással bármelyik átírható.", self)
+        hint.setWordWrap(True)
+        self.box.addWidget(hint)
 
     def refresh(self, keep=False):
         w = self.q.text().lower().split()
@@ -262,6 +264,7 @@ class MixTab(Tab):
         self.t.cellChanged.connect(self.edited)
         row.addWidget(self.t)
         self.sum = BodyLabel("", self)
+        self.sum.setWordWrap(True)
         self.box.addWidget(self.sum)
         self.ids = []
 
@@ -352,6 +355,7 @@ class MenuTab(DayTab):
         self.t.cellDoubleClicked.connect(lambda *_: self.swap())
         self.box.addWidget(self.t, 1)
         self.sum = BodyLabel("", self)
+        self.sum.setWordWrap(True)
         self.box.addWidget(self.sum)
 
     def rows(self):

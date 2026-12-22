@@ -432,6 +432,10 @@ def fill(t, rows, edit=(), checks=()):
     """rows: [(id, [cellák])]; edit: szerkeszthető oszlopok; checks: jelölőnégyzetes oszlopok"""
     keep, pos = selected(t), t.verticalScrollBar().value()
     t.blockSignals(True)
+    # az oszlopszélesség csak a végén, egyszer számolódjon: cellánként újramérve több száz sornál percekig tartana
+    head = t.horizontalHeader()
+    modes = [head.sectionResizeMode(c) for c in range(t.columnCount())]
+    head.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
     t.setRowCount(len(rows))
     for i, (rid, cells) in enumerate(rows):
         for j, v in enumerate(cells):
@@ -447,6 +451,8 @@ def fill(t, rows, edit=(), checks=()):
             t.setItem(i, j, x)
         if rid is not None and rid == keep:
             t.selectRow(i)
+    for c, m in enumerate(modes):
+        head.setSectionResizeMode(c, m)
     t.blockSignals(False)
     t.verticalScrollBar().setValue(pos)
 

@@ -220,7 +220,7 @@ def test_minden_oldal_elfer_minden_meretben(win, size):
                     bad.append((k, tab, over))
             shot(win, f"{size[0]}_{k}_{tab}" if tab else f"{size[0]}_{k}")
     win.resize(1320, 860)
-    assert not bad, bad
+    assert not bad, chr(10).join(map(str, bad))
 
 
 def test_jelentes_ugrik_es_kinyilik(win):
@@ -270,3 +270,52 @@ def test_testreszabas(win):
     p.shift(1)
     assert p.t.item(1, 0).text() == first
     p.st.reset_config()
+
+
+def test_a_fulsor_nem_tartja_szelesen_az_oldalt(win):
+    """Széles betűknél is legördülő listára vált a fülsor, ha nem fér ki."""
+    win.resize(1320, 860)
+    win.show_page("food")
+    p = win.pages["food"]
+    pump(win, lambda: win.width() == 1320, 2)
+    old = p.seg.minimumWidth()
+    p.seg.setMinimumWidth(1000)
+    p.seg_w = 1000
+    try:
+        win.resize(700, 600)
+        assert pump(win, lambda: p.pick.isVisible() and not p.seg.isVisible(), 3), (p.width(), p.minimumSizeHint())
+        assert p.minimumSizeHint().width() <= win.stackedWidget.width() + 2
+        win.resize(1320, 860)
+        assert pump(win, lambda: p.seg.isVisible() and not p.pick.isVisible(), 3)
+    finally:
+        p.seg.setMinimumWidth(old)
+        p.seg_w = p.seg.sizeHint().width()
+
+
+def test_a_tablazat_kitoltese_nem_mer_ujra_minden_cellanal(win, monkeypatch):
+    """Az oszlopszélesség egyszer, a kitöltés végén számolódik, nem cellánként."""
+    win.show_page("food")
+    p = win.pages["food"]
+    p.select("foods")
+    t = p.tab("foods").t
+    n = []
+    d = type(t.itemDelegate())
+    orig = d.sizeHint
+    monkeypatch.setattr(d, "sizeHint", lambda *a: (n.append(1), orig(*a))[1], raising=False)
+    p.refresh()
+    win.app.processEvents()
+    assert t.rowCount() > 250
+    assert len(n) <= 3 * t.rowCount() * t.columnCount(), len(n)
+    assert t.horizontalHeader().sectionResizeMode(1) == t.horizontalHeader().ResizeMode.ResizeToContents
+
+
+def test_a_hosszu_feliratok_tordelhetok(win):
+    """Nagyobb betűnél vagy keskeny ablakban egy hosszú, nem tördelhető sor kiszélesítené az egész oldalt."""
+    from PySide6.QtWidgets import QLabel
+    for k, p in win.pages.items():
+        win.show_page(k)
+        for tab in getattr(p, "make", {None: None}):
+            if tab:
+                p.select(tab)
+            win.app.processEvents()
+        assert not [x.text() for x in p.findChildren(QLabel) if len(x.text()) > 45 and not x.wordWrap()], k

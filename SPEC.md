@@ -1,4 +1,18 @@
 # Edzés- és futóalkalmazás Performance Coach-csal – specifikáció (Claude Code-nak)
+Alapelvek (az EGÉSZ alkalmazásra, minden modulra és mérföldkőre)
+
+A rugalmasság és a reszponzivitás nem csak a Performance Coachra vonatkozik.
+
+1. Semmi ne legyen beégetve: gyakorlatok, ételek, sablonok, célok, zónák, küszöbök, étkezési helyek, napok száma, mértékegységek – minden szerkeszthető adat vagy konfiguráció legyen, ne kód.
+2. Személyre szabás mindenhol: a profil, a célok, a mód (futás / edzés / mindkettő), az eszközök és a korábbi adatok alapján igazodjon a gyakorlatválasztás, a program-generátor, az étrend és a coach is.
+3. Bármilyen adatra működjön: üres, hiányos vagy szokatlan adatnál (pl. nincs pulzus, nincs súlyadat, első használat, kimaradt hét) se legyen hiba vagy üres képernyő; ilyenkor mutassa meg, mi hiányzik, és mit tud enélkül.
+4. Mindenről tudjon mondani valamit: minden modul (edzés, futás, étrend, napi adatok, heti/havi összkép) kapjon összegzést és rangsorolt, „Miért?”-tel alátámasztott megállapításokat a közös, bővíthető szabályrendszerből.
+5. Bővíthetőség: új gyakorlat, étel, szabály, grafikon, célnézet vagy edzéstípus hozzáadása ne igényelje a meglévő részek átírását (regiszterek, közös komponensek).
+6. Reszponzív felület mindenhol: minden képernyő telefonon (álló/fekvő), tableten, összecsukhatón és tetszőleges méretű Windows-ablakban is jól használható; az elrendezés átrendeződik, a grafikonok és térképek minden méretben interaktívak.
+7. Szerkeszthetőség: amit az app generál (terv, edzés, menü, tanács alapján módosított hét), azt a felhasználó mindig felülírhatja, és a rendszer ezt figyelembe veszi.
+
+Minden mérföldkőnél ellenőrizni kell ezeket az elveket, tesztekkel is (üres/hiányos adat, különböző képernyőméretek).
+
 Cél
 Saját, egyfelhasználós, széles körű edzés-, futás- és étrendalkalmazás.
 
@@ -112,21 +126,45 @@ Napló és összeállítás:
 * Bevásárlólista a heti tervből.
 
 Performance Coach
-A Racecraft elemzőjéhez hasonlóan: adatokból összegzés és konkrét, számokkal alátámasztott tanácsok.
-Működés:
+Adatokból összegzés és konkrét, számokkal alátámasztott tanácsok. Szabályalapú, determinisztikus, offline; fizetős vagy AI-rész nincs benne. A lenti szabályok és az arany teszteset példák, nem a teljes kör.
 
-* Szabályalapú elemzőmotor (determinisztikus, tesztelhető, offline is működik). Minden tanácsnál látszik a „miért”: melyik adat, melyik küszöb, összehasonlítva mivel (pl. az előző 5 hasonló futás átlagával).
-* Opcionális AI-magyarázat: a Beállításokban megadható saját API-kulcs (pl. Claude API). Ilyenkor a coach a már kiszámolt mutatókból folyó szöveges összegzést és kérdezz-felelek lehetőséget ad. Kulcs nélkül is teljes értékű marad. Az AI soha nem kap nyers GPS-útvonalat, csak összesített mutatókat.
+A futáselemző 11 alapszabálya (mindegyik külön, tesztelt függvény Kotlinban és Pythonban, azonos eredménnyel):
 
-Futás utáni összegzés („Coach-jelentés”):
+1. Terv kontra valóság: a tervezett futástípust (pl. könnyű, 6:30–6:50/km, ≤145 bpm) összeveti a ténylegessel, és kimondja, ha más lett (pl. „Könnyűnek tervezted, de tempófutás lett.”).
+2. Futástípus felismerése a zónaeloszlásból (könnyű / tempó / intervall / hosszú).
+3. Zónaeloszlás: idő és % zónánként, a célzónában töltött arány.
+4. Tempóbeosztás: pozitív/negatív split, leggyorsabb/leglassabb km, túl gyors kezdés (az első 2 km bármelyike >15 mp/km-rel gyorsabb az utolsónál, magas pulzussal).
+5. Fáradás: km-enként tempó/pulzus arány; ha a tempó lassul, de a pulzus nem csökken → fáradás, nem kondícióhiány.
+6. Összevetés az előző futásokkal: aerob hatékonyság, tempó, pulzus, kadencia változása.
+7. Bemelegítő/levezető séta felismerése (a futás előtti/utáni külön séta-edzés is).
+8. Megállások felismerése és kiszűrése az átlagokból (mozgási idő).
+9. Hatás a heti tervre: ha keményebb lett a tervezettnél, javasolja a terv módosítását (pl. a következő kemény futás cseréje könnyűre), egy gombbal alkalmazható.
+10. Étrendjavaslat az elégetett kalória alapján, a napi célhoz kötve.
+11. Egy konkrét tipp a következő futásra.
 
-* Mi ment jól és mi nem, 3–5 pontban, a futás típusához (könnyű/tempó/intervall/hosszú) mérve.
-* Tempóbeosztás: pozitív/negatív split, túl gyors kezdés felismerése (pl. „Az első 2 km 25 mp/km-rel gyorsabb volt a végénél, közben a pulzus 152-ről 168-ra nőtt. Kezdj 6:45-tel, és így végig bírod a 6:30-at.”).
-* Zónafegyelem: mennyi idő ment a célzónában. Ha a könnyű futás nagyrészt Z3+ volt: „Vegyél vissza egy zónát: ehhez a pulzushoz nálad ~6:50/km tempó tartozik.”
-* Pulzusdrift és fáradás: ha a drift >5%: kevés alapállóképesség, meleg vagy fáradtság a jele, javaslat hozzá.
-* Kadencia és lépéshossz a korábbiakhoz képest.
-* Fejlődés: aerob hatékonyság (tempó azonos pulzuson), becsült 5 km/10 km idő változása.
-* Következő futás javaslata: típus, táv, tempó- és pulzustartomány.
+A jelentés formája: rövid cím, majd pontok: Számok · Ami jól ment · Amin javíts · Hatás a hétre · Evés · Következő futás. Minden állítás mellett a számok; rákoppintva a grafikon/térkép a releváns szakaszra ugrik.
+
+Arany teszteset: `/shared/testdata/run_2026-12-22.json`, tesztekkel mindkét nyelven.
+
+* Előtte séta: 2,01 km, 20:33, átlagpulzus 117, kadencia 115.
+* Futás: 5,07 km, 28:41, átlag 5:39/km, átlagpulzus 157, kadencia 154, 344 kcal, 4424 lépés.
+* Részidők: 1. km 5:25 @140, 2. km 5:09 @165, 3. km 5:44 @160, 4. km 5:56 @158, 5. km 6:01 @164, maradék 0,07 km 0:26 @159.
+* Maxpulzus 198; zónák: Z1 99–118, Z2 119–138, Z3 139–158, Z4 159–178, Z5 179–198.
+* Tervezett: könnyű, 6:30–6:50/km, ≤145 bpm. Előző futás: 4,32 km, 6:28/km, 137 bpm, kadencia 146.
+* Elvárt megállapítások: tempófutás lett könnyű helyett; túl gyors kezdés (2. km); pozitív split és fáradás; a kondíció jobb a vártnál (kb. 50 mp/km-rel gyorsabb, 20 bpm-mel magasabb pulzuson, 5 km-en át); kadencia 146 → 154; a séta jó bemelegítés volt; a hét kemény futásaként számít; a holnapi futás legyen laza vagy séta; kb. +450 kcal mozgás → étrendjavaslat; tipp: lassabb első 2 km.
+
+Elemzés – rugalmasság
+
+* Ne legyenek beégetett számok. Minden küszöb a felhasználó saját zónáiból, profiljából és korábbi adataiból számolódjon (pl. „túl gyors kezdés” = a saját átlagos beosztásához képest), és a küszöbök egy konfigurációs fájlban (JSON) legyenek, felülírhatóan.
+* Személyes alapszint (baseline): minden mutatóhoz az utolsó 4–8 hét hasonló típusú futásaiból/edzéseiből számolt átlag és szórás. A coach ehhez képest mond jót vagy rosszat, nem általános normákhoz.
+* Bármilyen futásra működjön: bármilyen táv és időtartam, könnyű, tempó, intervall (szakaszok automatikus felismerése), hosszú, emelkedős, futópados (GPS nélkül), séta-futás váltakozás, félbehagyott futás.
+* Hiányos adat kezelése: ha nincs pulzus, GPS, kadencia vagy terv, a coach azt elemzi, ami van, és megmondja, mi hiányzik és mit tudna még mondani vele. Soha ne dobjon hibát.
+* Minden elérhető adatról tudjon mondani valamit: tempó, pulzus, zónák, kadencia, lépéshossz, szintkülönbség, részidők, megállások, kalória, napszak, időjárás (ha van), előző napok terhelése, alvás és nyugalmi pulzus (ha van), testsúly, étrend, edzésvolumen, közérzet/puffadás pontszám.
+* Bővíthető szabályrendszer: minden szabály egy önálló modul (azonosító, bemenő adatok, feltétel, súlyosság, szövegsablon), egy regiszterben. Új szabály hozzáadása ne igényelje a többi módosítását.
+* Prioritás: a coach az összes talált megállapítást fontosság szerint rangsorolja, és alapból a 3–6 legfontosabbat mutatja („Több megállapítás” gombbal a többit is).
+* Szöveg: magyar sablonok változatos megfogalmazással, hogy ne legyen mindig ugyanaz a mondat. Minden megállapításnál ott van a „Miért?” rész: mely adat, mihez viszonyítva.
+* Ugyanez a rugalmasság érvényes az edzés-, étrend-, heti és havi elemzésre is.
+* Tesztek: az arany teszteseten túl generált tesztkészlet (különböző típusú, hosszúságú és hiányos adatú futások és edzések), és mindegyikre ellenőrizni, hogy a coach értelmes, ellentmondásmentes jelentést ad.
 
 Edzés utáni összegzés:
 
@@ -161,6 +199,12 @@ Futás:
 * Trendek: heti km, aerob hatékonyság, becsült versenyidők, kadencia, nyugalmi pulzus.
 
 Étrend: makró-kördiagram, napi kalória a célhoz képest (oszlop), súlytrend mozgóátlaggal, és súly kontra kalóriaátlag egy grafikonon.
+Reszponzív felület
+
+* Android: minden képernyő alkalmazkodjon a mérethez és az elforgatáshoz (Compose WindowSizeClass): telefon álló/fekvő, összecsukható, tablet. Nagyobb kijelzőn többoszlopos elrendezés (pl. térkép és grafikon egymás mellett).
+* Windows: az ablak szabadon méretezhető; a csempék és panelek átrendeződnek (keskeny ablakban egy oszlop, szélesben több), a navigációs sáv keskeny módban összecsukódik. Nagy felbontáson és skálázáson (125–200%) is éles legyen.
+* A grafikonok és térképek minden méretben interaktívak (zoom, húzás, koppintás/rámutatás).
+
 Dizájn
 Android: Material 3 (Material You), dinamikus színek a háttérkép alapján, sötét és világos mód, lekerekített kártyák, finom animációk (Compose animációk, átmenetek a képernyők között), nagy, edzés közben is könnyen megnyomható gombok. A futásrögzítő képernyő kontrasztos, napfényben is olvasható.
 Windows-alkalmazás (Windows 11 / Fluent Design):
@@ -248,6 +292,6 @@ Mérföldkövek (ebben a sorrendben, mindegyik után működő, buildelhető ál
 8. Program-generátor és célonkénti fülek (állóképesség, gyorsaság, erő, fogyás), heti alkalmazkodás, mód-váltás.
 9. Étrend: ételadatbázis, napló, receptek, étkezés-sablonok, célok; vonalkód + Open Food Facts, étrendgenerátor, bevásárlólista.
 10. Windows-app: Fluent/Mica felület, tálcán futó szerver, csempés kezdőképernyő, térképek és összehasonlítások, Coach-jelentések, szerkesztők; `.exe` build GitHub Actionsből.
-11. Heti/havi Coach-jelentés, terhelési arány, opcionális AI-magyarázat saját API-kulccsal, „Ma” kezdőképernyő véglegesítése.
+11. Heti/havi Coach-jelentés, terhelési arány, „Ma” kezdőképernyő véglegesítése.
 
 Minden mérföldkő után frissüljön a README, és legyenek egységtesztek az elemző logikára (hatékonyság, drift, rekordok, kalória- és makrószámítás).

@@ -343,7 +343,8 @@ def test_verzio_es_frissites_a_feluleten(win, monkeypatch):
         p.upd.click()
         assert pump(win, lambda: "9.1.0" in p.upd.text(), 5)
         shot(win, "frissites")
-        assert any(b.text() == "Frissítés most" and b.isVisible() for b in win.findChildren(PushButton))
+        b = next(b for b in win.findChildren(PushButton) if b.text() == "Frissítés most" and b.isVisible())
+        assert pump(win, lambda: win.rect().contains(b.mapTo(win, b.rect().bottomRight())), 3), b.mapTo(win, b.rect().bottomRight())
         p.upd.click()
         assert pump(win, lambda: ran and p.upd.isEnabled(), 5) and ran == ["x.exe"]
     finally:

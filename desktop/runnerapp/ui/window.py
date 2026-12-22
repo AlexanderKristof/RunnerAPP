@@ -6,7 +6,7 @@ import sys
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QFileDialog, QLineEdit, QSystemTrayIcon, QTextEdit
-from qfluentwidgets import (Action, FluentIcon as I, FluentWindow, InfoBar, InfoBarPosition, NavigationItemPosition, PushButton, SearchLineEdit,
+from qfluentwidgets import (Action, FluentIcon as I, FluentWindow, InfoBar, InfoBarIcon, InfoBarPosition, NavigationItemPosition, PushButton, SearchLineEdit,
                             SystemThemeListener, SystemTrayMenu, Theme, setTheme, setThemeColor)
 
 from .. import config, update, views
@@ -209,10 +209,11 @@ class MainWindow(FluentWindow):
         background(update.check, done)
 
     def offer_update(self):
-        b = InfoBar.info("Új verzió", f"Megjelent a RunnerAPP {self.new['version']}.", duration=-1, position=InfoBarPosition.TOP_RIGHT, parent=self)
+        b = InfoBar(InfoBarIcon.INFORMATION, "Új verzió", f"Megjelent a RunnerAPP {self.new['version']}.", duration=-1, position=InfoBarPosition.BOTTOM_RIGHT, parent=self)
         x = PushButton("Frissítés most", b)
         x.clicked.connect(lambda: (b.close(), self.run_update()))
         b.addWidget(x)
+        b.show()  # csak a gombbal együtt mérve kerül jó helyre
 
     def run_update(self):
         if self.busy or not self.new:

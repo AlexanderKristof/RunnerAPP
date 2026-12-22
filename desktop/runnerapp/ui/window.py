@@ -209,7 +209,7 @@ class MainWindow(FluentWindow):
         self.stackedWidget.currentChanged.connect(lambda _: self.current().refresh())
         self.bus = Bus()
         self.bus.changed.connect(self.synced)
-        self.wait = QTimer(self, singleShot=True, interval=700)
+        self.wait = QTimer(self, singleShot=True)
         self.wait.timeout.connect(self.soft_refresh)
         st.db.listeners.append(self.bus.changed.emit)
         self.current().refresh()
@@ -279,14 +279,23 @@ class MainWindow(FluentWindow):
     # --- szinkron és idő ---
     def synced(self, tables):
         self.last_sync = f"{dt.datetime.now():%H:%M}"
-        self.wait.start()
+        self.wait.start(700)
+
+    def blocker(self):
+        """Ami miatt most nem szabad frissíteni: nyitott ablak, vagy mező, amelybe az aktuális oldalon épp gépelnek."""
+        w = QApplication.focusWidget()
+        if QApplication.activeModalWidget():
+            return QApplication.activeModalWidget()
+        typing = isinstance(w, (QLineEdit, QAbstractSpinBox, QTextEdit)) and not isinstance(w, SearchLineEdit)  # a kereső szűrése megmarad
+        return w if typing and w.isVisible() and self.current().isAncestorOf(w) else None
 
     def soft_refresh(self):
-        """Frissítés szinkron után; gépelés vagy nyitott ablak közben megvárjuk a végét (a keresőmező nem számít, a szűrés megmarad)."""
-        w = QApplication.focusWidget()
-        if QApplication.activeModalWidget() or (self.isVisible() and isinstance(w, (QLineEdit, QAbstractSpinBox, QTextEdit)) and not isinstance(w, SearchLineEdit) and not getattr(w, "isReadOnly", lambda: False)()):
+        """Frissítés szinkron után; gépelés közben megvárjuk a végét."""
+        if not self.isVisible():
+            return
+        if self.blocker():
             self.wait.start(4000)
-        elif self.isVisible():
+        else:
             self.current().refresh(True)
 
     def new_day(self):

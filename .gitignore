@@ -10,6 +10,9 @@ local.properties
 *.keystore
 .idea/
 .kotlin/
+# a szerver saját beállításai (token); a Coach közös fájljai viszont a repó részei
 config.json
+!shared/coach/config.json
+!shared/testdata/config.json
 *.db
 .DS_Store

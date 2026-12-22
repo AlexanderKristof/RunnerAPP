@@ -2,6 +2,7 @@ package hu.runnerapp.data
 
 import android.content.ContentValues
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -54,6 +55,7 @@ interface AppDao {
     @Query("SELECT * FROM coach_reports WHERE deleted=0 ORDER BY date DESC") fun reports(): Flow<List<CoachReport>>
     @Query("SELECT * FROM coach_reports WHERE id=:id AND deleted=0") fun report(id: String): Flow<CoachReport?>
     @Query("SELECT * FROM advice_log WHERE deleted=0 AND date>=:from") suspend fun adviceLog(from: String): List<AdviceLog>
+    @Query("SELECT * FROM settings WHERE deleted=0 ORDER BY `key`") fun overrides(): Flow<List<SettingRow>>
     @Insert suspend fun addLive(p: LivePoint)
     @Query("SELECT * FROM live_points ORDER BY n") suspend fun live(): List<LivePoint>
     @Query("DELETE FROM live_points") suspend fun clearLive()
@@ -62,8 +64,8 @@ interface AppDao {
 @Database(
     entities = [Equipment::class, Exercise::class, WorkoutTemplate::class, TemplateItem::class, PlanRow::class, WorkoutSession::class, WorkoutSet::class, Run::class, RunPoint::class,
         RunSplit::class, Food::class, Recipe::class, RecipeItem::class, MealTemplate::class, MealTemplateItem::class, FoodLog::class, PlannedMeal::class, Daily::class, ProfileRow::class,
-        Goal::class, GeneratedPlan::class, CoachReport::class, AdviceLog::class, LivePoint::class],
-    version = 1,
+        Goal::class, GeneratedPlan::class, CoachReport::class, AdviceLog::class, SettingRow::class, LivePoint::class],
+    version = 2, autoMigrations = [AutoMigration(1, 2)],
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): AppDao

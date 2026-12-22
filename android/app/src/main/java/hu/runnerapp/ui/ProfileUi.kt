@@ -25,7 +25,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 
-val GOALS = Planner.GOAL_HU.map { (k, v) -> k to v.replaceFirstChar { it.uppercase() } }
+fun goalHu(code: String) = Conf.goal(code).s("name")!!
+fun goals() = Conf.items("goals").map { x -> x.s("code")!! to x.s("name")!!.replaceFirstChar { it.uppercase() } }
 val MODES = listOf("RUN" to "Csak futás", "STRENGTH" to "Csak edzés", "BOTH" to "Futás + edzés")
 private val INJURIES = listOf("térd", "combhajlító", "váll", "hát")
 private val EQ_ORDER = listOf("bodyweight", "dumbbell", "pullup_bar", "dip_bar", "band", "bench", "barbell", "kettlebell", "cable", "machine", "rope", "box", "ab_wheel")
@@ -122,22 +123,22 @@ suspend fun ProfileForm.saveTo(repo: Repo) {
 @Composable
 fun PersonalPart(f: ProfileForm) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     ChipRow(listOf("M" to "Férfi", "F" to "Nő"), { f.sex == it }) { f.sex = it }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { NumField(f.age, "Életkor", Modifier.weight(1f), "év") { f.age = it }; NumField(f.height, "Magasság", Modifier.weight(1f), "cm", true) { f.height = it } }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { NumField(f.weight, "Testsúly", Modifier.weight(1f), "kg", true) { f.weight = it }; NumField(f.fat, "Testzsír", Modifier.weight(1f), "%", true) { f.fat = it } }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { NumField(f.rest, "Nyugalmi pulzus", Modifier.weight(1f)) { f.rest = it }; NumField(f.max, "Maxpulzus", Modifier.weight(1f)) { f.max = it } }
+    Fields({ m -> NumField(f.age, "Életkor", m, "év") { f.age = it } }, { m -> NumField(f.height, "Magasság", m, "cm", true) { f.height = it } })
+    Fields({ m -> NumField(f.weight, "Testsúly", m, "kg", true) { f.weight = it } }, { m -> NumField(f.fat, "Testzsír", m, "%", true) { f.fat = it } })
+    Fields({ m -> NumField(f.rest, "Nyugalmi pulzus", m) { f.rest = it } }, { m -> NumField(f.max, "Maxpulzus", m) { f.max = it } })
     Muted("A testzsír és a pulzusok nem kötelezők. Ha a maxpulzust üresen hagyod, 220 − életkor lesz a becslés, és a futásaidban mért nagyobb érték később felülírja. A nyugalmi pulzussal pontosabbak a zónák.")
 }
 
 @Composable
 fun FitnessPart(f: ProfileForm) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     TextIn(f.history, "Milyen sportokat űztél?") { f.history = it }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { NumField(f.years, "Mióta sportolsz", Modifier.weight(1f), "éve", true) { f.years = it }; NumField(f.weekly, "Edzés hetente", Modifier.weight(1f), "db") { f.weekly = it } }
+    Fields({ m -> NumField(f.years, "Edzésmúlt", m, "év", true) { f.years = it } }, { m -> NumField(f.weekly, "Edzés hetente", m, "db") { f.weekly = it } })
     Text("Legutóbbi futásod", style = MaterialTheme.typography.titleMedium)
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        NumField(f.runKm, "Táv", Modifier.weight(1f), "km", true) { f.runKm = it }
-        OutlinedTextField(f.runTime, { s -> f.runTime = s.filter { it.isDigit() || it == ':' } }, Modifier.weight(1f), label = { Text("Idő (32:30)") }, singleLine = true, shape = MaterialTheme.shapes.small)
-        NumField(f.runHr, "Átlagpulzus", Modifier.weight(1f)) { f.runHr = it }
-    }
+    Fields(
+        { m -> NumField(f.runKm, "Táv", m, "km", true) { f.runKm = it } },
+        { m -> OutlinedTextField(f.runTime, { s -> f.runTime = s.filter { it.isDigit() || it == ':' } }, m, label = { Text("Idő (32:30)") }, singleLine = true, shape = MaterialTheme.shapes.small) },
+        { m -> NumField(f.runHr, "Átlagpulzus", m) { f.runHr = it } },
+    )
     Muted("Ebből becsüljük a tempózónáidat. Ha nincs ilyen, hagyd üresen.")
     Text("Sérülés vagy korlátozás", style = MaterialTheme.typography.titleMedium)
     ChipFlow(INJURIES.map { it to it }, { it in f.injuries }) { if (!f.injuries.remove(it)) f.injuries += it }
@@ -156,7 +157,7 @@ fun EquipmentPart() {
     val scope = rememberCoroutineScope()
     val eq by repo.dao.equipment().collectAsStateWithLifecycle(emptyList())
     Column {
-        eq.sortedBy { EQ_ORDER.indexOf(it.code) }.forEach { e ->
+        eq.sortedBy { e -> EQ_ORDER.indexOf(e.code).let { if (it < 0) EQ_ORDER.size else it } }.forEach { e ->
             var note by remember(e.id) { mutableStateOf(e.note) }
             SwitchRow(e.name, null, e.owned != 0) { on -> scope.launch { repo.save(e.copy(owned = if (on) 1 else 0, note = note)) } }
             if (e.owned != 0 && e.code !in setOf("bodyweight", "pullup_bar", "dip_bar", "bench", "box", "rope", "ab_wheel")) {
@@ -172,12 +173,12 @@ fun GoalPart(f: ProfileForm) = Column(verticalArrangement = Arrangement.spacedBy
     Text("Mód", style = MaterialTheme.typography.titleMedium)
     ChipFlow(MODES, { f.mode == it }) { f.mode = it }
     Text("Elsődleges cél", style = MaterialTheme.typography.titleMedium)
-    ChipFlow(GOALS, { f.primary == it }) { f.primary = it }
+    ChipFlow(goals(), { f.primary == it }) { f.primary = it }
     Text("További célok", style = MaterialTheme.typography.titleMedium)
-    ChipFlow(GOALS.filter { it.first != f.primary }, { it in f.secondary }) { if (!f.secondary.remove(it)) f.secondary += it }
-    if (f.primary == "race" || "race" in f.secondary) {
+    ChipFlow(goals().filter { it.first != f.primary }, { it in f.secondary }) { if (!f.secondary.remove(it)) f.secondary += it }
+    if ((f.secondary + f.primary).any { Conf.goal(it).b("quality") }) {
         Text("Célverseny", style = MaterialTheme.typography.titleMedium)
-        ChipRow(listOf("5" to "5 km", "10" to "10 km", "21,1" to "félmaraton"), { f.evKm == it }) { f.evKm = it }
+        ChipRow(distances("predict").map { (_, l, m) -> num(m / 1000, 1) to l }, { f.evKm == it }) { f.evKm = it }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             DateButton(f.evDate, "Dátum", Modifier.weight(1f)) { f.evDate = it }
             OutlinedTextField(f.evTime, { s -> f.evTime = s.filter { it.isDigit() || it == ':' } }, Modifier.weight(1f), label = { Text("Célidő") }, singleLine = true, shape = MaterialTheme.shapes.small)
@@ -193,8 +194,8 @@ fun TargetsPart(f: ProfileForm) = Column(verticalArrangement = Arrangement.space
         if (it && t != null) { f.kTrain = "${t.kcalTrain}"; f.kRest = "${t.kcalRest}"; f.prot = "${t.proteinG}"; f.carb = "${t.carbsG}"; f.fatG = "${t.fatG}" }
     }
     if (f.manual) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { NumField(f.kTrain, "Edzésnap", Modifier.weight(1f), "kcal") { f.kTrain = it }; NumField(f.kRest, "Pihenőnap", Modifier.weight(1f), "kcal") { f.kRest = it } }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { NumField(f.prot, "Fehérje", Modifier.weight(1f), "g") { f.prot = it }; NumField(f.carb, "Szénhidrát", Modifier.weight(1f), "g") { f.carb = it }; NumField(f.fatG, "Zsír", Modifier.weight(1f), "g") { f.fatG = it } }
+        Fields({ m -> NumField(f.kTrain, "Edzésnap", m, "kcal") { f.kTrain = it } }, { m -> NumField(f.kRest, "Pihenőnap", m, "kcal") { f.kRest = it } })
+        Fields({ m -> NumField(f.prot, "Fehérje", m, "g") { f.prot = it } }, { m -> NumField(f.carb, "Szénhidrát", m, "g") { f.carb = it } }, { m -> NumField(f.fatG, "Zsír", m, "g") { f.fatG = it } })
     } else if (t != null) {
         StatGrid(listOf("${t.kcalTrain}" to "kcal edzésnapon", "${t.kcalRest}" to "kcal pihenőnapon", "${t.proteinG} g" to "fehérje", "${t.carbsG} g" to "szénhidrát", "${t.fatG} g" to "zsír", "${t.tdee}" to "kcal napi felhasználás"))
         Muted("Mifflin–St Jeor-alapanyagcsere (${t.bmr} kcal) × aktivitás, a célodhoz igazítva.")
@@ -226,7 +227,7 @@ fun Onboarding(onDone: () -> Unit) {
     fun check(): String? = when (step) { 1 -> f.personalError(); 2 -> f.runError(); 3 -> f.daysError(); else -> null }
     androidx.activity.compose.BackHandler(step > 0) { step--; error = null }
     Scaffold(bottomBar = {
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = 640.dp).navigationBarsPadding().imePadding().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (step > 0) TextButton({ step--; error = null }, Modifier.height(56.dp)) { Text("Vissza") }
             BigButton(if (step == 0) "Elfogadom, kezdjük" else if (step == titles.lastIndex) "Terv készítése" else "Tovább", Modifier.weight(1f), if (step == titles.lastIndex) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.ArrowForward, !busy) {
                 error = check()
@@ -234,7 +235,7 @@ fun Onboarding(onDone: () -> Unit) {
             }
         }
     }) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad)) {
+        Column(Modifier.fillMaxSize().padding(pad).wrapContentWidth().widthIn(max = 640.dp)) {
             LinearProgressIndicator({ (step + 1f) / titles.size }, Modifier.fillMaxWidth().padding(20.dp, 16.dp))
             AnimatedContent(step, transitionSpec = { val d = if (targetState > initialState) 1 else -1; slideInHorizontally { it * d } togetherWith slideOutHorizontally { -it * d } }, label = "lépés") { s ->
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {

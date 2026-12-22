@@ -28,7 +28,7 @@ class RunScreensTest {
 
     @Test @Config(qualifiers = "w412dp-h4600dp-xhdpi") fun `futas reszletek`() {
         runBlocking { Demo.onboard(testApp); Demo.runs(testApp) }
-        open("run/${lastRun().id}"); wait("Coach-jelentés"); wait("Km-részidők"); wait("Ugyanezen"); rule.waitUntil(20000) { rule.onAllNodesWithText("Keresés…").fetchSemanticsNodes().isEmpty() }
+        open("run/${lastRun().id}"); wait("Számok"); wait("Km-részidők"); wait("Ugyanezen"); rule.waitUntil(20000) { rule.onAllNodesWithText("Keresés…").fetchSemanticsNodes().isEmpty() }
         shot("run")
     }
 
@@ -49,6 +49,18 @@ class RunScreensTest {
         runBlocking { testApp.recorder.discard() }
     }
 
+    @Test @Config(qualifiers = "w800dp-h360dp-land-xhdpi") fun `elo futas fekve`() {
+        runBlocking {
+            Demo.onboard(testApp)
+            testApp.recorder.start(0)
+            Demo.track(2.4, 400.0, 140.0, 3).forEach { testApp.recorder.add(Fix((it.t * 1000).toLong(), it.lat, it.lon, 6.0, it.alt)) }
+        }
+        open("record"); wait("átlagtempó"); shot("live_land")
+        val map = rule.onNodeWithTag("térkép").fetchSemanticsNode().boundsInRoot; val km = rule.onNodeWithText("km").fetchSemanticsNode().boundsInRoot; val stop = rule.onNodeWithContentDescription("Szünet").fetchSemanticsNode().boundsInRoot
+        assertTrue("$map $km $stop", map.right <= km.left && km.bottom < stop.top && stop.bottom <= 720)
+        runBlocking { testApp.recorder.discard() }
+    }
+
     @Test @Config(qualifiers = "w412dp-h2400dp-xhdpi") fun `seta kulon a futasoktol`() {
         runBlocking {
             Demo.onboard(testApp); Demo.runs(testApp)
@@ -60,7 +72,7 @@ class RunScreensTest {
             assertNull(parse<RunReport>(testApp.repo.dao.report(uid("report", "RUN:seta")).first()!!.findings)!!.next)
         }
         assertEquals("WALK", hu.runnerapp.health.Health.runType(79)); assertEquals("EASY", hu.runnerapp.health.Health.runType(56)); assertNull(hu.runnerapp.health.Health.runType(8))
-        open("run/seta"); wait("5,9 km/h"); wait("Jó aktív pihenő"); shot("walk")
+        open("run/seta"); wait("5,9 km/h"); wait("Számok"); shot("walk")
     }
 
     @Test @Config(qualifiers = "w412dp-h2400dp-xhdpi") fun `seta a listaban`() {

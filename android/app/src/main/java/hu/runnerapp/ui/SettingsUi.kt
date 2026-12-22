@@ -63,6 +63,7 @@ fun SettingsScreen() {
                 SwitchRow("Automatikus szünet", "Ha megállsz, például a lámpánál", p.autoPause) { v -> app.settings.update { it.copy(autoPause = v) } }
             }
         }
+        item { val nav = LocalNav.current; Tile(title = "Testreszabás", onClick = { nav.navigate("custom") }) { Muted("Futástípusok, étkezések, célok, zónák, távok és a Coach minden határértéke.") } }
         item { Tile(title = "Megjelenés") { ChipRow(listOf("auto" to "Rendszer szerint", "light" to "Világos", "dark" to "Sötét"), { p.theme == it }) { v -> app.settings.update { it.copy(theme = v) } } } }
         item { Tile(title = "Névjegy") { Muted(DISCLAIMER); Muted("Térképadatok: © OpenStreetMap közreműködői (ODbL). Termékadatok: Open Food Facts (ODbL).") } }
     }

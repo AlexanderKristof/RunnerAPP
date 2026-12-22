@@ -1,38 +1,34 @@
 package hu.runnerapp.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Error
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import hu.runnerapp.App
-import hu.runnerapp.core.Finding
 import hu.runnerapp.core.num
 import hu.runnerapp.data.Repo
 import java.time.LocalDate
@@ -60,8 +56,9 @@ fun relDate(iso: String): String = when (iso.take(10)) {
     else -> huDate(iso, true)
 }
 
+/** side: ha van, széles ablakban a tartalom mellett, rögzítve látszik. */
 @Composable
-fun Screen(title: String, back: Boolean = true, actions: @Composable RowScope.() -> Unit = {}, fab: @Composable () -> Unit = {}, bottom: @Composable () -> Unit = {}, content: LazyListScope.() -> Unit) {
+fun Screen(title: String, back: Boolean = true, actions: @Composable RowScope.() -> Unit = {}, fab: @Composable () -> Unit = {}, bottom: @Composable () -> Unit = {}, state: LazyStaggeredGridState = rememberLazyStaggeredGridState(), side: (@Composable ColumnScope.() -> Unit)? = null, content: Cells.() -> Unit) {
     val nav = LocalNav.current
     Scaffold(
         contentWindowInsets = WindowInsets.statusBars, containerColor = MaterialTheme.colorScheme.surface, floatingActionButton = fab, bottomBar = bottom,
@@ -72,7 +69,13 @@ fun Screen(title: String, back: Boolean = true, actions: @Composable RowScope.()
                 actions()
             }
         },
-    ) { p -> LazyColumn(Modifier.fillMaxSize().padding(p).imePadding(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content) }
+    ) { p ->
+        Row(Modifier.fillMaxSize().padding(p).imePadding()) {
+            // a rögzített bal hasáb (pl. térkép) mellett a többi kártya görgethető
+            if (side != null) Column(Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp, bottom = 12.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(8.dp), content = side)
+            CardGrid(Modifier.weight(1f), state, content = content)
+        }
+    }
 }
 
 /** Alap kártya. */
@@ -98,8 +101,21 @@ fun Stat(value: String, label: String, modifier: Modifier = Modifier, big: Boole
 }
 
 @Composable
-fun StatGrid(items: List<Pair<String, String>>, columns: Int = 3) = Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-    items.chunked(columns).forEach { row -> Row(Modifier.fillMaxWidth()) { row.forEach { (v, l) -> Stat(v, l, Modifier.weight(1f)) }; repeat(columns - row.size) { Spacer(Modifier.weight(1f)) } } }
+fun StatGrid(items: List<Pair<String, String>>, columns: Int = 3) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    // keskeny kártyán vagy nagy betűvel kevesebb oszlop, hogy egy szám se vágódjon le
+    val measure = rememberTextMeasurer(); val style = MaterialTheme.typography.titleLarge; val room = constraints.maxWidth; val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
+    val widest = remember(items, style, measure) { items.maxOfOrNull { measure.measure(it.first, style, maxLines = 1, softWrap = false).size.width } ?: 0 }
+    val n = (room / (widest + gap).coerceAtLeast(1)).coerceIn(1, columns)
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        items.chunked(n).forEach { row -> Row(Modifier.fillMaxWidth()) { row.forEach { (v, l) -> Stat(v, l, Modifier.weight(1f)) }; repeat(n - row.size) { Spacer(Modifier.weight(1f)) } } }
+    }
+}
+
+/** Beviteli mezők egymás mellett; ha nem férnek el, több sorba törnek. */
+@Composable
+fun Fields(vararg fields: @Composable (Modifier) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val n = ((maxWidth.value + 12) / (130 * LocalDensity.current.fontScale + 12)).toInt().coerceIn(1, fields.size)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { fields.toList().chunked(n).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { row.forEach { it(Modifier.weight(1f)) } } } }
 }
 
 @Composable
@@ -119,7 +135,7 @@ fun BigButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = 
 }
 
 /** Szöveg → szám; vesszőt és pontot is elfogad. */
-fun String.dbl(): Double? = trim().replace(',', '.').toDoubleOrNull()
+fun String.dbl(): Double? = filterNot { it.isWhitespace() }.replace(',', '.').toDoubleOrNull()
 
 @Composable
 fun NumField(value: String, label: String, modifier: Modifier = Modifier, suffix: String? = null, decimal: Boolean = false, onChange: (String) -> Unit) =
@@ -151,23 +167,6 @@ fun Progress(label: String, value: Double, goal: Double, unit: String, color: Co
     LinearProgressIndicator({ if (goal > 0) (value / goal).coerceIn(0.0, 1.0).toFloat() else 0f }, Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), color, MaterialTheme.colorScheme.surfaceContainerHighest, gapSize = 0.dp, drawStopIndicator = {})
 }
 
-/** Coach-megállapítás; megérintve látszik, miből következik. */
-@Composable
-fun FindingRow(f: Finding, startOpen: Boolean = false) {
-    var open by rememberSaveable(f.text) { mutableStateOf(startOpen) }
-    val d = LocalData.current
-    val (icon, c) = when (f.severity) { "good" -> Icons.Rounded.CheckCircle to d.good; "warn" -> Icons.Rounded.Warning to d.warn; "alert" -> Icons.Rounded.Error to d.alert; else -> Icons.Rounded.Info to d.blue }
-    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { open = !open }.padding(vertical = 4.dp)) {
-        Icon(icon, when (f.severity) { "good" -> "Jó"; "warn" -> "Figyelem"; "alert" -> "Fontos"; else -> "Infó" }, Modifier.padding(top = 1.dp).size(22.dp), tint = c)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(f.text, style = MaterialTheme.typography.bodyLarge)
-            AnimatedVisibility(open) { Column(Modifier.padding(top = 6.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(10.dp).fillMaxWidth()) { Muted(f.why) } }
-            if (!open) Text("Miért?", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        }
-    }
-}
-
 @Composable
 fun Empty(icon: ImageVector, title: String, text: String, action: String? = null, onClick: () -> Unit = {}) =
     Column(Modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -188,8 +187,8 @@ fun LegendItem(c: Color, text: String) = Row(verticalAlignment = Alignment.Cente
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-fun Sheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) =
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content) }
+fun Sheet(onDismiss: () -> Unit, scroll: Boolean = true, content: @Composable ColumnScope.() -> Unit) =
+    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { Column(Modifier.fillMaxWidth().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content) }
 
 /** Dátumválasztó gomb. */
 @Composable

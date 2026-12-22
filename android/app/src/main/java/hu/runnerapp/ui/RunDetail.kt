@@ -1,8 +1,11 @@
 package hu.runnerapp.ui
 
 import android.content.Intent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -12,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,16 +70,50 @@ private fun coloring(mode: String, r: RunSeries, bounds: List<Int>, d: DataColor
 fun RunScreen(id: String) {
     val app = app(); val repo = app.repo; val nav = LocalNav.current; val snack = LocalSnack.current; val scope = rememberCoroutineScope(); val ctx = LocalContext.current; val d = LocalData.current
     val run by repo.dao.run(id).collectAsStateWithLifecycle(null)
-    val rep by repo.dao.report(uid("report", "RUN:$id")).collectAsStateWithLifecycle(null)
-    val view by produceState<RunView?>(null, run) { value = repo.runView(id) }
+    var fresh by remember { mutableIntStateOf(0) }
+    val view by produceState<RunView?>(null, run, fresh, LocalConfig.current) { value = repo.runView(id) }
     val snap = rememberSnapshot()
     val r = run; val v = view
     val ser = remember(v?.points) { v?.points?.takeIf { it.size >= 2 }?.let { RunSeries(it) } }
     var cur by remember { mutableStateOf<Int?>(null) }
     var mode by remember { mutableStateOf("pace") }; var byKm by remember { mutableStateOf(true) }; var play by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }; var edit by remember { mutableStateOf(false) }; var ask by remember { mutableStateOf(false) }
+    var seg by remember { mutableStateOf<At?>(null) }
+    val list = rememberLazyStaggeredGridState(); val size = windowSize(); val two = size.twoPane && ser != null
+    /** A megállapításhoz tartozó szakasz kijelölése a térképen, a grafikonokon és a részidőknél. */
+    fun show(a: At) { play = false; seg = a; ser?.let { cur = it.idx(a.fromS / 60, false) }; if (!two) scope.launch { list.animateScrollToItem(0) } }
     LaunchedEffect(play) { while (play && ser != null) { val n = (cur ?: 0) + max(1, ser.pts.size / 400); if (n >= ser.pts.size) { play = false; cur = ser.pts.lastIndex } else cur = n; delay(50) } }
-    Screen(r?.let { typeHu(it.run_type) }.orEmpty(), actions = {
+    val bounds = snap?.bounds ?: Profile.hrBounds(Conf.n("default_max_hr"), null)
+    @Composable fun mapPart(fill: ColumnScope?) {
+        if (ser == null || r == null || v == null) return
+        val m = v.metrics
+        val (col, legend) = remember(ser, mode, bounds, d) { coloring(mode, ser, bounds, d) }
+        val lines = remember(ser, mode, bounds, d) { stretches(ser.pts, col) }
+        val marks = remember(ser) { (1..(m.distanceM / 1000).toInt()).map { k -> Mark(ser.pts[ser.idx(k.toDouble(), true)], "$k", Color(0xFF333333)) } }
+        fun km(k: Int?) = if (k == null) null else ser.pts.subList(ser.idx(k - 1.0, true), ser.idx(k.toDouble(), true) + 1)
+        val mark = seg?.let { a -> ser.pts.subList(ser.idx(a.fromS / 60, false), ser.idx(a.toS / 60, false) + 1).takeIf { it.size > 1 } }
+        val sel = MaterialTheme.colorScheme.tertiary
+        val under = remember(ser, d, seg, sel) { if (mark != null) listOf(Stretch(mark, sel)) else listOfNotNull(km(m.fastestKm)?.let { Stretch(it, d.good) }, km(m.slowestKm.takeIf { it != m.fastestKm })?.let { Stretch(it, d.warn) }) }
+        val body: @Composable () -> Unit = {
+            RouteMap((if (fill != null) with(fill) { Modifier.weight(1f) } else Modifier.height(if (size.short) 240.dp else 340.dp)).fillMaxWidth().clip(MaterialTheme.shapes.medium).testTag("térkép"), lines, ser.pts, under, marks, cur?.let { ser.pts.getOrNull(it) }) { cur = it }
+            ChipRow(listOfNotNull("pace" to "Tempó", if (r.avg_hr != null) "hr" to "Pulzus" else null, if (r.avg_cadence != null) "cad" to "Kadencia" else null, if (ser.grade.any { it != null }) "grade" to "Emelkedés" else null), { mode == it }) { mode = it }
+            @OptIn(ExperimentalLayoutApi::class) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) { legend.forEach { (c, t) -> LegendItem(c, t) }; if (mark != null) LegendItem(sel, "kijelölt szakasz") else if (under.size == 2) { LegendItem(d.good, "leggyorsabb km"); LegendItem(d.warn, "leglassabb km") } }
+        }
+        if (fill != null) body() else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { body() }
+    }
+    @Composable fun playPart() {
+        if (ser == null) return
+        Tile {
+            val i = cur ?: 0; val p = ser.pts[i]
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ if (!play && (cur ?: 0) >= ser.pts.lastIndex) cur = 0; play = !play }) { Icon(if (play) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (play) "Megállítás" else "Visszajátszás") }
+                Slider(i.toFloat(), { cur = it.toInt() }, Modifier.weight(1f), valueRange = 0f..ser.pts.lastIndex.toFloat())
+            }
+            seg?.let { a -> Row(verticalAlignment = Alignment.CenterVertically) { val x = ser.idx(a.fromS / 60, false); val y = ser.idx(a.toS / 60, false); Text("Kijelölve: ${num(ser.s.d[x] / 1000, 2)}–${num(ser.s.d[y] / 1000, 2)} km", Modifier.weight(1f)); TextButton({ seg = null }) { Text("Kijelölés törlése") } } }
+            StatGrid(listOf("${num(ser.s.d[i] / 1000, 2)} km" to clock(ser.s.at[i]), (ser.pace[i]?.let { pace(it) } ?: "–") to "tempó", (p.hr?.let { num(it, 0) } ?: "–") to "pulzus", (p.cad?.let { num(it, 0) } ?: "–") to "kadencia"), 4)
+        }
+    }
+    Screen(r?.let { typeHu(it.run_type) }.orEmpty(), state = list, side = if (two && r != null && v != null) ({ mapPart(this); if (!size.short) playPart() }) else null, actions = {
         IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "További műveletek") }
         DropdownMenu(menu, { menu = false }) {
             DropdownMenuItem({ Text("Típus és megjegyzés") }, { menu = false; edit = true })
@@ -89,31 +127,15 @@ fun RunScreen(id: String) {
         }
     }) {
         if (r == null || v == null) return@Screen
-        val m = v.metrics; val bounds = snap?.bounds ?: listOf(105, 125, 145, 162, 180, 198)
-        item { Muted(huStamp(r.start_time) + if (r.note.isNotEmpty()) " · ${r.note}" else "") }
+        val m = v.metrics
+        wide { Muted(huStamp(r.start_time) + if (r.note.isNotEmpty()) " · ${r.note}" else "") }
         if (ser != null) {
-            item {
-                val (col, legend) = remember(ser, mode, bounds, d) { coloring(mode, ser, bounds, d) }
-                val lines = remember(ser, mode, bounds, d) { stretches(ser.pts, col) }
-                val marks = remember(ser) { (1..(m.distanceM / 1000).toInt()).map { k -> Mark(ser.pts[ser.idx(k.toDouble(), true)], "$k", Color(0xFF333333)) } }
-                fun km(k: Int?) = if (k == null) null else ser.pts.subList(ser.idx(k - 1.0, true), ser.idx(k.toDouble(), true) + 1)
-                val under = remember(ser, d) { listOfNotNull(km(m.fastestKm)?.let { Stretch(it, d.good) }, km(m.slowestKm.takeIf { it != m.fastestKm })?.let { Stretch(it, d.warn) }) }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RouteMap(Modifier.fillMaxWidth().height(340.dp).clip(MaterialTheme.shapes.medium), lines, ser.pts, under, marks, cur?.let { ser.pts.getOrNull(it) }) { cur = it }
-                    ChipRow(listOfNotNull("pace" to "Tempó", if (r.avg_hr != null) "hr" to "Pulzus" else null, if (r.avg_cadence != null) "cad" to "Kadencia" else null, if (ser.grade.any { it != null }) "grade" to "Emelkedés" else null), { mode == it }) { mode = it }
-                    @OptIn(ExperimentalLayoutApi::class) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) { legend.forEach { (c, t) -> LegendItem(c, t) }; if (under.size == 2) { LegendItem(d.good, "leggyorsabb km"); LegendItem(d.warn, "leglassabb km") } }
-                }
-            }
-            item {
-                Tile {
-                    val i = cur ?: 0; val p = ser.pts[i]
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton({ if (!play && (cur ?: 0) >= ser.pts.lastIndex) cur = 0; play = !play }) { Icon(if (play) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (play) "Megállítás" else "Visszajátszás") }
-                        Slider(i.toFloat(), { cur = it.toInt() }, Modifier.weight(1f), valueRange = 0f..ser.pts.lastIndex.toFloat())
-                    }
-                    StatGrid(listOf("${num(ser.s.d[i] / 1000, 2)} km" to clock(ser.s.at[i]), (ser.pace[i]?.let { pace(it) } ?: "–") to "tempó", (p.hr?.let { num(it, 0) } ?: "–") to "pulzus", (p.cad?.let { num(it, 0) } ?: "–") to "kadencia"), 4)
-                }
-            }
+            if (!two) { item { mapPart(null) }; item { playPart() } }
+        }
+        item { val ch = v.report.change
+            ReportTile(v.report.title, v.report.numbers, v.report.findings, onShow = if (ser != null) ::show else null, week = if (ch == null || ch.date < today()) null else ({
+                FilledTonalButton({ scope.launch { repo.applyChange(id)?.let { snack("A terv átírva: ${huDate(it, true)}."); fresh++ } } }) { Text("Terv átírása: ${huDate(ch.date)} ${typeHu(ch.toType).lowercase()}") }
+            }))
         }
         item {
             Tile {
@@ -124,20 +146,17 @@ fun RunScreen(id: String) {
                 if (r.source == "HEALTH_CONNECT" && ser == null) RoutePart(r)
             }
         }
-        parse<RunReport>(rep?.findings)?.let { rr ->
-            item { Tile(title = "Coach-jelentés") { rr.findings.forEach { FindingRow(it) } } }
-            rr.next?.let { nx -> item { Tile(title = "Következő futás", color = MaterialTheme.colorScheme.primaryContainer) { Text(nx.text, style = MaterialTheme.typography.bodyLarge); Text(nx.why, style = MaterialTheme.typography.bodyMedium) } } }
-        }
         if (ser != null) item {
             Tile(title = "Grafikonok", trailing = { ChipRow(listOf(true to "Táv", false to "Idő"), { byKm == it }) { byKm = it } }) {
                 val xf: (Double) -> String = { if (byKm) "${num(it, 2)} km" else "${num(it, 0)} p" }
                 val set: (Double?) -> Unit = { x -> play = false; cur = x?.let { ser.idx(it, byKm) } }
                 val c = cur?.let { ser.x(it, byKm) }
+                val band = seg?.let { ser.x(ser.idx(it.fromS / 60, false), byKm) to ser.x(ser.idx(it.toS / 60, false), byKm) }
                 val pl = remember(ser, byKm) { ser.line(byKm) { ser.pace[it]?.coerceAtMost(ser.slowCap) } }
-                LineChart(listOf(Line("Tempó", pl, d.pace)), title = "Tempó", yFmt = { pace(it) }, seconds = true, invertY = true, xFmt = xf, cursor = c, onCursor = set, unit = " /km")
-                if (r.avg_hr != null) LineChart(listOf(Line("Pulzus", remember(ser, byKm) { ser.line(byKm) { ser.pts[it].hr } }, d.hr)), title = "Pulzus", xFmt = xf, cursor = c, onCursor = set, unit = " bpm")
-                if (r.avg_cadence != null) LineChart(listOf(Line("Kadencia", remember(ser, byKm) { ser.line(byKm) { ser.pts[it].cad } }, d.cadence)), title = "Kadencia", height = 120.dp, xFmt = xf, cursor = c, onCursor = set, unit = " lépés/perc")
-                if (ser.pts.any { it.alt != null }) LineChart(listOf(Line("Magasság", remember(ser, byKm) { ser.line(byKm) { ser.pts[it].alt } }, MaterialTheme.colorScheme.outline, area = true)), title = "Magasság", height = 110.dp, xFmt = xf, cursor = c, onCursor = set, unit = " m")
+                LineChart(listOf(Line("Tempó", pl, d.pace)), title = "Tempó", yFmt = { pace(it) }, seconds = true, invertY = true, xFmt = xf, cursor = c, onCursor = set, band = band, unit = " /km")
+                if (r.avg_hr != null) LineChart(listOf(Line("Pulzus", remember(ser, byKm) { ser.line(byKm) { ser.pts[it].hr } }, d.hr)), title = "Pulzus", xFmt = xf, cursor = c, onCursor = set, band = band, unit = " bpm")
+                if (r.avg_cadence != null) LineChart(listOf(Line("Kadencia", remember(ser, byKm) { ser.line(byKm) { ser.pts[it].cad } }, d.cadence)), title = "Kadencia", height = 120.dp, xFmt = xf, cursor = c, onCursor = set, band = band, unit = " lépés/perc")
+                if (ser.pts.any { it.alt != null }) LineChart(listOf(Line("Magasság", remember(ser, byKm) { ser.line(byKm) { ser.pts[it].alt } }, MaterialTheme.colorScheme.outline, area = true)), title = "Magasság", height = 110.dp, xFmt = xf, cursor = c, onCursor = set, band = band, unit = " m")
                 Muted("Húzd az ujjad a grafikonon, vagy koppints a térképre: a pont mindenhol együtt mozog. Két ujjal nagyíthatsz.")
             }
         }
@@ -145,9 +164,9 @@ fun RunScreen(id: String) {
         if (m.splits.isNotEmpty()) item {
             Tile(title = "Km-részidők") {
                 val full = m.splits.filter { it.distanceM >= 999 }
-                if (full.size > 1) BarChart(full.map { "${it.km}" to it.pace }, title = "Tempó kilométerenként", fmt = { pace(it) }, floor = floor(full.minOf { it.pace } * 0.85), colors = full.map { if (it.km == m.fastestKm) d.good else if (it.km == m.slowestKm) d.warn else d.pace }, detail = { i -> "${full[i].km}. km: ${pace(full[i].pace)} /km" })
+                if (full.size > 1) BarChart(full.map { "${it.km}" to it.pace }, title = "Tempó kilométerenként", fmt = { pace(it) }, floor = floor(full.minOf { it.pace } * 0.85), colors = full.map { if (it.km == m.fastestKm) d.good else if (it.km == m.slowestKm) d.warn else d.pace }, selected = full.indexOfFirst { it.km == seg?.km?.toInt() }.takeIf { it >= 0 }, onSelect = if (ser == null) null else ({ i -> val k = full[i].km; show(At(k.toDouble(), ser.s.at[ser.idx(k - 1.0, true)], ser.s.at[ser.idx(k.toDouble(), true)])) }), detail = { i -> "${full[i].km}. km: ${pace(full[i].pace)} /km" })
                 Row { listOf("km", "tempó", "pulzus", "kadencia").forEach { Text(it, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-                m.splits.forEach { s -> Row { Text(if (s.distanceM >= 999) "${s.km}" else num(s.distanceM / 1000, 2), Modifier.weight(1f)); Text(pace(s.pace) + if (s.km == m.fastestKm) " ▲" else if (s.km == m.slowestKm) " ▼" else "", Modifier.weight(1f)); Text(s.avgHr?.let { num(it, 0) } ?: "–", Modifier.weight(1f)); Text(s.avgCadence?.let { num(it, 0) } ?: "–", Modifier.weight(1f)) } }
+                m.splits.forEach { s -> Row(if (s.km == seg?.km?.toInt()) Modifier.background(MaterialTheme.colorScheme.tertiaryContainer) else Modifier) { Text(if (s.distanceM >= 999) "${s.km}" else num(s.distanceM / 1000, 2), Modifier.weight(1f)); Text(pace(s.pace) + if (s.km == m.fastestKm) " ▲" else if (s.km == m.slowestKm) " ▼" else "", Modifier.weight(1f)); Text(s.avgHr?.let { num(it, 0) } ?: "–", Modifier.weight(1f)); Text(s.avgCadence?.let { num(it, 0) } ?: "–", Modifier.weight(1f)) } }
             }
         }
         if (ser != null) item {
@@ -157,12 +176,12 @@ fun RunScreen(id: String) {
             }
         }
         val slow = m.segments.filter { it.kind != "run" && !r.walk }
-        if (slow.isNotEmpty()) item { Tile(title = "Séta és megállás") { Text("Séta: ${clock(m.walkS)}, állás: ${clock(m.standS)}"); slow.take(8).forEach { s -> ListRow(if (s.kind == "walk") "Séta" else "Állás", "${clock(s.startS)}-nál, ${clock(s.endS - s.startS)} hosszan", trailing = { Text("${num(s.distanceM, 0)} m") }) { ser?.let { x -> cur = x.idx(s.startS / 60, false) } } } } }
+        if (slow.isNotEmpty()) item { Tile(title = "Séta és megállás") { Text("Séta: ${clock(m.walkS)}, állás: ${clock(m.standS)}"); slow.take(8).forEach { s -> ListRow(if (s.kind == "walk") "Séta" else "Állás", "${clock(s.startS)}-nál, ${clock(s.endS - s.startS)} hosszan", trailing = { Text("${num(s.distanceM, 0)} m") }) { show(At(fromS = s.startS, toS = s.endS)) } } } }
         item { SameRoute(r, ser?.pts) }
     }
     if (edit && r != null) Sheet({ edit = false }) {
         var t by remember { mutableStateOf(r.run_type) }; var n by remember { mutableStateOf(r.note) }
-        Text("Típus", style = MaterialTheme.typography.titleLarge); ChipFlow(RUN_TYPES.map { it to typeHu(it) }, { t == it }) { t = it }; TextIn(n, "Megjegyzés") { n = it }
+        Text("Típus", style = MaterialTheme.typography.titleLarge); ChipFlow(runTypes().map { it to typeHu(it) }, { t == it }) { t = it }; TextIn(n, "Megjegyzés") { n = it }
         BigButton("Mentés") { scope.launch { repo.save(r.copy(run_type = t, note = n)); repo.processRun(r.id); edit = false } }
     }
     if (ask && r != null) Confirm("Törlöd ezt az edzést?", "Az útvonal és az elemzés is törlődik, a PC-ről is.", "Törlés", { ask = false }) { scope.launch { repo.deleteRun(r); snack("Törölve."); nav.popBackStack() } }
@@ -216,9 +235,9 @@ fun CompareScreen(id: String, first: String?) {
                 Row { listOf("" to 1.6f, "ez" to 1f, "másik" to 1f, "eltérés" to 1f).forEach { (t, w) -> Text(t, Modifier.weight(w), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
                 row("Tempó", p.avgPace, q.avgPace) { pace(it) }; row("Pulzus", p.avgHr, q.avgHr) { num(it, 0) }; row("Kadencia", p.avgCadence, q.avgCadence) { num(it, 0) }; row("Lépéshossz", p.strideM, q.strideM) { "${num(it, 2)} m" }
                 row("Z2-tempó", p.z2Pace, q.z2Pace) { pace(it) }; row("Pulzusdrift", p.decoupling, q.decoupling) { "${num(it)}%" }; row("Emelkedés", p.elevationGainM, q.elevationGainM) { "${num(it, 0)} m" }
-                listOf("1000" to "Legjobb 1 km", "5000" to "Legjobb 5 km", "10000" to "Legjobb 10 km").forEach { (k, l) -> row(l, p.bestEfforts[k], q.bestEfforts[k]) { clock(it) } }
+                distances("record").forEach { (k, l) -> row("Legjobb $l", p.bestEfforts[k], q.bestEfforts[k]) { clock(it) } }
             }
         }
     }
-    if (pick) Sheet({ pick = false }) { Text("Melyikkel vessük össze?", style = MaterialTheme.typography.titleLarge); androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxHeight(0.7f)) { items(runs.filter { it.id != id }) { RunRow(it) { other = it.id; pick = false } } } }
+    if (pick) Sheet({ pick = false }, false) { Text("Melyikkel vessük össze?", style = MaterialTheme.typography.titleLarge); androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxHeight(0.7f)) { items(runs.filter { it.id != id }) { RunRow(it) { other = it.id; pick = false } } } }
 }

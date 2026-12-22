@@ -308,6 +308,14 @@ data class AdviceLog(
     override var updated_at: String = "", override var deleted: Int = 0, override var dirty: Int = 0,
 ) : Row
 
+@Entity(tableName = "settings")
+data class SettingRow(
+    @PrimaryKey override val id: String = UUID.randomUUID().toString(),
+    val key: String = "",
+    val value: String = "",
+    override var updated_at: String = "", override var deleted: Int = 0, override var dirty: Int = 0,
+) : Row
+
 @Dao
 interface UpsertDao {
     @Upsert suspend fun put(r: Equipment)
@@ -333,6 +341,7 @@ interface UpsertDao {
     @Upsert suspend fun put(r: GeneratedPlan)
     @Upsert suspend fun put(r: CoachReport)
     @Upsert suspend fun put(r: AdviceLog)
+    @Upsert suspend fun put(r: SettingRow)
 }
 
 suspend fun UpsertDao.putAny(r: Row) = when (r) {
@@ -359,7 +368,8 @@ suspend fun UpsertDao.putAny(r: Row) = when (r) {
     is GeneratedPlan -> put(r)
     is CoachReport -> put(r)
     is AdviceLog -> put(r)
+    is SettingRow -> put(r)
     else -> error("ismeretlen sor: ${r::class}")
 }
 
-val SYNC_TABLES = listOf("equipment", "exercises", "workout_templates", "template_items", "plan_days", "workout_sessions", "workout_sets", "runs", "run_points", "run_splits", "foods", "recipes", "recipe_items", "meal_templates", "meal_template_items", "food_logs", "planned_meals", "daily", "profile", "goals", "generated_plans", "coach_reports", "advice_log")
+val SYNC_TABLES = listOf("equipment", "exercises", "workout_templates", "template_items", "plan_days", "workout_sessions", "workout_sets", "runs", "run_points", "run_splits", "foods", "recipes", "recipe_items", "meal_templates", "meal_template_items", "food_logs", "planned_meals", "daily", "profile", "goals", "generated_plans", "coach_reports", "advice_log", "settings")

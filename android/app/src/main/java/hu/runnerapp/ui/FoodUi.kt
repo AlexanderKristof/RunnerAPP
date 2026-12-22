@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -24,8 +25,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-val SLOTS = listOf("breakfast" to "Reggeli", "snack1" to "Tízórai", "lunch" to "Ebéd", "snack2" to "Uzsonna", "dinner" to "Vacsora", "extra" to "Extra")
-fun slotHu(s: String) = SLOTS.firstOrNull { it.first == s }?.second ?: s
+/** Az étkezések (a beállításokban szerkeszthetők); used: naplózott, de már törölt étkezések is látszanak. */
+fun slots(used: Collection<String> = emptyList()): List<Pair<String, String>> = Conf.items("meal_slots").map { it.s("code")!! to it.s("name")!! }.let { xs -> xs + (used.toSet() - xs.map { it.first }.toSet()).map { it to "Egyéb" } }
+fun mainSlots() = Conf.items("meal_slots").filter { it.b("main") }.map { it.s("code")!! to it.s("name")!! }
 /** Ékezet- és nagybetűfüggetlen kereséshez. */
 fun fold(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
 private fun g(x: Double) = num(x, if (x < 10) 1 else 0)
@@ -71,7 +73,7 @@ fun FoodScreen() {
         IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "További műveletek") }
         DropdownMenu(menu, { menu = false }) { listOf("foods" to "Ételek", "recipes" to "Receptek", "meals" to "Étkezés-sablonok", "food_stats" to "Heti összesítő").forEach { (r, l) -> DropdownMenuItem({ Text(l) }, { menu = false; nav.navigate(r) }) } }
     }) {
-        item {
+        wide {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 IconButton({ date = addDays(date, -1) }) { Icon(Icons.Rounded.ChevronLeft, "Előző nap") }
                 Text(relDate(date).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleLarge)
@@ -82,13 +84,17 @@ fun FoodScreen() {
             item {
                 Tile {
                     MacroBars(tot, kcal, goal)
-                    val open = SLOTS.take(5).count { (s, _) -> day.none { it.slot == s } }; val left = goal.protein_g - tot.protein
+                    val open = mainSlots().count { (s, _) -> day.none { it.slot == s } }; val left = goal.protein_g - tot.protein
                     if (date == today() && open > 0 && left > 10) Muted("Még ${num(left, 0)} g fehérje kell: étkezésenként kb. ${num(left / open, 0)} g a hátralévő $open alkalomra.")
                 }
             }
         }
+        item {
+            val fs by produceState<List<Finding>>(emptyList(), day, target, LocalConfig.current) { value = repo.foodReport(date) }
+            if (fs.isNotEmpty()) Tile(title = "Coach") { Findings(fs) }
+        }
         if (planned.isNotEmpty() && day.isEmpty()) item { BigButton("A tervezett menü naplózása", icon = Icons.Rounded.DoneAll, tonal = true) { scope.launch { repo.save(*planned.map { FoodLog(date = date, slot = it.slot, food_id = it.food_id, grams = it.grams) }.toTypedArray()) } } }
-        items(SLOTS, { it.first }) { (slot, name) ->
+        items(slots(day.map { it.slot }), { it.first }) { (slot, name) ->
             val ls = day.filter { it.slot == slot }; val t = Nutrition.total(ls.mapNotNull(look))
             Tile(title = name, trailing = { Row(verticalAlignment = Alignment.CenterVertically) {
                 if (ls.isNotEmpty()) { Muted("${num(t.kcal, 0)} kcal · ${num(t.protein, 0)} g"); IconButton({ saveSlot = slot }) { Icon(Icons.Rounded.BookmarkAdd, "Mentés sablonként") } }
@@ -155,7 +161,7 @@ fun FoodPicker(onDismiss: () -> Unit, templates: List<Pair<MealTemplate, List<Me
         }
         return
     }
-    Sheet(onDismiss) {
+    Sheet(onDismiss, false) {
         OutlinedTextField(q, { q = it; web = null; msg = null }, Modifier.fillMaxWidth(), placeholder = { Text("Étel keresése") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true, shape = MaterialTheme.shapes.medium, trailingIcon = {
             IconButton({
                 val o = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E).enableAutoZoom().build()
@@ -208,7 +214,7 @@ fun FoodEditScreen(id: String) {
     Screen(if (id == "new") "Saját étel" else "Étel", actions = { if (id != "new") IconButton({ ask = true }) { Icon(Icons.Rounded.Delete, "Törlés") } }) {
         item { Tile { TextIn(name, "Név") { name = it }; ChipFlow(all.map { it.category }.distinct().sorted().map { it to it }, { it == cat }) { cat = it } } }
         item { Tile(title = "100 grammban") { listOf("Kalória" to "kcal", "Fehérje" to "g", "Szénhidrát" to "g", "Zsír" to "g", "Rost" to "g", "Só" to "g").chunked(2).forEachIndexed { r, p -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { p.forEachIndexed { c, (l, u) -> NumField(v[r * 2 + c], l, Modifier.weight(1f), u, true) { v[r * 2 + c] = it } } } } } }
-        item { Tile(title = "Szokásos adag") { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { NumField(v[6], "Tömeg", Modifier.weight(1f), "g", true) { v[6] = it }; TextIn(label, "Megnevezés (1 szelet)", Modifier.weight(1.4f)) { label = it } } } }
+        item { Tile(title = "Szokásos adag") { Fields({ m -> NumField(v[6], "Tömeg", m, "g", true) { v[6] = it } }, { m -> TextIn(label, "Megnevezés (1 szelet)", m) { label = it } }) } }
         item { BigButton("Mentés") {
             val n = v.map { it.dbl() ?: 0.0 }
             if (name.isBlank() || v[0].dbl() == null) snack("A név és a kalória kötelező.")
@@ -255,7 +261,7 @@ fun MixEditScreen(meals: Boolean, id: String) {
         item { BigButton("Mentés") {
             if (name.isBlank() || its.isEmpty()) { snack("Adj meg nevet és legalább egy hozzávalót."); return@BigButton }
             scope.launch {
-                val head: Row = if (meals) (m0 ?: MealTemplate(slot = "extra")).copy(name = name.trim(), code = code.trim().ifEmpty { name.trim().take(3) }) else (r0 ?: Recipe()).copy(name = name.trim(), servings = per, note = note)
+                val head: Row = if (meals) (m0 ?: MealTemplate(slot = slots().last().first)).copy(name = name.trim(), code = code.trim().ifEmpty { name.trim().take(3) }) else (r0 ?: Recipe()).copy(name = name.trim(), servings = per, note = note)
                 val keep = its.map { it.first }.toSet()
                 repo.save(head, *its.map { (i, f, gr) -> if (meals) MealTemplateItem(i, head.id, f, gr) else RecipeItem(i, head.id, f, gr) }.toTypedArray())
                 repo.delete(*(if (meals) mi!!.filter { it.meal_template_id == id && it.id !in keep } else ri!!.filter { it.recipe_id == id && it.id !in keep }).toTypedArray())
@@ -302,7 +308,7 @@ fun MenuScreen() {
                 if (ms.isNotEmpty()) Tile(title = relDate(d).replaceFirstChar { it.uppercase() }, trailing = { IconButton({ gen(listOf(d)) }, enabled = !busy) { Icon(Icons.Rounded.Refresh, "Másik menü erre a napra") } }) {
                     val t = Nutrition.total(ms.mapNotNull { m -> byId[m.food_id]?.let { FoodAmount(it.data(), m.grams) } })
                     Muted("${num(t.kcal, 0)} / ${target(d)} kcal · ${num(t.protein, 0)} / ${goal?.protein_g} g fehérje")
-                    SLOTS.forEach { (s, l) -> val xs = ms.filter { it.slot == s }; if (xs.isNotEmpty()) { Text(l, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall); xs.forEach { m -> ListRow(byId[m.food_id]?.name ?: "–", trailing = { Muted("${g(m.grams)} g") }) { swap = m } } } }
+                    slots(ms.map { it.slot }).forEach { (s, l) -> val xs = ms.filter { it.slot == s }; if (xs.isNotEmpty()) { Text(l, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall); xs.forEach { m -> ListRow(byId[m.food_id]?.name ?: "–", trailing = { Muted("${g(m.grams)} g") }) { swap = m } } } }
                 }
             }
         } else {
@@ -320,7 +326,7 @@ fun MenuScreen() {
 
 /** Csere azonos szerepű ételre, a kalóriához igazított mennyiséggel. */
 @Composable
-private fun SwapFood(m: PlannedMeal, old: Food?, foods: List<Food>, onDismiss: () -> Unit, onOk: (Food, Double) -> Unit) = Sheet(onDismiss) {
+private fun SwapFood(m: PlannedMeal, old: Food?, foods: List<Food>, onDismiss: () -> Unit, onOk: (Food, Double) -> Unit) = Sheet(onDismiss, false) {
     val role = old?.let { Nutrition.role(it.data()) }
     val kcal = (old?.kcal_100g ?: 0.0) * m.grams / 100
     val xs = remember(foods, m) { foods.filter { it.id != m.food_id && it.allowed != 0 && Nutrition.role(it.data()) == role && it.kcal_100g > 0 }.sortedBy { f -> kotlin.math.abs(f.protein_100g / f.kcal_100g - (old?.let { it.protein_100g / max(1.0, it.kcal_100g) } ?: 0.0)) - f.favorite }.take(40) }
@@ -338,6 +344,10 @@ fun FoodStatsScreen() {
         val t = ds.associateWith { x -> Nutrition.total(logs.filter { it.date == x }.mapNotNull(look)) }
         val last = ds.takeLast(7).map { t.getValue(it) }.filter { it.kcal > 0 }
         if (last.isNotEmpty()) item { Tile(title = "Az utolsó 7 nap átlaga") { StatGrid(listOf(num(last.map { it.kcal }.average(), 0) to "kcal", "${num(last.map { it.protein }.average(), 0)} g" to "fehérje", "${num(last.map { it.carbs }.average(), 0)} g" to "szénhidrát", "${num(last.map { it.fat }.average(), 0)} g" to "zsír"), 4); Muted("${last.size} naplózott nap alapján.") } }
+        item {
+            val fs by produceState<List<Finding>>(emptyList(), logs, daily, goal, LocalConfig.current) { value = repo.foodWeek(today()) }
+            if (fs.isNotEmpty()) Tile(title = "Coach") { Findings(fs) }
+        }
         item { Tile(title = "Napi kalória a célhoz képest") { BarChart(ds.map { huDate(it) to t.getValue(it).kcal }, fmt = { num(it, 0) }, ref = goal?.let { Ref("cél", (it.kcal_train + it.kcal_rest) / 2.0) }) } }
         item { Tile(title = "Napi fehérje") { BarChart(ds.map { huDate(it) to t.getValue(it).protein }, fmt = { num(it, 0) }, color = d.orange, ref = goal?.let { Ref("cél", it.protein_g.toDouble()) }) } }
         item { WeightTile(daily.mapNotNull { x -> x.weight_kg?.takeIf { it > 0 }?.let { x.date to it } }, goal) }

@@ -23,7 +23,11 @@ import hu.runnerapp.core.*
 import hu.runnerapp.data.*
 import kotlinx.coroutines.launch
 
-fun typeHu(kind: String) = (Coach.TYPE_HU[kind] ?: kind).replaceFirstChar { it.uppercase() }
+fun typeHu(kind: String) = when (kind) { "REST" -> "Pihenő"; "WORKOUT" -> "Edzés"; else -> Conf.runType(kind).s("name")!!.replaceFirstChar { it.uppercase() } }
+/** A választható típusok kódjai (a beállításokban szerkeszthetők). */
+fun runTypes(walk: Boolean = true) = Conf.items("run_types").filter { walk || !it.b("walk") }.map { it.s("code")!! }
+/** Rekord- és versenytávok: kulcs, név, méter. flag: record vagy predict. */
+fun distances(flag: String) = Conf.items("race_distances").filter { it.b(flag) }.map { Triple(it.s("code")!!, it.s("name")!!, it.d("distance_m")!!) }
 fun RunPlan.summary() = "${num(distanceKm)} km · ${hu.runnerapp.core.pace(pace[0].toDouble())}–${hu.runnerapp.core.pace(pace[1].toDouble())} /km · ${hr[0]}–${hr[1]} bpm"
 
 fun PlanRow.title(templates: List<WorkoutTemplate>): String = when (type) {
@@ -63,7 +67,7 @@ fun PlanDaySheet(day: PlanRow, week: List<PlanRow>, onDismiss: () -> Unit) {
         ChipRow(listOf("RUN" to "Futás", "WORKOUT" to "Edzés", "REST" to "Pihenő"), { type == it }) { type = it }
         if (type == "WORKOUT") ChipFlow(templates.map { it.id to it.name }, { tpl == it }) { tpl = it }
         if (type == "RUN") {
-            ChipFlow(listOf("EASY", "TEMPO", "INTERVAL", "LONG", "RECOVERY").map { it to typeHu(it) }, { kind == it }) { kind = it }
+            ChipFlow(runTypes(false).map { it to typeHu(it) }, { kind == it }) { kind = it }
             NumField(km, "Táv", Modifier.fillMaxWidth(), "km", true) { km = it }
         }
         BigButton("Mentés", enabled = type == "REST" || (type == "WORKOUT" && tpl != null) || (type == "RUN" && (km.dbl() ?: 0.0) > 0)) {

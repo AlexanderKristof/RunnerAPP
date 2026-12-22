@@ -6,7 +6,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -56,14 +56,14 @@ fun TrainScreen() {
             var sel by remember { mutableStateOf<String?>(null) }
             Tile(title = "Izmok az elmúlt 7 napban") {
                 val hi = week.values.maxOrNull() ?: 0.0
-                MuscleMap(color = { m -> week[m]?.takeIf { it > 0 }?.let { d.ramp[((it / max(hi, 10.0)) * 4).toInt().coerceIn(0, 4)] } }) { sel = it }
+                MuscleMap(color = { m -> week[m]?.takeIf { it > 0 }?.let { d.ramp[((it / max(hi, Conf.v("muscle_goal_sets"))) * 4).toInt().coerceIn(0, 4)] } }) { sel = it }
                 Text(sel?.let { "${MUSCLES[it]?.replaceFirstChar { c -> c.uppercase() }}: ${num(week[it] ?: 0.0)} sorozat" } ?: if (week.isEmpty()) "Még nem naplóztál edzést ezen a héten." else "Koppints egy izomra. Minél sötétebb, annál többet edzetted.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
-            val runs by repo.dao.runs().collectAsStateWithLifecycle(emptyList())
+            val snap = rememberSnapshot()
             Tile(title = "Edzésnaptár") {
-                val by = remember(sessions, sets, runs) { (sessions.map { s -> s.date to sets.count { it.session_id == s.id } * 4.0 } + runs.map { localDate(it.start_time) to RunAnalysis.load(null, it.duration_s, it.run_type) }).groupBy({ it.first }, { it.second }).mapValues { it.value.sum() } }
+                val by = remember(snap) { snap?.loads().orEmpty().groupBy({ it.date }, { it.load }).mapValues { it.value.sum() } }
                 CalendarHeat(by) { date, v -> "${huDate(date, true)}: " + if (v > 0) "terhelés ${num(v, 0)}" else "pihenő" }
             }
         }

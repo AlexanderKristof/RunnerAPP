@@ -3,6 +3,7 @@ package hu.runnerapp.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Accessibility
 import androidx.compose.material.icons.rounded.Add
@@ -49,7 +50,7 @@ class ExerciseFilter {
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.exerciseList(f: ExerciseFilter, all: List<Exercise>, own: Set<String>, onClick: (Exercise) -> Unit) {
+private fun Cells.exerciseList(f: ExerciseFilter, all: List<Exercise>, own: Set<String>, onClick: (Exercise) -> Unit) {
     item {
         OutlinedTextField(f.q, { f.q = it }, Modifier.fillMaxWidth(), placeholder = { Text("Keresés név vagy izom szerint") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true, shape = MaterialTheme.shapes.large,
             trailingIcon = { if (f.q.isNotEmpty()) IconButton({ f.q = "" }) { Icon(Icons.Rounded.Close, "Törlés") } })
@@ -87,9 +88,9 @@ fun ExercisePicker(onDismiss: () -> Unit, onPick: (Exercise) -> Unit) {
     val all by dao.exercises().collectAsStateWithLifecycle(emptyList())
     val eq by dao.equipment().collectAsStateWithLifecycle(emptyList())
     val f = remember { ExerciseFilter() }
-    Sheet(onDismiss) {
+    Sheet(onDismiss, false) {
         Text("Gyakorlat hozzáadása", style = MaterialTheme.typography.titleLarge)
-        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxHeight(0.85f), verticalArrangement = Arrangement.spacedBy(6.dp)) { exerciseList(f, all, eq.filter { it.owned != 0 }.map { it.code }.toSet()) { onPick(it); onDismiss() } }
+        CardGrid(Modifier.fillMaxHeight(0.85f), padding = PaddingValues(bottom = 24.dp), maxColumns = 1) { exerciseList(f, all, eq.filter { it.owned != 0 }.map { it.code }.toSet()) { onPick(it); onDismiss() } }
     }
 }
 
@@ -99,7 +100,7 @@ fun SwapSheet(e: Exercise, onDismiss: () -> Unit, onPick: (Exercise) -> Unit) {
     val all by dao.exercises().collectAsStateWithLifecycle(emptyList())
     val eq by dao.equipment().collectAsStateWithLifecycle(emptyList())
     val alts = alternatives(e, all, eq.filter { it.owned != 0 }.map { it.code }.toSet())
-    Sheet(onDismiss) {
+    Sheet(onDismiss, false) {
         Text("${e.name} helyett", style = MaterialTheme.typography.titleLarge)
         if (alts.isEmpty()) Muted("A saját eszközeiddel nincs hasonló gyakorlat. A Profil képernyőn adhatsz hozzá eszközt.")
         else androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxHeight(0.7f)) { items(alts) { a -> ListRow(a.name, hu(a.primary_muscles), { PoseThumb(a) }) { onPick(a); onDismiss() } } }

@@ -18,7 +18,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -30,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -50,7 +53,6 @@ import hu.runnerapp.track.RecState
 import hu.runnerapp.track.RunService
 import kotlinx.coroutines.launch
 
-val RUN_TYPES = listOf("EASY", "TEMPO", "INTERVAL", "LONG", "RACE", "WALK")
 
 private fun Context.has(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
 
@@ -145,20 +147,36 @@ fun LivePane(live: Live, onDone: (String?) -> Unit) {
     val c = LocalData.current.blue
     val line = remember(live.points) { val step = maxOf(1, live.points.size / 1500); stretches(live.points.filterIndexed { i, p -> i % step == 0 || i == live.points.lastIndex || live.points[i + 1].seg != p.seg }) { c } }
     @Composable fun big(v: String, l: String, m: Modifier = Modifier, size: Int = 40) = Column(m, horizontalAlignment = Alignment.CenterHorizontally) { Text(v, color = ink, fontSize = size.sp, fontWeight = FontWeight.Bold, lineHeight = (size + 4).sp, maxLines = 1); Text(l, color = ink.copy(alpha = 0.75f), fontSize = 15.sp) }
-    Column(Modifier.fillMaxSize().background(bg)) {
-        RouteMap(Modifier.fillMaxWidth().weight(1f), line, cursor = live.points.lastOrNull(), follow = true)
-        val note = if (paused) "Szünet" else if (t.autoPaused) "Automatikus szünet, indulj el a folytatáshoz" else if ((live.accuracy ?: 99.0) > Tracker.MAX_ACCURACY) "Gyenge GPS-jel" else null
-        if (note != null) Text(note, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer).padding(16.dp, 10.dp), color = MaterialTheme.colorScheme.onTertiaryContainer, style = MaterialTheme.typography.titleMedium)
-        Column(Modifier.padding(16.dp, 12.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            big(String.format(java.util.Locale.ROOT, "%.2f", t.distanceM / 1000).replace('.', ','), "km", Modifier.fillMaxWidth(), 76)
-            Row { big(clock(t.activeS), "idő", Modifier.weight(1f)); big(t.currentPace?.let { pace(it) } ?: "–", "tempó most", Modifier.weight(1f)) }
-            Row { big(t.avgPace?.let { pace(it) } ?: "–", "átlagtempó", Modifier.weight(1f), 30); big(t.kmPace?.let { pace(it) } ?: "–", "${t.km + 1}. km tempója", Modifier.weight(1f), 30) }
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                HoldButton { scope.launch { app.recorder.pause(); save = true } }
-                FilledIconButton({ scope.launch { if (paused) app.recorder.resume() else app.recorder.pause() } }, Modifier.size(92.dp)) { Icon(if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (paused) "Folytatás" else "Szünet", Modifier.size(48.dp)) }
-            }
-            Text("A leállításhoz tartsd nyomva a piros gombot.", Modifier.fillMaxWidth(), color = ink.copy(alpha = 0.75f), fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    val size = windowSize(); val low = size.short; val gap = if (low) 6.dp else 14.dp
+    val note = if (paused) "Szünet" else if (t.autoPaused) "Automatikus szünet, indulj el a folytatáshoz" else if ((live.accuracy ?: 99.0) > Tracker.MAX_ACCURACY) "Gyenge GPS-jel" else null
+    val map: @Composable (Modifier) -> Unit = { m ->
+        Column(m) {
+            RouteMap(Modifier.fillMaxWidth().weight(1f).testTag("térkép"), line, cursor = live.points.lastOrNull(), follow = true)
+            if (note != null) Text(note, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer).padding(16.dp, 10.dp), color = MaterialTheme.colorScheme.onTertiaryContainer, style = MaterialTheme.typography.titleMedium)
         }
+    }
+    val numbers: @Composable ColumnScope.() -> Unit = {
+        big(String.format(java.util.Locale.ROOT, "%.2f", t.distanceM / 1000).replace('.', ','), "km", Modifier.fillMaxWidth(), if (low) 52 else 76)
+        Row { big(clock(t.activeS), "idő", Modifier.weight(1f), if (low) 32 else 40); big(t.currentPace?.let { pace(it) } ?: "–", "tempó most", Modifier.weight(1f), if (low) 32 else 40) }
+        Row { big(t.avgPace?.let { pace(it) } ?: "–", "átlagtempó", Modifier.weight(1f), if (low) 24 else 30); big(t.kmPace?.let { pace(it) } ?: "–", "${t.km + 1}. km tempója", Modifier.weight(1f), if (low) 24 else 30) }
+    }
+    val buttons: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            HoldButton { scope.launch { app.recorder.pause(); save = true } }
+            FilledIconButton({ scope.launch { if (paused) app.recorder.resume() else app.recorder.pause() } }, Modifier.size(92.dp)) { Icon(if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (paused) "Folytatás" else "Szünet", Modifier.size(48.dp)) }
+        }
+        Text("A leállításhoz tartsd nyomva a piros gombot.", Modifier.fillMaxWidth(), color = ink.copy(alpha = 0.75f), fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+    // széles vagy alacsony ablakban a térkép és a számok egymás mellett; a gombok mindig látszanak
+    if (size.twoPane) Row(Modifier.fillMaxSize().background(bg)) {
+        map(Modifier.weight(1f).fillMaxHeight())
+        Column(Modifier.weight(1f).fillMaxHeight().safeDrawingPadding().padding(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(gap, Alignment.CenterVertically), content = numbers)
+            buttons()
+        }
+    } else Column(Modifier.fillMaxSize().background(bg)) {
+        map(Modifier.fillMaxWidth().weight(1f))
+        Column(Modifier.padding(16.dp, 12.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(gap)) { numbers(); buttons() }
     }
     if (save) SaveSheet(live, { save = false }) { type, note -> scope.launch { val id = app.recorder.finish(type, note); onDone(id); if (id != null) hu.runnerapp.health.HrWorker.schedule(app) } }
 }
@@ -168,13 +186,13 @@ private fun SaveSheet(live: Live, onDismiss: () -> Unit, onSave: (String, String
     val app = app(); val scope = rememberCoroutineScope()
     val day by remember { app.repo.dao.planDays(today(), today()) }.collectAsStateWithLifecycle(emptyList())
     var type by remember { mutableStateOf<String?>(null) }
-    // 9 perc/km-nél lassabb átlagnál a séta a valószínűbb
-    val t = type ?: "WALK".takeIf { (live.track.avgPace ?: 0.0) > 540 } ?: day.firstOrNull()?.let { parse<RunPlan>(it.run_plan)?.kind }?.takeIf { it in RUN_TYPES } ?: "EASY"
+    // a gyaloglás határánál lassabb átlagnál a séta a valószínűbb
+    val t = type ?: Conf.items("run_types").firstOrNull { it.b("walk") }?.s("code")?.takeIf { (live.track.avgPace ?: 0.0) > 3600 / Conf.v("walk_kmh") } ?: day.firstOrNull()?.let { parse<RunPlan>(it.run_plan)?.kind }?.takeIf { it in runTypes() } ?: "EASY"
     var note by remember { mutableStateOf("") }; var drop by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }
     Sheet(onDismiss) {
         Text("Mentés", style = MaterialTheme.typography.titleLarge)
         Text("${num(live.track.distanceM / 1000, 2)} km · ${clock(live.track.activeS)}", style = MaterialTheme.typography.headlineSmall)
-        ChipFlow(RUN_TYPES.map { it to typeHu(it) }, { t == it }) { type = it }
+        ChipFlow(runTypes().map { it to typeHu(it) }, { t == it }) { type = it }
         TextIn(note, "Megjegyzés (nem kötelező)") { note = it }
         BigButton("Mentés", icon = Icons.Rounded.Check, enabled = !busy) { busy = true; onSave(t, note) }
         Row { TextButton({ scope.launch { app.recorder.resume() }; onDismiss() }) { Text("Folytatom") }; Spacer(Modifier.weight(1f)); TextButton({ drop = true }) { Text("Elvetés", color = MaterialTheme.colorScheme.error) } }

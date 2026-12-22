@@ -42,7 +42,8 @@ android {
                 it.systemProperty("shots.dir", System.getProperty("shots.dir") ?: layout.buildDirectory.dir("shots").get().asFile.absolutePath)
                 it.systemProperty("robolectric.graphicsMode", "NATIVE")
                 it.systemProperty("roborazzi.test.record", "true")
-                it.maxHeapSize = "3g"
+                it.maxHeapSize = "2g"
+                it.maxParallelForks = (Runtime.getRuntime().availableProcessors() - 1).coerceAtLeast(1)
             }
         }
     }
@@ -64,6 +65,7 @@ dependencies {
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
+    implementation(libs.window.core)
     implementation(libs.work)
     implementation(libs.health.connect)
     implementation(libs.play.location)

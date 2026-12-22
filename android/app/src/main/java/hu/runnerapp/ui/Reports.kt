@@ -16,16 +16,19 @@ fun ReportScreen(id: String) {
     val r by repo.dao.report(id).collectAsStateWithLifecycle(null)
     val rep = r
     val title = when (rep?.scope) { "WORKOUT" -> "Edzés összegzése"; "WEEK" -> "Heti jelentés"; "MONTH" -> "Havi jelentés"; else -> "Jelentés" }
+    // az edzés jelentése mindig a mostani adatokból és beállításokból készül
+    val live by produceState<WorkoutReport?>(null, rep, LocalConfig.current) { value = rep?.takeIf { it.scope == "WORKOUT" }?.ref_id?.let { repo.workoutReport(it) } }
     Screen(title) {
         if (rep == null) return@Screen
-        item { Muted(huDate(rep.date, true)) }
-        if (rep.scope == "WORKOUT") workoutReport(rep) { nav.navigate("exercise/$it") } else periodReport(rep)
+        wide { Muted(huDate(rep.date, true)) }
+        if (rep.scope == "WORKOUT") workoutReport(live, rep) { nav.navigate("exercise/$it") } else periodReport(rep)
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.periodReport(rep: CoachReport) {
+private fun Cells.periodReport(rep: CoachReport) {
     val r = parse<PeriodReport>(rep.findings) ?: return
     val m = r.metrics
+    if (r.findings.isNotEmpty()) item { ReportTile(r.title, emptyList(), r.findings) }
     if (r.todo.isNotEmpty()) item { Tile(title = if (rep.scope == "WEEK") "Teendők a következő hétre" else "Teendők", color = MaterialTheme.colorScheme.primaryContainer) { r.todo.forEachIndexed { i, t -> Row { Text("${i + 1}.", Modifier.width(24.dp), style = MaterialTheme.typography.titleMedium); Text(t) } } } }
     item {
         Tile(title = "Terhelés") {
@@ -34,14 +37,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.periodReport(rep: Coa
         }
     }
     item { Tile(title = "Test és étrend") { StatGrid(listOfNotNull(m.weightAvg?.let { "${num(it)} kg" to "átlagsúly" }, m.weightChangeWeek?.let { "${if (it > 0) "+" else ""}${num(it, 2)} kg" to "hetente" }, m.kcalAvg?.let { num(it, 0) to "kcal naponta" }, m.proteinAvg?.let { "${num(it, 0)} g" to "fehérje naponta" }, m.restingHr?.let { num(it, 0) to "nyugalmi pulzus" }, m.sleepMin?.let { "${rint(it) / 60} ó ${rint(it) % 60} p" to "alvás" }, m.bloat?.let { num(it) to "puffadás (1–5)" }).ifEmpty { listOf("–" to "nincs napi adat") }) } }
-    if (r.findings.isNotEmpty()) item { Tile(title = "Coach") { r.findings.forEach { FindingRow(it) } } }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.workoutReport(rep: CoachReport, onExercise: (String) -> Unit) {
-    val m = parse<WorkoutMetrics>(rep.metrics) ?: return
-    val fs = parse<List<Finding>>(rep.findings).orEmpty()
+private fun Cells.workoutReport(live: WorkoutReport?, rep: CoachReport, onExercise: (String) -> Unit) {
+    val m = live?.metrics ?: parse<WorkoutMetrics>(rep.metrics) ?: return
+    val fs = live?.findings ?: parse<List<Finding>>(rep.findings).orEmpty()
+    if (fs.isNotEmpty()) item { ReportTile(live?.title.orEmpty(), live?.numbers.orEmpty(), fs) }
     item { Tile { StatGrid(listOf("${m.totalSets}" to "sorozat", "${num(m.volumeKg, 0)} kg" to "volumen", "${m.prs}" to "új rekord")) } }
-    if (fs.isNotEmpty()) item { Tile(title = "Coach") { fs.forEach { FindingRow(it) } } }
     if (m.compare.isNotEmpty()) item {
         Tile(title = "A múltkorihoz képest") { m.compare.forEach { c -> ListRow(c.name, null, trailing = { Text(c.pct?.let { (if (it > 0) "+" else "") + num(it) + "%" } ?: "–", style = MaterialTheme.typography.titleMedium) }) { onExercise(c.exerciseId) } } }
     }

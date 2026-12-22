@@ -3,7 +3,7 @@ package hu.runnerapp.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.*
@@ -32,11 +32,11 @@ import kotlinx.coroutines.withContext
 @Composable
 fun rememberSnapshot(): Snapshot? {
     val repo = repo()
-    val f = remember { combine(repo.dao.runs(), repo.dao.reports(), repo.dao.daily(), repo.dao.goal(), repo.dao.allSets()) { _, _, _, _, _ -> repo.snapshot() }.flowOn(Dispatchers.Default) }
+    val f = remember { combine(repo.dao.runs(), repo.dao.reports(), repo.dao.daily(), repo.dao.goal(), combine(repo.dao.allSets(), repo.dao.overrides()) { _, _ -> }) { _, _, _, _, _ -> repo.snapshot() }.flowOn(Dispatchers.Default) }
     return f.collectAsStateWithLifecycle(null).value
 }
 
-val Run.walk get() = run_type == "WALK"
+val Run.walk get() = Conf.isWalk(run_type)
 /** Futásnál tempó, sétánál sebesség. */
 fun Run.speed() = if (walk) "${num(if (duration_s > 0) distance_m / duration_s * 3.6 else 0.0)} km/h" else "${pace()} /km"
 fun Run.pace() = if (distance_m > 0) pace(duration_s / distance_m * 1000) else "–"
@@ -87,12 +87,12 @@ fun RunsScreen() {
         }
         if (rec.isNotEmpty()) item {
             Tile(title = "Rekordok") {
-                listOf("400" to "400 m", "1000" to "1 km", "3000" to "3 km", "5000" to "5 km", "10000" to "10 km", "longest" to "Leghosszabb").forEach { (k, l) ->
+                (distances("record").map { it.first to it.second } + ("longest" to "Leghosszabb")).forEach { (k, l) ->
                     rec[k]?.let { r -> ListRow(l, huDate(r.date), trailing = { Text(if (k == "longest") "${num(r.value / 1000, 2)} km" else clock(r.value), style = MaterialTheme.typography.titleMedium) }) { nav.navigate("run/${r.runId}") } }
                 }
             }
         }
-        item { Section("Futások és séták") }
+        wide { Section("Futások és séták") }
         items(all, { it.id }) { r -> RunRow(r) { nav.navigate("run/${r.id}") } }
     }
 }
@@ -118,7 +118,7 @@ fun TrendsScreen() {
                 val five = line { r, _ -> if (r.distance_m >= 2000) Profile.est5k(r.distance_m, r.duration_s, r.avg_hr, s.maxHr, s.profile?.resting_hr) else null }
                 LineChart(listOf(Line("5 km", five, d.pace, dots = true)), yFmt = { clock(it) }, seconds = true, xFmt = epochFmt, xDates = true)
                 val t = s.est5k()
-                StatGrid(listOf(1000.0 to "1 km", 5000.0 to "5 km", 10000.0 to "10 km", 21097.0 to "félmaraton").map { (m, l) -> clock(Profile.riegel(t, 5000.0, m)) to l }, 4)
+                StatGrid(distances("predict").map { (_, l, m) -> m to l }.map { (m, l) -> clock(Profile.riegel(t, 5000.0, m)) to l }, 4)
                 Muted("Becslés a futásaid tempójából és pulzusából.")
             }
         }
@@ -150,9 +150,9 @@ fun ManualRunScreen() {
     Screen("Futás vagy séta felvitele") {
         item {
             Tile {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { DateButton(date, "Nap", Modifier.weight(1f)) { date = it }; OutlinedTextField(at, { at = it }, Modifier.weight(1f), label = { Text("Kezdés") }, singleLine = true, shape = MaterialTheme.shapes.small) }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { NumField(km, "Táv", Modifier.weight(1f), "km", true) { km = it }; OutlinedTextField(time, { time = it }, Modifier.weight(1f), label = { Text("Idő (32:30)") }, singleLine = true, shape = MaterialTheme.shapes.small); NumField(hr, "Átlagpulzus", Modifier.weight(1f)) { hr = it } }
-                ChipFlow(RUN_TYPES.map { it to typeHu(it) }, { type == it }) { type = it }
+                Fields({ m -> DateButton(date, "Nap", m) { date = it } }, { m -> OutlinedTextField(at, { at = it }, m, label = { Text("Kezdés") }, singleLine = true, shape = MaterialTheme.shapes.small) })
+                Fields({ m -> NumField(km, "Táv", m, "km", true) { km = it } }, { m -> OutlinedTextField(time, { time = it }, m, label = { Text("Idő (32:30)") }, singleLine = true, shape = MaterialTheme.shapes.small) }, { m -> NumField(hr, "Átlagpulzus", m) { hr = it } })
+                ChipFlow(runTypes().map { it to typeHu(it) }, { type == it }) { type = it }
                 TextIn(note, "Megjegyzés") { note = it }
             }
         }

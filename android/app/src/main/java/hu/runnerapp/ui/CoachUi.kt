@@ -1,8 +1,6 @@
 package hu.runnerapp.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
@@ -32,10 +30,10 @@ fun CoachScreen(first: Int = 0) {
     val s = rememberSnapshot()
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Text("Coach", Modifier.padding(20.dp, 14.dp, 20.dp, 4.dp), style = MaterialTheme.typography.headlineMedium)
-        PrimaryScrollableTabRow(pager.currentPage, edgePadding = 12.dp, containerColor = MaterialTheme.colorScheme.surface) { TABS.forEachIndexed { i, t -> Tab(pager.currentPage == i, { scope.launch { pager.animateScrollToPage(i) } }, text = { Text(t) }) } }
+        PrimaryScrollableTabRow(pager.currentPage, edgePadding = 12.dp, containerColor = MaterialTheme.colorScheme.surface) { TABS.forEachIndexed { i, t -> Tab(pager.currentPage == i, { scope.launch { pager.animateScrollToPage(i) } }, text = { Text(t, maxLines = 1, softWrap = false) }) } }
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { i ->
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (s == null) return@LazyColumn
+            CardGrid(Modifier.fillMaxSize(), padding = PaddingValues(16.dp, 12.dp, 16.dp, 32.dp)) {
+                if (s == null) return@CardGrid
                 when (i) { 0 -> overview(s); 1 -> endurance(s); 2 -> speed(s); 3 -> strength(s); 4 -> fatLoss(s) }
             }
         }
@@ -56,7 +54,7 @@ private fun GoalHeader(s: Snapshot, goal: String, kinds: Set<String>?, workout: 
         else Text(if ((workout && g.mode == "RUN") || (!workout && g.mode == "STRENGTH")) "A mostani módban nincs ilyen edzés a tervben." else "A következő egy hétben nincs ilyen edzés a tervben.")
         Row {
             if (next == null && ((workout && g.mode == "RUN") || (!workout && g.mode == "STRENGTH"))) Button({ scope.launch { repo.saveGoal(g.copy(mode = "BOTH")); snack("Mostantól futás és edzés is lesz a tervben.") } }) { Text("Futás + edzés mód") }
-            else if (g.primary_goal != goal) Button({ scope.launch { val f = loadForm(repo, goal); repo.saveGoal(f); snack("Az elsődleges cél: ${Planner.GOAL_HU[goal]}. A heti terv és a napi célok frissültek.") } }) { Icon(Icons.Rounded.Flag, null); Text(" Legyen ez az elsődleges cél") }
+            else if (g.primary_goal != goal && Conf.find("goals", goal) != null) Button({ scope.launch { val f = loadForm(repo, goal); repo.saveGoal(f); snack("Az elsődleges cél: ${goalHu(goal)}. A heti terv és a napi célok frissültek.") } }) { Icon(Icons.Rounded.Flag, null); Text(" Legyen ez az elsődleges cél") }
             else AssistChip({ nav.navigate("goals") }, { Text("Ez az elsődleges célod") }, leadingIcon = { Icon(Icons.Rounded.Flag, null, Modifier.size(18.dp)) })
         }
     }
@@ -71,10 +69,10 @@ private suspend fun loadForm(repo: Repo, primary: String): Goal {
     return if (g.manual_targets != 0) x else x.copy(kcal_train = t.kcalTrain, kcal_rest = t.kcalRest, protein_g = t.proteinG, carbs_g = t.carbsG, fat_g = t.fatG)
 }
 
-private fun LazyListScope.overview(s: Snapshot) {
+private fun Cells.overview(s: Snapshot) {
     item {
         val repo = repo(); val advice by produceState<List<Finding>?>(null, s.runs.size, s.sessions.size) { value = repo.advice() }
-        Tile(title = "Mai tanácsok") { val a = advice; if (a == null) Muted("…") else if (a.isEmpty()) Muted("Ma nincs külön teendő, haladj a terv szerint.") else a.forEach { FindingRow(it) } }
+        Tile(title = "Mai tanácsok") { val a = advice; if (a == null) Muted("…") else if (a.isEmpty()) Muted("Ma nincs külön teendő, haladj a terv szerint.") else Findings(a) }
     }
     item {
         val d = LocalData.current; val loads = remember(s) { s.loads() }
@@ -83,11 +81,11 @@ private fun LazyListScope.overview(s: Snapshot) {
             val r = a.ratio
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(r?.let { num(it, 2) } ?: "–", style = MaterialTheme.typography.displaySmall); Spacer(Modifier.width(14.dp))
-                Text(if (r == null) "Legalább két hét edzés kell hozzá." else if (r > 1.5) "Hirtelen sok lett. Pihenj, mielőtt megsérülsz." else if (r > 1.3) "Kicsit sok, a hét hátralévő része legyen könnyebb." else if (r < 0.8) "Kevesebbet edzel a megszokottnál, van tartalékod." else "Biztonságos sávban vagy.", Modifier.weight(1f))
+                Text(if (r == null) "Legalább két hét edzés kell hozzá." else if (r > Conf.v("acwr_high") + 0.2) "Hirtelen sok lett. Pihenj, mielőtt megsérülsz." else if (r > Conf.v("acwr_high")) "Kicsit sok, a hét hátralévő része legyen könnyebb." else if (r < Conf.v("acwr_low")) "Kevesebbet edzel a megszokottnál, van tartalékod." else "Biztonságos sávban vagy.", Modifier.weight(1f))
             }
             val pts = remember(loads) { (27 downTo 0).map { i -> addDays(today(), -i) }.map { x -> epoch(x) to Coach.acwr(loads.filter { it.date <= x }, x).ratio } }
-            if (pts.any { it.second != null }) LineChart(listOf(Line("Arány", pts, d.blue)), yFmt = { num(it) }, xFmt = epochFmt, xDates = true, refs = listOf(Ref("felső határ", 1.3), Ref("alsó határ", 0.8)), height = 140.dp)
-            Muted("Az utolsó 7 nap terhelése a 28 napos átlaghoz képest. 0,8 és 1,3 között a legkisebb a sérülésveszély.")
+            if (pts.any { it.second != null }) LineChart(listOf(Line("Arány", pts, d.blue)), yFmt = { num(it) }, xFmt = epochFmt, xDates = true, refs = listOf(Ref("felső határ", Conf.v("acwr_high")), Ref("alsó határ", Conf.v("acwr_low"))), height = 140.dp)
+            Muted("Az utolsó 7 nap terhelése a 28 napos átlaghoz képest. ${num(Conf.v("acwr_low"))} és ${num(Conf.v("acwr_high"))} között a legkisebb a sérülésveszély.")
         }
     }
     item { WeekPlanCard() }
@@ -103,10 +101,13 @@ private fun LazyListScope.overview(s: Snapshot) {
     }
 }
 
+/** A feltételnek megfelelő futástípusok kódjai. */
+private fun runKinds(f: (Obj) -> Boolean) = Conf.items("run_types").filter { !it.b("walk") && f(it) }.map { it.s("code")!! }.toSet()
+
 private fun weeks(n: Int = 8) = (n - 1 downTo 0).map { addDays(monday(), -7 * it) }
 
-private fun LazyListScope.endurance(s: Snapshot) {
-    item { GoalHeader(s, "endurance", setOf("EASY", "LONG", "RECOVERY")) }
+private fun Cells.endurance(s: Snapshot) {
+    item { GoalHeader(s, "endurance", runKinds { !it.b("hard") }) }
     item {
         Tile(title = "Z2-idő hetente") {
             val w = weeks(); BarChart(w.map { m -> huDate(m) to s.runs.filter { monday(localDate(it.start_time)) == m }.sumOf { s.metricsOf(it).zonesS?.getOrNull(1) ?: 0.0 } / 60 }, fmt = { num(it, 0) }, color = LocalData.current.zones[1], title = "perc a Z2-ben")
@@ -129,12 +130,12 @@ private fun LazyListScope.endurance(s: Snapshot) {
     }
 }
 
-private fun LazyListScope.speed(s: Snapshot) {
-    item { GoalHeader(s, "speed", setOf("INTERVAL", "TEMPO")) }
+private fun Cells.speed(s: Snapshot) {
+    item { GoalHeader(s, "speed", runKinds { it.b("hard") }) }
     item {
         val t = s.est5k()
         Tile(title = "Becsült idők most") {
-            StatGrid(listOf(1000.0 to "1 km", 5000.0 to "5 km", 10000.0 to "10 km", 21097.0 to "félmaraton").map { (m, l) -> clock(Profile.riegel(t, 5000.0, m)) to l }, 4)
+            StatGrid(distances("predict").map { (_, l, m) -> m to l }.map { (m, l) -> clock(Profile.riegel(t, 5000.0, m)) to l }, 4)
             parse<TargetEvent>(s.goal?.target_event)?.let { e ->
                 val left = daysBetween(today(), e.date); val now = Profile.riegel(t, 5000.0, e.distanceM)
                 HorizontalDivider()
@@ -156,32 +157,32 @@ private fun LazyListScope.speed(s: Snapshot) {
         }
     }
     item {
-        val repo = repo(); val nav = LocalNav.current; val quality = s.runs.filter { it.run_type in setOf("TEMPO", "INTERVAL", "RACE") }.take(5)
+        val repo = repo(); val nav = LocalNav.current; val quality = s.runs.filter { Conf.runType(s.actual(it)).b("hard") }.take(5)
         Tile(title = "Gyors edzéseid") { if (quality.isEmpty()) Muted("Még nincs tempó- vagy intervallfutásod.") else quality.forEach { r -> RunRow(r) { nav.navigate("run/${r.id}") } } }
     }
 }
 
-private fun LazyListScope.strength(s: Snapshot) {
+private fun Cells.strength(s: Snapshot) {
     item { GoalHeader(s, "strength", null, true) }
     item {
         val week = remember(s) { val ids = s.sessions.filter { daysBetween(it.date, today()) in 0..6 }.map { it.id }; Strength.muscleSets(ids.flatMap { s.setsBySession[it].orEmpty() }.groupBy { it.exercise_id }.mapNotNull { (id, x) -> s.exercises[id]?.let { MuscleItem(it.pattern, strings(it.primary_muscles), strings(it.secondary_muscles), x.size.toDouble()) } }) }
         val d = LocalData.current
         Tile(title = "Sorozatok izomcsoportonként, 7 nap") {
             if (week.isEmpty()) Muted("Ezen a héten még nem naplóztál edzést.")
-            MUSCLES.forEach { (k, l) -> week[k]?.let { v -> Progress(l, v, 10.0, "sorozat", d.blue) } }
+            MUSCLES.forEach { (k, l) -> week[k]?.let { v -> Progress(l, v, Conf.v("muscle_goal_sets"), "sorozat", d.blue) } }
             Muted("Izomnöveléshez heti 10–20 sorozat jó célszám, szinten tartáshoz 4–6 is elég. A segítő izom fél sorozatot kap.")
-            Strength.balance(s.recent14()).forEach { FindingRow(it) }
+            Findings(Strength.balance(s.recentMuscles()))
         }
     }
     item {
         val nav = LocalNav.current
         val prog = remember(s) {
             s.exercises.values.mapNotNull { e ->
-                val h = s.sessions.filter { daysBetween(it.date, today()) <= 56 }.sortedBy { it.start_time }.mapNotNull { x -> s.setsBySession[x.id]?.filter { it.exercise_id == e.id }?.takeIf { it.isNotEmpty() }?.let { Strength.stats(it.map { q -> q.core() }, e.measure_type) } }
+                val h = s.sessions.filter { daysBetween(it.date, today()) <= Conf.v("baseline_days") }.sortedBy { it.start_time }.mapNotNull { x -> s.setsBySession[x.id]?.filter { it.exercise_id == e.id }?.takeIf { it.isNotEmpty() }?.let { Strength.stats(it.map { q -> q.core() }, e.measure_type) } }
                 if (h.size < 2 || h.first().best <= 0) null else Triple(e, h, (h.last().best / h.first().best - 1) * 100)
             }.sortedByDescending { it.second.size }.take(12)
         }
-        Tile(title = "Fejlődés gyakorlatonként, 8 hét") {
+        Tile(title = "Fejlődés gyakorlatonként, ${Conf.n("baseline_days") / 7} hét") {
             if (prog.isEmpty()) Muted("Ugyanannak a gyakorlatnak a második alkalma után jelenik meg.")
             prog.forEach { (e, h, p) -> val u = if (e.measure_type == "time") "mp" else if (h.last().e1rm != null) "kg 1RM" else "ism."; ListRow(e.name, "${num(h.first().best)} → ${num(h.last().best)} $u · ${h.size} alkalom", { PoseThumb(e, 44) }, { Text((if (p > 0) "+" else "") + "${num(p, 0)}%", style = MaterialTheme.typography.titleMedium) }) { nav.navigate("exercise/${e.id}") } }
         }
@@ -191,7 +192,7 @@ private fun LazyListScope.strength(s: Snapshot) {
     }
 }
 
-private fun LazyListScope.fatLoss(s: Snapshot) {
+private fun Cells.fatLoss(s: Snapshot) {
     val w = s.daily.mapNotNull { d -> d.weight_kg?.takeIf { it > 0 }?.let { d.date to it } }
     item { GoalHeader(s, "fat_loss", null, s.goal?.mode == "STRENGTH") }
     item { WeightTile(w, s.goal) }
@@ -220,7 +221,7 @@ fun WeightTile(w: List<Pair<String, Double>>, goal: Goal?) {
         val per = slope(m.map { epoch(it.first) }, m.map { it.second })?.times(7)
         if (per != null && m.size >= 7) {
             val pct = -per / m.last().second * 100
-            Text("Heti változás: ${if (per > 0) "+" else ""}${num(per, 2)} kg." + if (goal?.primary_goal != "fat_loss") "" else if (pct > 1) " Ez gyors, izmot is veszíthetsz: egyél napi 150–200 kcal-lal többet." else if (pct >= 0.25) " Jó ütem az izom megtartásához." else " A fogyáshoz ez kevés: pontosítsd a naplózást, vagy vegyél vissza napi 150 kcal-t.")
+            Text("Heti változás: ${if (per > 0) "+" else ""}${num(per, 2)} kg." + if (goal?.primary_goal != "fat_loss") "" else if (pct > Conf.v("loss_max_pct")) " Ez gyors, izmot is veszíthetsz: egyél kicsit többet." else if (-per >= Conf.v("loss_min_kg")) " Jó ütem az izom megtartásához." else " A fogyáshoz ez kevés: pontosítsd a naplózást, vagy vegyél vissza egy keveset.")
         }
     }
 }

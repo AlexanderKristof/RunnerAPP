@@ -15,6 +15,7 @@ import java.time.temporal.TemporalAdjusters
 import java.util.UUID
 import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -53,7 +54,7 @@ fun Food.data() = FoodData(id, name, category, kcal_100g, protein_100g, carbs_10
 @kotlinx.serialization.Serializable data class LastRun(val distanceM: Double, val durationS: Double, val avgHr: Double? = null)
 @kotlinx.serialization.Serializable data class TargetEvent(val distanceM: Double, val date: String, val timeS: Int? = null)
 
-class RunView(val run: Run, val points: List<Point>, val metrics: RunMetrics)
+class RunView(val run: Run, val points: List<Point>, val metrics: RunMetrics, val report: RunReport)
 
 /** Az egész adatbázisból egyszer kiolvasott állapot a coach és a tervező számára. */
 class Snapshot(
@@ -61,40 +62,77 @@ class Snapshot(
     val exercises: Map<String, Exercise>, val daily: List<Daily>,
 ) {
     /** A séta nem torzíthatja a futások átlagait, rekordjait és a tervet, ezért külön lista. */
-    val runs = all.filter { it.run_type != "WALK" }
-    val walks = all.filter { it.run_type == "WALK" }
-    val maxHr get() = profile?.max_hr ?: profile?.takeIf { it.birth_year > 0 }?.let { Profile.estMaxHr(LocalDate.now().year - it.birth_year) } ?: 190
+    val runs = all.filter { !Conf.isWalk(it.run_type) }
+    val walks = all.filter { Conf.isWalk(it.run_type) }
+    val maxHr get() = profile?.max_hr ?: profile?.takeIf { it.birth_year > 0 }?.let { Profile.estMaxHr(LocalDate.now().year - it.birth_year) } ?: Conf.n("default_max_hr")
     val bounds get() = Profile.hrBounds(maxHr, profile?.resting_hr)
-    val weight get() = daily.lastOrNull { (it.weight_kg ?: 0.0) > 0 }?.weight_kg ?: 75.0
+    val weight get() = daily.lastOrNull { (it.weight_kg ?: 0.0) > 0 }?.weight_kg ?: Conf.v("default_weight")
     val setsBySession = sets.groupBy { it.session_id }
     fun metricsOf(r: Run): RunMetrics = metrics[r.id] ?: RunAnalysis.summaryOnly(max(1.0, r.distance_m), max(1.0, r.duration_s), r.moving_time_s, r.avg_hr, r.max_hr, r.avg_cadence, r.steps, r.elevation_gain_m, r.kcal)
+
+    /** Amilyennek az elemzés felismerte a futást; amíg nincs elemzés, a mentett típus. */
+    fun actual(r: Run): String = metrics[r.id]?.actualType ?: r.run_type
 
     /** Futások időrendben. */
     val runsAsc = runs.sortedBy { it.start_time }
 
-    fun loads(): List<LoadDay> = (walks + runsAsc).map { LoadDay(localDate(it.start_time), RunAnalysis.load(metricsOf(it).zonesS, it.duration_s, it.run_type)) } +
-        sessions.mapNotNull { s -> setsBySession[s.id]?.size?.let { LoadDay(s.date, it * 4.0) } }
+    fun loads(): List<LoadDay> = (walks + runsAsc).map { LoadDay(localDate(it.start_time), RunAnalysis.load(metricsOf(it).zonesS, metricsOf(it).durationS, actual(it))) } +
+        sessions.mapNotNull { s -> setsBySession[s.id]?.size?.let { LoadDay(s.date, it * Conf.v("set_load")) } }
 
     fun workoutDays(): List<WorkoutDay> = sessions.mapNotNull { s -> setsBySession[s.id]?.let { ss -> WorkoutDay(s.date, ss.size, ss.sumOf { (it.reps ?: 0) * (it.weight_kg ?: 0.0) }) } }
-    fun dailyData() = daily.map { DailyData(it.date, it.weight_kg, it.resting_hr, it.sleep_min, it.bloat_1_5, it.unwell) }
-    fun unwellNow() = daily.any { it.unwell != 0 && daysBetween(it.date, today()) in 0..1 }
+    fun dailyData() = daily.map { DailyData(it.date, it.weight_kg, it.resting_hr, it.sleep_min, it.bloat_1_5, it.unwell, it.steps) }
+    fun unwell(date: String = today()) = daily.any { it.unwell != 0 && daysBetween(it.date, date) in 0..1 }
 
     /** Az 5 km-es becslés a legutóbbi jó adatból: az utóbbi 8 hét legjobbja, különben a profilban megadott futás. */
     fun est5k(): Double {
-        val recent = runs.filter { daysBetween(localDate(it.start_time), today()) in 0..56 && it.distance_m >= 2000 }
+        val recent = runs.filter { daysBetween(localDate(it.start_time), today()) in 0..Conf.n("baseline_days") && it.distance_m >= 2000 }
             .map { Profile.est5k(it.distance_m, it.duration_s, it.avg_hr, maxHr, profile?.resting_hr) }.sorted()
         if (recent.isNotEmpty()) return recent[recent.size / 4] // nem a legjobb: egy hibás mérés ne torzítson
         val l = parse<LastRun>(profile?.last_run)
-        return if (l != null && l.distanceM > 0 && l.durationS > 0) Profile.est5k(l.distanceM, l.durationS, l.avgHr, maxHr, profile?.resting_hr) else 1950.0
+        return if (l != null && l.distanceM > 0 && l.durationS > 0) Profile.est5k(l.distanceM, l.durationS, l.avgHr, maxHr, profile?.resting_hr) else Conf.v("default_5k_s")
     }
 
-    fun recent14() = sessions.filter { daysBetween(it.date, today()) in 0 until 14 }.flatMap { setsBySession[it.id].orEmpty() }.groupBy { it.exercise_id }
+    /** Az utóbbi hetek sorozatai gyakorlatonként, a megadott napig. */
+    fun recentMuscles(date: String = today()) = sessions.filter { val a = daysBetween(it.date, date); a >= 0 && a < Conf.v("balance_days") }.flatMap { setsBySession[it.id].orEmpty() }.groupBy { it.exercise_id }
         .mapNotNull { (id, ss) -> exercises[id]?.let { MuscleItem(it.pattern, strings(it.primary_muscles), strings(it.secondary_muscles), ss.size.toDouble()) } }
+
+    /** Séták közvetlenül a futás előtt vagy után. */
+    fun walksNear(r: Run): List<NearWalk> = if (r.end_time.isEmpty()) emptyList() else walks.filter { it.end_time.isNotEmpty() && it.id != r.id }.flatMap { w ->
+        fun gap(a: String, b: String) = java.time.Duration.between(parseInstant(a), parseInstant(b)).toMillis() / 1000.0
+        listOf("before" to gap(w.end_time, r.start_time), "after" to gap(r.end_time, w.start_time)).filter { it.second >= -60 && it.second <= Conf.v("walk_gap_min") * 60 }
+            .map { (role, g) -> NearWalk(role, max(0.0, g / 60), w.distance_m, w.duration_s, w.avg_hr, w.avg_cadence, w.kcal) }
+    }
 }
 
 class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
     val dao = db.dao()
     private val planLock = Mutex()
+
+    /** Minden változásnál nő: a képernyők ebből tudják, hogy a küszöbök vagy a listák módosultak. */
+    val config = MutableStateFlow(0)
+    private var applied: List<Pair<String, String>>? = null
+
+    // --- beállítások: soronként egy felülírt küszöb (v:kulcs) vagy lista (l:név), így két eszköz módosítása nem írja felül egymást ---
+    fun applyConfig(rows: List<SettingRow>) = synchronized(config) {
+        val now = rows.map { it.key to it.value }
+        if (now == applied) return@synchronized
+        fun part(kind: String) = rows.filter { it.key.startsWith(kind) }.associate { r -> r.key.drop(2) to runCatching { CoreJson.parseToJsonElement(r.value).plain() }.getOrNull() }
+        Conf.apply(mapOf("values" to part("v:"), "lists" to part("l:")))
+        applied = now
+        config.value++
+    }
+
+    /** kind: v (küszöb) vagy l (lista); null: vissza az alapértékre. */
+    suspend fun setConfig(kind: String, key: String, value: Any?) {
+        val row = SettingRow(uid("setting", "$kind:$key"), "$kind:$key", toJson(value).toString(), updated_at = dao.overrides().first().firstOrNull { it.key == "$kind:$key" }?.updated_at.orEmpty())
+        if (value == null) delete(row) else save(row)
+        applyConfig(dao.overrides().first())
+    }
+
+    suspend fun resetConfig() {
+        delete(*dao.overrides().first().filter { it.key.startsWith("v:") || it.key.startsWith("l:") }.toTypedArray())
+        applyConfig(dao.overrides().first())
+    }
 
     // --- írás ---
     suspend fun save(vararg rows: Row) = db.withTransaction {
@@ -119,6 +157,7 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
     }
 
     suspend fun snapshot(): Snapshot = withContext(Dispatchers.Default) {
+        applyConfig(dao.overrides().first())
         val m = dao.reports().first().filter { it.scope == "RUN" }.mapNotNull { r -> r.ref_id?.let { id -> parse<RunMetrics>(r.metrics)?.let { id to it } } }.toMap()
         Snapshot(dao.profile().first(), dao.goal().first(), dao.runs().first(), m, dao.sessions().first(), dao.allSets().first(), dao.exercises().first().associateBy { it.id }, dao.daily().first())
     }
@@ -142,46 +181,95 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
     }
 
     // --- futás ---
-    /** Elemzés, részidők, összesítők és Coach-jelentés újraszámolása egy futáshoz. */
-    suspend fun processRun(runId: String, hr: List<hu.runnerapp.health.Sample> = emptyList()) = withContext(Dispatchers.Default) {
-        val run = dao.run(runId).first() ?: return@withContext
-        val pts = dao.points(runId)?.let { runCatching { RunAnalysis.unpack(it.data) }.getOrNull() }.orEmpty()
-        val s = snapshot()
-        val m = RunAnalysis.analyze(pts, s.bounds, s.weight, run.steps) ?: s.let {
-            RunAnalysis.summaryOnly(max(1.0, run.distance_m), max(1.0, run.duration_s), run.moving_time_s, run.avg_hr, run.max_hr, run.avg_cadence, run.steps, run.elevation_gain_m, run.kcal).copy(zonesS = hu.runnerapp.health.HrMatch.zones(hr, it.bounds) ?: it.metrics[runId]?.zonesS)
-        }
-        val updated = if (pts.size < 2) run else run.copy(
-            distance_m = m.distanceM, duration_s = m.durationS, moving_time_s = m.movingTimeS, avg_hr = m.avgHr ?: run.avg_hr, max_hr = m.maxHr ?: run.max_hr,
-            avg_cadence = m.avgCadence ?: run.avg_cadence, elevation_gain_m = m.elevationGainM ?: run.elevation_gain_m, kcal = run.kcal ?: m.kcal)
+    class Analysis(val run: Run, val metrics: RunMetrics, val report: RunReport, val points: List<Point>)
+
+    /** Futás, mérőszámok és jelentés a mostani adatokból, mentés nélkül. Hiányzó adatnál is elkészül. */
+    suspend fun buildReport(runId: String, s: Snapshot, hr: List<hu.runnerapp.health.Sample> = emptyList()): Analysis? = withContext(Dispatchers.Default) {
+        val old = dao.run(runId).first() ?: return@withContext null
+        val pts = points(runId)
+        var m = RunAnalysis.analyze(pts, s.bounds, s.weight, old.steps, Conf.runType(old.run_type).d("kcal")!!)
+        val run = if (m == null) old else old.copy(
+            distance_m = m.distanceM, duration_s = m.durationS, moving_time_s = m.movingTimeS, avg_hr = m.avgHr ?: old.avg_hr, max_hr = m.maxHr ?: old.max_hr,
+            avg_cadence = m.avgCadence ?: old.avg_cadence, elevation_gain_m = m.elevationGainM ?: old.elevation_gain_m, kcal = old.kcal ?: m.kcal)
+        if (m == null) m = summary(old).copy(zonesS = hu.runnerapp.health.HrMatch.zones(hr, s.bounds) ?: s.metrics[runId]?.zonesS)
+        m = m.copy(kcal = run.kcal ?: m.kcal) // amit az óra mért, az az igazság
         val date = localDate(run.start_time)
+        val walk = Conf.isWalk(run.run_type)
         val before = s.runsAsc.filter { it.start_time < run.start_time }
+        val past = if (walk) s.walks.filter { it.start_time < run.start_time }.sortedBy { it.start_time } else before
+        val days = dao.planDays(date, addDays(date, 7)).first()
+        val main = s.runs.filter { localDate(it.start_time) == date }.maxByOrNull { it.distance_m }?.id ?: runId
+        val g = s.goal
+        val food = g?.let {
+            val kt = kcalTarget(it, days.firstOrNull { d -> d.date == date })
+            val f = foodDays(date).firstOrNull { d -> d.date == date }
+            FoodState(kt.toDouble(), it.protein_g.toDouble(), if (kt == it.kcal_train) max(0, it.kcal_train - it.kcal_rest).toDouble() else 0.0, f?.kcal, f?.protein)
+        }
+        val loads = s.loads().filter { it.date <= date }
         val rep = Coach.runReport(RunReportInput(
-            run.run_type, date, m, s.bounds, s.profile?.resting_hr, s.maxHr, before.map { PastRun(it.id, localDate(it.start_time), it.run_type, s.metricsOf(it)) },
-            RunAnalysis.records(before.map { Triple(it.id, it.start_time, s.metricsOf(it)) }).filterKeys { it != "longest" }.mapValues { it.value.value },
-            s.daily.any { it.unwell != 0 && daysBetween(it.date, date) in 0..1 },
-            s.loads().filter { it.date <= date } .let { l -> if (before.size == s.runsAsc.size) l + LoadDay(date, RunAnalysis.load(m.zonesS, m.durationS, run.run_type)) else l }, s.goal?.primary_goal.orEmpty()))
-        val old = dao.report(uid("report", "RUN:$runId")).first()
-        save(updated, *m.splits.map { RunSplit(uid("split", "$runId:${it.km}"), runId, it.km, it.distanceM, it.durationS, it.avgHr, it.avgCadence) }.toTypedArray(),
-            CoachReport(uid("report", "RUN:$runId"), date, "RUN", runId, CoreJson.encodeToString(m), CoreJson.encodeToString(rep), old?.ai_text, updated_at = old?.updated_at.orEmpty()))
+            run.run_type, date, m, s.bounds, s.profile?.resting_hr, s.maxHr, past.map { x -> PastRun(x.id, localDate(x.start_time), s.actual(x), s.metricsOf(x).copy(segments = emptyList(), pauses = emptyList(), intervals = emptyList())) },
+            if (walk) emptyMap() else RunAnalysis.records(before.map { Triple(it.id, it.start_time, s.metricsOf(it)) }).filterKeys { it != "longest" }.mapValues { it.value.value },
+            s.unwell(date), if (s.runs.any { it.id == runId } || walk) loads else loads + LoadDay(date, RunAnalysis.load(m.zonesS, m.durationS, run.run_type)), g?.primary_goal.orEmpty(),
+            days.firstOrNull { it.date == date && it.type == "RUN" }?.takeIf { !walk && main == runId }?.core()?.runPlan, days.filter { it.date > date }.map { PlannedDay(it.date, it.type, it.core().runPlan, it.status == "done") },
+            if (walk) emptyList() else s.walksNear(run), food, s.weight, s.dailyData().filter { it.date <= date }, if (s.runs.isNotEmpty() || !s.profile?.last_run.isNullOrBlank()) Profile.paceZones(s.est5k()) else null, pts.size > 1,
+            localDateTime(run.start_time).let { it.hour * 60 + it.minute }))
+        Analysis(run, m.copy(actualType = rep.actual), rep, pts)
+    }
+
+    private fun summary(r: Run) = RunAnalysis.summaryOnly(max(1.0, r.distance_m), max(1.0, r.duration_s), r.moving_time_s, r.avg_hr, r.max_hr, r.avg_cadence, r.steps, r.elevation_gain_m, r.kcal)
+
+    suspend fun points(runId: String): List<Point> = dao.points(runId)?.let { runCatching { RunAnalysis.unpack(it.data) }.getOrNull() }.orEmpty()
+
+    private suspend fun reportRow(a: Analysis): CoachReport {
+        val id = uid("report", "RUN:${a.run.id}")
+        val old = dao.report(id).first()
+        return CoachReport(id, localDate(a.run.start_time), "RUN", a.run.id, CoreJson.encodeToString(a.metrics), CoreJson.encodeToString(a.report), old?.ai_text, updated_at = old?.updated_at.orEmpty())
+    }
+
+    /** Elemzés, részidők, összesítők és Coach-jelentés újraszámolása egy futáshoz. */
+    suspend fun processRun(runId: String, hr: List<hu.runnerapp.health.Sample> = emptyList(), around: Boolean = true) {
+        val s = snapshot()
+        val a = buildReport(runId, s, hr) ?: return
+        save(a.run, *a.metrics.splits.map { RunSplit(uid("split", "$runId:${it.km}"), runId, it.km, it.distanceM, it.durationS, it.avgHr, it.avgCadence) }.toTypedArray(), reportRow(a))
         // a mért maximum felülírja a becslést, ha legalább két pontban elérte (egy kiugró érték ne)
-        val peak = pts.mapNotNull { it.hr }.sortedDescending().getOrNull(1)
+        val peak = a.points.mapNotNull { it.hr }.sortedDescending().getOrNull(1)
         val prof = s.profile
         if (peak != null && prof != null && peak > s.maxHr && peak <= 225) save(prof.copy(max_hr = rint(peak), max_hr_measured = 1))
+        if (around && Conf.isWalk(a.run.run_type)) { // a séta a mellette lévő futás bemelegítése vagy levezetése is lehet
+            val n = snapshot()
+            val d = localDate(a.run.start_time)
+            n.runs.filter { kotlin.math.abs(daysBetween(localDate(it.start_time), d)) <= 1 && n.walksNear(it).isNotEmpty() }.forEach { freshReport(it.id) }
+        }
+    }
+
+    /** A jelentés a mostani adatokkal és beállításokkal; csak akkor ment, ha változott. */
+    suspend fun freshReport(runId: String): Analysis? {
+        val a = buildReport(runId, snapshot()) ?: return null
+        if (parse<RunReport>(dao.report(uid("report", "RUN:$runId")).first()?.findings) != a.report) save(reportRow(a))
+        return a
+    }
+
+    /** A régebbi változat által írt futásjelentések újraszámolása, a legrégebbi futástól. */
+    suspend fun upgradeReports() {
+        val known = dao.reports().first().filter { it.scope == "RUN" }.associate { it.ref_id to (parse<RunReport>(it.findings)?.v ?: 0) }
+        dao.runs().first().sortedBy { it.start_time }.filter { (known[it.id] ?: 0) < Coach.VERSION }.forEach { processRun(it.id, around = false) }
+    }
+
+    /** A Coach javaslatának átvezetése a heti tervbe; visszaadja a megváltozott napot. */
+    suspend fun applyChange(runId: String): String? {
+        val c = buildReport(runId, snapshot())?.report?.change ?: return null
+        setPlanDay(PlanDay(c.date, c.toType.takeIf { it == "REST" } ?: "RUN", runPlan = c.runPlan))
+        return c.date
     }
 
     suspend fun saveRun(run: Run, points: List<Point>, hr: List<hu.runnerapp.health.Sample> = emptyList()): String {
         if (points.size >= 2) save(run, RunPoint(uid("points", run.id), run.id, RunAnalysis.pack(points))) else save(run)
         processRun(run.id, hr)
-        if (run.run_type != "WALK") markPlanDone(localDate(run.start_time), "RUN")
+        if (!Conf.isWalk(run.run_type)) markPlanDone(localDate(run.start_time), "RUN")
         return run.id
     }
 
-    suspend fun runView(id: String): RunView? = withContext(Dispatchers.Default) {
-        val run = dao.run(id).first() ?: return@withContext null
-        val pts = dao.points(id)?.let { runCatching { RunAnalysis.unpack(it.data) }.getOrNull() }.orEmpty()
-        val s = snapshot()
-        RunView(run, pts, RunAnalysis.analyze(pts, s.bounds, s.weight, run.steps) ?: s.metricsOf(run))
-    }
+    suspend fun runView(id: String): RunView? = freshReport(id)?.let { RunView(it.run, it.points, it.metrics, it.report) }
 
     suspend fun deleteRun(run: Run) {
         val rep = dao.report(uid("report", "RUN:${run.id}")).first()
@@ -212,7 +300,7 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
     /** A legnehezebb elérhető kézisúlyzó a felszerelés megjegyzéséből (pl. „12 kg”), ha nincs rúd. */
     suspend fun maxWeight(): Double? {
         val eq = dao.equipment().first().filter { it.owned != 0 }
-        if (eq.any { it.code in setOf("barbell", "machine", "cable", "kettlebell") }) return null
+        if (eq.any { it.code in setOf("barbell", "machine", "cable") }) return null
         return eq.firstOrNull { it.code == "dumbbell" }?.note?.let { Regex("(\\d+(?:[.,]\\d+)?)\\s*kg").findAll(it).map { m -> m.groupValues[1].replace(',', '.').toDouble() }.maxOrNull() }
     }
 
@@ -222,18 +310,31 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
         if (sets.isEmpty()) { delete(ses); return null }
         val done = ses.copy(end_time = ses.end_time ?: nowIso())
         save(done)
-        val s = snapshot()
-        val items = ses.template_id?.let { dao.templateItems(it).first() }.orEmpty().associateBy { it.exercise_id }
-        val inp = WorkoutInput(sets.groupBy { it.exercise_id }.mapNotNull { (id, ss) ->
-            val e = s.exercises[id] ?: return@mapNotNull null
-            ExerciseInput(id, e.name, strings(e.primary_muscles), strings(e.secondary_muscles), e.pattern, e.measure_type, ss.sortedBy { it.set_no }.map { it.core() },
-                items[id]?.let { PlanItem(it.sets, it.rep_min, it.rep_max) }, history(s, id, done).map { (_, h) -> h.map { it.core() } })
-        }, s.recent14(), maxWeight())
-        val r = Strength.workoutReport(inp)
+        val r = workoutReport(sessionId) ?: return null
         val id = uid("report", "WORKOUT:$sessionId")
         save(CoachReport(id, ses.date, "WORKOUT", sessionId, CoreJson.encodeToString(r.metrics), CoreJson.encodeToString(r.findings), updated_at = dao.report(id).first()?.updated_at.orEmpty()))
         markPlanDone(ses.date, "WORKOUT", ses.template_id)
         return id
+    }
+
+    /** Az edzés jelentése a mostani adatokból. */
+    suspend fun workoutReport(sessionId: String): WorkoutReport? {
+        val s = snapshot()
+        val ses = s.sessions.firstOrNull { it.id == sessionId } ?: return null
+        val sets = s.setsBySession[sessionId]?.sortedBy { it.set_no } ?: return null
+        val items = ses.template_id?.let { dao.templateItems(it).first() }.orEmpty().associateBy { it.exercise_id }
+        val ex = sets.groupBy { it.exercise_id }.map { (id, ss) ->
+            val e = s.exercises[id] ?: Exercise(id, name = "Törölt gyakorlat", measure_type = "reps")
+            ExerciseInput(id, e.name, strings(e.primary_muscles), strings(e.secondary_muscles), e.pattern, e.measure_type, ss.map { it.core() },
+                items[id]?.takeIf { it.sets > 0 && it.rep_max > 0 }?.let { PlanItem(it.sets, it.rep_min, it.rep_max) }, history(s, id, ses).map { (_, h) -> h.map { it.core() } })
+        }
+        val past = s.sessions.filter { it.template_id != null && it.template_id == ses.template_id && it.start_time < ses.start_time && it.id in s.setsBySession }.sortedBy { it.start_time }
+            .map { x -> s.setsBySession.getValue(x.id).let { ss -> PastWorkout(ss.size, ss.sumOf { (it.reps ?: 0) * (it.weight_kg ?: 0.0) }) } }
+        val tomorrow = dao.planDays(addDays(ses.date, 1), addDays(ses.date, 1)).first().firstOrNull { it.type == "RUN" }
+        val dur = ses.end_time?.let { java.time.Duration.between(parseInstant(ses.start_time), parseInstant(it)).toMillis() / 1000.0 }
+        return withContext(Dispatchers.Default) {
+            Strength.workoutReport(WorkoutInput(ex, s.recentMuscles(ses.date), maxWeight(), ses.date, ses.template_id?.let { dao.template(it).first()?.name }, past, dur, s.unwell(ses.date), s.weight, tomorrow?.let { it.core().runPlan?.kind ?: "EASY" }))
+        }
     }
 
     // --- terv ---
@@ -247,14 +348,14 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
     fun planHistory(s: Snapshot, weekStart: String, prev: List<PlanRow>): PlanHistory {
         val km = (4 downTo 1).map { w -> s.runs.filter { val d = localDate(it.start_time); d >= addDays(weekStart, -7 * w) && d < addDays(weekStart, -7 * (w - 1)) }.sumOf { it.distance_m } / 1000 }
         val recent = s.runsAsc.filter { daysBetween(localDate(it.start_time), weekStart) in 0..28 }
-        val easy = recent.filter { it.run_type in setOf("EASY", "LONG") }.takeLast(3).mapNotNull { s.metricsOf(it).zonesS }.filter { it.sum() > 0 }
+        val easy = recent.filter { val t = Conf.runType(s.actual(it)); t.b("steady") && !t.b("hard") }.takeLast(3).mapNotNull { s.metricsOf(it).zonesS }.filter { it.sum() > 0 }
         val planned = prev.filter { it.type != "REST" }
         val trend = RunAnalysis.z2Trend(s.runs.map { DatedPace(localDate(it.start_time), s.metricsOf(it).z2Pace) }, weekStart)
         val first = s.runsAsc.firstOrNull()?.let { monday(localDate(it.start_time)) } ?: weekStart
         return PlanHistory(
             km, recent.lastOrNull()?.let { it.distance_m / 1000 } ?: parse<LastRun>(s.profile?.last_run)?.let { it.distanceM / 1000 }, recent.maxOfOrNull { it.distance_m / 1000 },
             if (planned.isEmpty()) 1.0 else planned.count { it.status == "done" } / planned.size.toDouble(),
-            easy.size >= 2 && easy.count { it.drop(2).sum() / it.sum() > 0.5 } * 2 > easy.size, trend != null && trend <= -1, s.unwellNow(),
+            easy.size >= 2 && easy.count { it.drop(2).sum() / it.sum() > Conf.v("zone_high_share") / 100 } * 2 > easy.size, trend != null && trend <= -1, s.unwell(),
             Coach.acwr(s.loads(), today()).ratio, max(0, daysBetween(first, weekStart) / 7))
     }
 
@@ -266,7 +367,10 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
         val prev = dao.planDays(addDays(weekStart, -7), addDays(weekStart, -1)).first()
         val cur = dao.planDays(weekStart, addDays(weekStart, 6)).first()
         val keep = cur.filter { it.edited != 0 || it.status == "done" || it.status == "moved" || (it.date < today() && weekStart == monday()) }
-        val templates = listOf("A", "B", "PUSH", "PULL", "LEGS", "UPPER", "LOWER").associateWith { uid("template", it) }
+        // a felosztásokban szereplő kódok sablonjai: beépített kód vagy a saját sablon neve
+        val all = dao.templates().first()
+        val templates = Conf.items("strength_splits").flatMap { it.s("codes")!!.split(",") }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            .mapNotNull { c -> (all.firstOrNull { it.name == c } ?: all.firstOrNull { it.id == uid("template", c) })?.let { c to it.id } }.toMap()
         val w = Planner.generate(PlanInput(weekStart, g.mode, g.primary_goal, ints(p.available_days), p.minutes_per_day.takeIf { it > 0 } ?: 60, Profile.paceZones(s.est5k()), s.bounds,
             planHistory(s, weekStart, prev), templates, keep.map { it.core() }))
         val kept = keep.map { it.date }.toSet()
@@ -292,7 +396,7 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
         if (dao.generatedPlans().first().none { it.week_start == ws }) generateWeek(ws)
         planLock.withLock {
             val rows = dao.planDays(ws, addDays(ws, 6)).first()
-            if (rows.size == 7 && !snapshot().unwellNow()) {
+            if (rows.size == 7 && !snapshot().unwell()) {
                 val r = Planner.reschedule(rows.map { it.core() }, today(), rows.filter { it.status == "done" }.map { it.date }, ints(dao.profile().first()?.available_days.orEmpty()).ifEmpty { (1..7).toList() })
                 val byDate = rows.associateBy { it.date }
                 for (m in r.moved) {
@@ -313,21 +417,48 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
         if (onlyIfMissing && old != null) return null
         val s = snapshot()
         val g = s.goal ?: return null
-        val n = if (scope == "WEEK") 7 else 30
+        val n = Conf.n(if (scope == "WEEK") "week_days" else "month_days")
         val food = foodDays(addDays(end, -n + 1)).filter { it.date <= end }
         val rep = withContext(Dispatchers.Default) {
-            Coach.periodReport(PeriodInput(end, n, s.runsAsc.map { PeriodRun(localDate(it.start_time), it.run_type, it.distance_m, it.duration_s, s.metricsOf(it).zonesS) }, s.workoutDays(), s.loads(),
-                s.dailyData(), food, GoalTargets(g.primary_goal, g.kcal_train, g.kcal_rest, g.protein_g)))
+            fun row(r: Run) = PeriodRun(localDate(r.start_time), s.actual(r), r.distance_m, r.duration_s, s.metricsOf(r).zonesS, s.metricsOf(r).z2Pace)
+            Coach.periodReport(PeriodInput(end, n, s.runsAsc.map(::row), s.workoutDays(), s.loads(), s.dailyData(), food, GoalTargets(g.primary_goal, g.kcal_train, g.kcal_rest, g.protein_g), s.walks.map(::row),
+                dao.planDays(addDays(end, -n + 1), end).first().map { PlannedDay(it.date, it.type, null, it.status == "done") }))
         }
         if (onlyIfMissing && rep.metrics.runs == 0 && rep.metrics.workouts == 0 && food.isEmpty()) return null
         save(CoachReport(id, end, scope, null, CoreJson.encodeToString(rep.metrics), CoreJson.encodeToString(rep), old?.ai_text, updated_at = old?.updated_at.orEmpty()))
         return rep
     }
 
-    /** Naponkénti kalória és fehérje a naplóból. */
+    /** Naponkénti kalória és makrók a naplóból. */
     suspend fun foodDays(from: String): List<FoodDay> {
         val lookup = foodLookup()
-        return dao.foodLogs(from).first().groupBy { it.date }.map { (d, ls) -> Nutrition.total(ls.mapNotNull { lookup(it) }).let { FoodDay(d, it.kcal, it.protein) } }.sortedBy { it.date }
+        return dao.foodLogs(from).first().groupBy { it.date }.map { (d, ls) -> Nutrition.total(ls.mapNotNull { lookup(it) }).let { FoodDay(d, it.kcal, it.protein, it.carbs, it.fat, it.fiber, it.salt) } }.sortedBy { it.date }
+    }
+
+    /** Edzésnapon a magasabb, pihenőnapon az alacsonyabb cél. */
+    fun kcalTarget(g: Goal, day: PlanRow?): Int = if (day?.type == "RUN" || day?.type == "WORKOUT") g.kcal_train else g.kcal_rest
+
+    /** Egy nap étrendjének értékelése étkezésenként. */
+    suspend fun foodReport(date: String): List<Finding> {
+        val s = snapshot()
+        val look = foodLookup()
+        val by = dao.foodLogs(date).first().filter { it.date == date }.mapNotNull { l -> look(l)?.let { l.slot to it } }.groupBy({ it.first }) { it.second }
+        val known = Conf.items("meal_slots")
+        fun slot(code: String, name: String, main: Boolean) = Nutrition.total(by[code].orEmpty()).let { SlotTotal(code, name, main, it.kcal, it.protein, by[code].orEmpty().size) }
+        val slots = known.map { slot(it.s("code")!!, it.s("name")!!, it.b("main")) } + (by.keys - known.map { it.s("code")!! }.toSet()).map { slot(it, "egyéb", false) }
+        val g = s.goal
+        val burn = (s.runs + s.walks).filter { localDate(it.start_time) == date }.sumOf { it.kcal ?: 0.0 }
+        return Coach.foodReport(FoodInput(date, slots, Nutrition.total(by.values.flatten()), g?.let { kcalTarget(it, dao.planDays(date, date).first().firstOrNull()).toDouble() }, g?.protein_g?.toDouble(), g?.primary_goal.orEmpty(), burn.takeIf { it > 0 }))
+    }
+
+    /** Az utóbbi hét étrendje. */
+    suspend fun foodWeek(date: String): List<Finding> {
+        val s = snapshot()
+        val g = s.goal
+        val from = addDays(date, -6)
+        val days = foodDays(from).filter { it.date <= date && it.kcal > 0 }
+        val plan = dao.planDays(from, date).first().associateBy { it.date }
+        return Coach.foodWeek(FoodWeekInput(date, days, s.daily.map { DatedWeight(it.date, it.weight_kg) }, g?.let { x -> mean(days.map { kcalTarget(x, plan[it.date]).toDouble() }) }, g?.protein_g?.toDouble(), g?.primary_goal.orEmpty()))
     }
 
     suspend fun foodLookup(): (FoodLog) -> FoodAmount? = resolver(dao.foods().first(), dao.recipes().first(), dao.recipeItems().first())
@@ -336,12 +467,14 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
     suspend fun advice(): List<Finding> {
         val s = snapshot()
         val t = today()
-        val log = dao.adviceLog(addDays(t, -7))
+        val log = dao.adviceLog(addDays(t, -Conf.n("repeat_days")))
+        val food = foodDays(addDays(t, -3))
+        val plan = dao.planDays(t, t).first().firstOrNull()?.let { PlannedDay(it.date, it.type, it.core().runPlan) }
         val fs = withContext(Dispatchers.Default) {
-            Coach.dailyAdvice(AdviceInput(t, s.runsAsc.map { r -> val m = s.metricsOf(r); AdviceRun(r.id, localDate(r.start_time), r.run_type, r.distance_m, m.avgCadence, m.avgHr, m.z2Pace) },
-                s.workoutDays(), s.dailyData(), s.loads(), log.map { LogEntry(it.date, it.rule_id) }))
+            Coach.dailyAdvice(AdviceInput(t, s.runsAsc.map { r -> val m = s.metricsOf(r); AdviceRun(r.id, localDate(r.start_time), s.actual(r), r.distance_m, m.avgCadence, m.avgHr, m.z2Pace) },
+                s.workoutDays(), s.dailyData(), s.loads(), log.map { LogEntry(it.date, it.rule_id) }, food, s.goal?.protein_g?.toDouble(), s.goal?.primary_goal.orEmpty(), plan))
         }
-        for (f in fs) if (log.none { it.date == t && it.rule_id == f.rule }) save(AdviceLog(uid("advice", "$t:${f.rule}"), t, f.rule, f.text))
+        for (f in fs) if (f.section != "missing" && log.none { it.date == t && it.rule_id == f.rule }) save(AdviceLog(uid("advice", "$t:${f.rule}"), t, f.rule, f.text))
         return fs
     }
 

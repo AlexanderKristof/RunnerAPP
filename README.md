@@ -13,7 +13,8 @@ Saját, egyfelhasználós edzés-, futás- és étrendalkalmazás Performance Co
 | Heti terv, sablonszerkesztő, gyakorlattár | ✓ | ✓ |
 | Étrendnapló, ételek, receptek, menü, bevásárlólista | ✓ | ✓ |
 | Vonalkód-olvasás | ✓ | kézzel beírva |
-| Coach-jelentések, heti és havi összesítő | ✓ | ✓ |
+| Coach-jelentés minden futáshoz, sétához, edzéshez, naphoz, héthez és hónaphoz | ✓ | ✓ |
+| Testreszabható futástípusok, étkezések, célok, zónák, távok és határértékek | ✓ | ✓ |
 
 Minden része ingyenes: nincs előfizetés, fizetős szolgáltatás vagy API-kulcs. (A Tailscale személyes csomagja is ingyenes.)
 
@@ -53,6 +54,22 @@ A telefon a PC nélkül is teljesen használható. A PC-re akkor van szükség, 
 A szinkron ezután magától fut. Ha a PC ki van kapcsolva, a telefon összegyűjti a változásokat, és később küldi el. Ha ugyanazt mindkét helyen módosítottad, a későbbi módosítás marad meg.
 
 A szerver a gép összes hálózatán figyel az 5000-es porton, de token nélkül minden `/api` hívást elutasít. A kapcsolat sima HTTP, a titkosítást a Tailscale adja: **a portot ne nyisd ki az internet felé a routeren**, és idegen Wi-Fin csak a Tailscale-címet használd.
+
+### 5. Frissítés
+
+1. Először a PC-t frissítsd: futtasd az új telepítőt. A régi PC-program nem ismeri a testreszabás adatait, azzal az új telefonos app szinkronja hibát ad.
+2. A telefonon a régi appból még egyszer szinkronizálj.
+3. Az **Actions** alól letöltött próba-APK-k aláírása minden készítésnél más, ezért a telefon csak a régi app eltávolítása után engedi telepíteni az újat. Az első képernyőn a **Már használtam: visszaállítás a PC-ről** mindent visszatölt. Ha nem akarsz mindig eltávolítani, készíts aláírt kiadást (lásd lejjebb), az a régire is rátelepíthető.
+
+A régi futásjelentések az első indításkor újraszámolódnak.
+
+## Performance Coach
+
+Minden jelentés ugyanúgy épül fel: **Számok · Ami jól ment · Amin javíts · Hatás a hétre · Evés · Következő futás**. A legfontosabb 3–6 megállapítás látszik, a többi a **Több megállapítás** gombbal nyílik. A **Miért?** megmutatja, miből következik, a **Mutasd** kijelöli a szakaszt a térképen és a grafikonokon. Ha a heti terven is változtatni érdemes, egy gomb átírja.
+
+A Coach a saját zónáidhoz, tervedhez és az utóbbi 8 heted átlagához mér. Ha valamilyen adat hiányzik, a többiből akkor is készül jelentés, és kiírja, mi hiányzott.
+
+A **Testreszabás** oldalon (telefonon a Beállításokból, PC-n a bal oldali menüből) minden határérték és lista átírható, és szinkronizálódik.
 
 ## Adatok és mentés
 
@@ -100,6 +117,8 @@ cd android
 ```
 
 Az elemző és Coach-logika Kotlinban és Pythonban is megvan. A `shared/testdata` közös mintái mindkét oldalon ugyanazt az eredményt várják el.
+
+A Coach szabályai nem a kódban vannak: a `shared/coach/rules.json` tartalmazza a feltételeket, a szövegváltozatokat és az indoklásokat, a `shared/coach/config.json` pedig a határértékeket és a listákat. Új szabályhoz elég egy új elem a `rules.json`-ban. A közös minták újragenerálása: `python shared/tools/build_testdata.py`. A telefon adatbázis-osztályai a `shared/schema.json`-ból készülnek (`python shared/tools/gen_entities.py`).
 
 ## Felhasznált elemek és licencek
 

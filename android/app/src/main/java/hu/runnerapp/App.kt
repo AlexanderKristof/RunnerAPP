@@ -30,8 +30,10 @@ open class App : Application() {
             hu.runnerapp.health.HrWorker.hourly(this)
             scope.launch {
                 repo.seed()
+                launch { repo.dao.overrides().collect { repo.applyConfig(it) } }
                 sync.sync() // előbb a PC-n történt változások, csak utána a heti karbantartás
                 runCatching { health.refresh() }
+                repo.upgradeReports()
                 repo.dailyMaintenance()
                 sync.sync()
             }

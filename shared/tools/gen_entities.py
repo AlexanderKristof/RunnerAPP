@@ -12,7 +12,7 @@ NULLABLE = {  # a többi oszlop NOT NULL, üres alapértékkel
 }
 INDEX = {"template_items": "template_id", "workout_sets": "session_id exercise_id", "run_points": "run_id", "run_splits": "run_id", "food_logs": "date", "plan_days": "date",
          "daily": "date", "recipe_items": "recipe_id", "meal_template_items": "meal_template_id", "coach_reports": "ref_id", "foods": "barcode", "planned_meals": "date"}
-NAMES = {"equipment": "Equipment", "daily": "Daily", "profile": "ProfileRow", "advice_log": "AdviceLog", "goals": "Goal", "plan_days": "PlanRow"}
+NAMES = {"equipment": "Equipment", "daily": "Daily", "profile": "ProfileRow", "advice_log": "AdviceLog", "goals": "Goal", "plan_days": "PlanRow", "settings": "SettingRow"}
 KT = {"text": ("String", '""'), "int": ("Int", "0"), "real": ("Double", "0.0")}
 
 

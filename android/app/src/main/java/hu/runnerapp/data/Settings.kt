@@ -19,6 +19,11 @@ class Settings(ctx: Context) {
     val flow: StateFlow<Prefs> = state
     val value get() = state.value
 
+    init {
+        // új szinkronizált tábla érkezett: egyszer mindent újra elkérünk a PC-től, mert a régi változat kihagyta a sorait
+        if (sp.getInt("tables", 0) != SYNC_TABLES.size) { update { it.copy(since = "") }; sp.edit { putInt("tables", SYNC_TABLES.size) } }
+    }
+
     private fun read() = Prefs().let { d ->
         Prefs(
             sp.getBoolean("onboarded", false), sp.getString("serverUrl", "")!!, sp.getString("token", "")!!, sp.getString("since", "")!!, sp.getString("lastSync", "")!!, sp.getString("lastSyncError", "")!!,

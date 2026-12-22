@@ -70,12 +70,12 @@ private fun DrawScope.label(tm: TextMeasurer, s: String, x: Float, y: Float, sty
 
 /**
  * Vonaldiagram húzható kurzorral és kétujjas nagyítással. A kurzor kívülről is állítható,
- * így több grafikon és a térkép együtt mozog.
+ * így több grafikon és a térkép együtt mozog. band: kiemelt sáv (tól, ig).
  */
 @Composable
 fun LineChart(
     lines: List<Line>, modifier: Modifier = Modifier, height: Dp = 160.dp, yFmt: (Double) -> String = { num(it, 0) }, xFmt: (Double) -> String = { num(it) }, invertY: Boolean = false, seconds: Boolean = false,
-    refs: List<Ref> = emptyList(), cursor: Double? = null, onCursor: ((Double?) -> Unit)? = null, title: String? = null, zeroBased: Boolean = false, unit: String = "", xDates: Boolean = false,
+    refs: List<Ref> = emptyList(), cursor: Double? = null, onCursor: ((Double?) -> Unit)? = null, title: String? = null, zeroBased: Boolean = false, unit: String = "", xDates: Boolean = false, band: Pair<Double, Double>? = null,
 ) {
     val all = lines.flatMap { it.pts }.filter { it.second != null }
     if (all.isEmpty()) { Muted("Még nincs elég adat."); return }
@@ -156,6 +156,8 @@ fun LineChart(
             val xs = if (xDates) listOf(va, (va + vb) / 2, vb) else { val st = if (abs(vb - va) > 200 && seconds.not()) niceStep(vb - va, 4) else niceStep(vb - va, 4); generateSequence(ceil(va / st) * st) { it + st }.takeWhile { it <= vb }.toList() }
             xs.forEachIndexed { i, x -> label(tm, xFmt(x), px(x), size.height - 6.dp.toPx(), tick, if (xDates) i / 2f else if (px(x) > size.width - 30.dp.toPx()) 1f else 0.5f) }
             clipRect(left - 7.dp.toPx(), 0f, size.width, bottom + 4.dp.toPx()) {
+                // kijelölt szakasz
+                if (band != null) drawRect(cs.tertiary.copy(alpha = 0.22f), Offset(px(band.first), top), androidx.compose.ui.geometry.Size((px(band.second) - px(band.first)).coerceAtLeast(3.dp.toPx()), bottom - top))
                 for (r in refs) {
                     drawLine(cs.onSurfaceVariant, Offset(left, py(r.value)), Offset(size.width, py(r.value)), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
                     label(tm, "${r.name} ${yFmt(r.value)}", size.width - 4.dp.toPx(), py(r.value) - 9.dp.toPx(), tick, 1f)

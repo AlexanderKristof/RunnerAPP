@@ -6,6 +6,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.*
@@ -43,18 +45,26 @@ private fun Main(start: String, goto: MutableState<String?>) {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     LaunchedEffect(goto.value, route) { if (route != null) goto.value?.let { goto.value = null; if (route != it) nav.navigate(it) { launchSingleTop = true } } }
-    CompositionLocalProvider(LocalNav provides nav, LocalSnack provides { t -> scope.launch { snack.currentSnackbarData?.dismiss(); snack.showSnackbar(t) } }) {
+    val repo = app().repo
+    val config by repo.config.collectAsStateWithLifecycle()
+    LaunchedEffect(repo) { repo.dao.overrides().collect { repo.applyConfig(it) } } // szinkronnal érkezett módosításnál is
+    val size = windowSize()
+    fun go(r: String) = nav.navigate(r) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
+    CompositionLocalProvider(LocalConfig provides config, LocalNav provides nav, LocalSnack provides { t -> scope.launch { snack.currentSnackbarData?.dismiss(); snack.showSnackbar(t) } }) {
         Scaffold(
             snackbarHost = { SnackbarHost(snack) }, contentWindowInsets = WindowInsets(0.dp),
             bottomBar = {
-                if (route == null || TABS.any { it.first == route }) NavigationBar {
+                if (!size.rail && (route == null || TABS.any { it.first == route })) NavigationBar {
                     TABS.forEach { (r, l, i) ->
-                        NavigationBarItem(route == r, { nav.navigate(r) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true } }, { Icon(i, null) }, label = { Text(l) })
+                        NavigationBarItem(route == r, { go(r) }, { Icon(i, null) }, label = { Text(l) })
                     }
                 }
             },
         ) { pad ->
-            NavHost(nav, start, Modifier.padding(pad).consumeWindowInsets(pad),
+            Row(Modifier.padding(pad).consumeWindowInsets(pad)) {
+            // rögzítés közben a teljes képernyő a futásé
+            if (size.rail && route != "record") Rail(route, size.short, ::go)
+            NavHost(nav, start, Modifier.weight(1f),
                 enterTransition = { fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 12 } }, exitTransition = { fadeOut(tween(120)) },
                 popEnterTransition = { fadeIn(tween(220)) }, popExitTransition = { fadeOut(tween(120)) + slideOutHorizontally(tween(220)) { it / 12 } }) {
                 composable("today") { TodayScreen() }
@@ -65,6 +75,9 @@ private fun Main(start: String, goto: MutableState<String?>) {
                 composable("profile") { ProfileScreen() }
                 composable("goals") { GoalsScreen() }
                 composable("settings") { SettingsScreen() }
+                composable("custom") { CustomScreen() }
+                composable("custom/v/{key}") { CustomValues(it.arg("key")) }
+                composable("custom/l/{key}") { CustomList(it.arg("key")) }
                 composable("record") { RecordScreen() }
                 composable("run/{id}") { RunScreen(it.arg("id")) }
                 composable("compare/{id}?other={other}") { CompareScreen(it.arg("id"), it.arg("other")) }
@@ -88,7 +101,16 @@ private fun Main(start: String, goto: MutableState<String?>) {
                 composable("workout/{id}") { WorkoutScreen(it.arg("id")) }
                 composable("report/{id}") { ReportScreen(it.arg("id")) }
             }
+            }
         }
+    }
+}
+
+/** Oldalsó navigáció. Alacsony ablakban felirat nélkül, és ha így sem fér ki, görgethető. */
+@Composable
+private fun Rail(route: String?, short: Boolean, go: (String) -> Unit) = Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState())) {
+    NavigationRail {
+        TABS.forEach { (r, l, i) -> NavigationRailItem(route == r, { go(r) }, { Icon(i, if (short) l else null) }, label = if (short) null else ({ Text(l) })) }
     }
 }
 

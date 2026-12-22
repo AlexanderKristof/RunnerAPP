@@ -21,6 +21,7 @@ lifecycle-compose = "androidx.lifecycle:lifecycle-runtime-compose:2.11.1"
 room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+window-core = "androidx.window:window-core:1.5.0"
 work = "androidx.work:work-runtime-ktx:2.12.0"
 health-connect = "androidx.health.connect:connect-client:1.1.0"
 play-location = "com.google.android.gms:play-services-location:21.4.0"

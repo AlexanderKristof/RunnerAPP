@@ -32,7 +32,7 @@ fun TodayScreen() {
                     PlanIcon(p?.type ?: "REST", p?.status == "done")
                     Column(Modifier.weight(1f)) { Text(p?.title(templates) ?: "Nincs mára terv", style = MaterialTheme.typography.titleLarge); if (p?.type == "RUN") parse<RunPlan>(p.run_plan)?.let { Text(it.summary()) } else if (p?.type == "REST") Text("Pihenj, vagy sétálj egyet.") }
                 }
-                if (s.unwellNow()) Text("Betegséget vagy fájdalmat jeleztél: ma inkább pihenj.")
+                if (s.unwell()) Text("Betegséget vagy fájdalmat jeleztél: ma inkább pihenj.")
                 when { p == null -> BigButton("Heti terv megnyitása", tonal = true) { nav.navigate("plan") }; p.status == "done" -> Text("Megvan, szép munka!")
                     p.type == "RUN" -> BigButton("Futás indítása", icon = Icons.Rounded.PlayArrow) { nav.navigate("record") }
                     p.type == "WORKOUT" -> BigButton("Edzés indítása", icon = Icons.Rounded.PlayArrow) { scope.launch { nav.navigate("workout/${repo.startWorkout(p.template_id)}") } } }
@@ -41,13 +41,15 @@ fun TodayScreen() {
         }
         item {
             val advice by produceState<List<Finding>?>(null, s) { value = repo.advice() }
-            advice?.takeIf { it.isNotEmpty() }?.let { a -> Tile(title = "Napi tanács") { a.take(3).forEach { FindingRow(it) } } }
+            advice?.takeIf { it.isNotEmpty() }?.let { a -> Tile(title = "Napi tanács") { Findings(a, 3) } }
         }
         target?.let { (kcal, goal) -> item {
             val tot = Nutrition.total(logs.filter { it.date == t }.mapNotNull(look))
             Tile(title = "Mai étkezés", onClick = { nav.navigate("food") }) {
                 Progress("Kalória", tot.kcal, kcal.toDouble(), "kcal", d.blue); Progress("Fehérje", tot.protein, goal.protein_g.toDouble(), "g", d.orange)
-                val missing = SLOTS.take(5).filter { (k, _) -> logs.none { it.date == t && it.slot == k } }
+                val missing = mainSlots().filter { (k, _) -> logs.none { it.date == t && it.slot == k } }
+                val fs by produceState<List<Finding>>(emptyList(), logs, kcal, goal, LocalConfig.current) { value = repo.foodReport(t) }
+                Findings(fs.filter { it.section != "missing" }, 1)
                 Muted(if (missing.isEmpty()) "Minden étkezés naplózva." else "Még nincs naplózva: ${missing.joinToString(", ") { it.second.lowercase() }}.")
             }
         } }
@@ -80,7 +82,7 @@ private fun LastRun(r: Run) {
     Tile(title = "Legutóbbi futás", onClick = { nav.navigate("run/${r.id}") }) {
         Text("${num(r.distance_m / 1000, 2)} km · ${r.pace()} /km" + (r.avg_hr?.let { " · ${num(it, 0)} bpm" } ?: ""), style = MaterialTheme.typography.titleLarge)
         Muted("${relDate(localDate(r.start_time)).replaceFirstChar { it.uppercase() }}, ${typeHu(r.run_type).lowercase()}")
-        parse<RunReport>(rep?.findings)?.let { x -> x.findings.firstOrNull()?.let { FindingRow(it) }; x.next?.let { n -> Text(n.text, style = MaterialTheme.typography.bodyMedium) } }
+        parse<RunReport>(rep?.findings)?.let { x -> if (x.title.isNotEmpty()) Text(x.title, style = MaterialTheme.typography.titleMedium); x.findings.filter { it.main && it.section != "next" }.take(2).forEach { FindingRow(it) }; x.findings.firstOrNull { it.section == "next" }?.let { FindingRow(it) } }
     }
 }
 
@@ -98,8 +100,8 @@ fun DailyScreen() {
             var w by remember { mutableStateOf(n(x?.weight_kg)) }; var st by remember { mutableStateOf(x?.steps?.toString().orEmpty()) }; var sl by remember { mutableStateOf(n(x?.sleep_min?.div(60.0))) }; var hr by remember { mutableStateOf(n(x?.resting_hr)) }
             var bl by remember { mutableStateOf(x?.bloat_1_5) }; var un by remember { mutableStateOf(x?.unwell == 1) }; var note by remember { mutableStateOf(x?.note.orEmpty()) }
             Tile {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { NumField(w, "Reggeli súly", Modifier.weight(1f), "kg", true) { w = it }; NumField(st, "Lépések", Modifier.weight(1f)) { st = it } }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { NumField(sl, "Alvás", Modifier.weight(1f), "óra", true) { sl = it }; NumField(hr, "Nyugalmi pulzus", Modifier.weight(1f), "bpm") { hr = it } }
+                Fields({ m -> NumField(w, "Reggeli súly", m, "kg", true) { w = it } }, { m -> NumField(st, "Lépések", m) { st = it } })
+                Fields({ m -> NumField(sl, "Alvás", m, "óra", true) { sl = it } }, { m -> NumField(hr, "Nyugalmi pulzus", m, "bpm") { hr = it } })
                 Text("Puffadás (1: semmi, 5: erős)"); ChipRow((1..5).map { it to "$it" }, { bl == it }) { bl = if (bl == it) null else it }
                 SwitchRow("Beteg vagyok, vagy fáj valamim", "A Coach ilyenkor pihenést javasol.", un) { un = it }
                 TextIn(note, "Megjegyzés", lines = 2) { note = it }

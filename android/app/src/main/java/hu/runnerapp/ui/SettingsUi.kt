@@ -65,6 +65,6 @@ fun SettingsScreen() {
         }
         item { val nav = LocalNav.current; Tile(title = "Testreszabás", onClick = { nav.navigate("custom") }) { Muted("Futástípusok, étkezések, célok, zónák, távok és a Coach minden határértéke.") } }
         item { Tile(title = "Megjelenés") { ChipRow(listOf("auto" to "Rendszer szerint", "light" to "Világos", "dark" to "Sötét"), { p.theme == it }) { v -> app.settings.update { it.copy(theme = v) } } } }
-        item { Tile(title = "Névjegy") { Muted(DISCLAIMER); Muted("Térképadatok: © OpenStreetMap közreműködői (ODbL). Termékadatok: Open Food Facts (ODbL).") } }
+        item { Tile(title = "Névjegy") { Text("RunnerAPP ${hu.runnerapp.BuildConfig.VERSION_NAME} (${hu.runnerapp.BuildConfig.VERSION_CODE})"); Muted(DISCLAIMER); Muted("Térképadatok: © OpenStreetMap közreműködői (ODbL). Termékadatok: Open Food Facts (ODbL).") } }
     }
 }

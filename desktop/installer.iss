@@ -43,15 +43,23 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\RunnerAPP.exe"; Description: "{cm:LaunchProgram,RunnerAPP}"; Flags: nowait postinstall skipifsilent
+; a programból indított frissítés után magától újraindul
+Filename: "{app}\RunnerAPP.exe"; Flags: nowait; Check: FromApp
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM RunnerAPP.exe"; Flags: runhidden; RunOnceId: "StopApp"
 
 [Code]
+function FromApp: Boolean;
+begin
+  Result := ExpandConstant('{param:FRISSITES|0}') = '1';
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var R: Integer;
 begin
   { frissítéskor a tálcán futó példányt le kell állítani; az adatbázis ezt biztonságosan kezeli }
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM RunnerAPP.exe', '', SW_HIDE, ewWaitUntilTerminated, R);
+  Sleep(1500); { a webes nézetek segédfolyamatai is kilépjenek, mielőtt a fájljaikat cseréljük }
   Result := '';
 end;

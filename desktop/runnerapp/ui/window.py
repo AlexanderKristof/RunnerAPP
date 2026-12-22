@@ -6,9 +6,10 @@ import sys
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QFileDialog, QLineEdit, QSystemTrayIcon, QTextEdit
-from qfluentwidgets import Action, FluentIcon as I, FluentWindow, NavigationItemPosition, SearchLineEdit, SystemThemeListener, SystemTrayMenu, Theme, setTheme, setThemeColor
+from qfluentwidgets import (Action, FluentIcon as I, FluentWindow, InfoBar, InfoBarPosition, NavigationItemPosition, PushButton, SearchLineEdit,
+                            SystemThemeListener, SystemTrayMenu, Theme, setTheme, setThemeColor)
 
-from .. import config, views
+from .. import config, update, views
 from ..core.util import num
 from ..store import Store, local_date, today
 from .common import Form, Page, Tabs, WebPage, WebTab, background, combo, confirm, dbl, info, line
@@ -156,7 +157,7 @@ class MainWindow(FluentWindow):
         self.st, self.cfg, self.server_error, self.last_sync, self.told = st, cfg, server_error, "", False
         if sys.platform.startswith("linux"):  # az alkalmazásszintű eseményszűrő ott összeomlasztja a WebEngine-t (Windowson nincs ilyen)
             QApplication.instance().removeEventFilter(self)
-        self.setWindowTitle("RunnerAPP")
+        self.setWindowTitle(f"RunnerAPP {update.VERSION}")
         self.setWindowIcon(QIcon(str(ICON)))
         self.apply_theme()
         self.resize(1320, 860)
@@ -181,6 +182,64 @@ class MainWindow(FluentWindow):
         self.midnight.timeout.connect(self.new_day)
         self.midnight.start()
         QTimer.singleShot(500, self.upgrade)
+        self.new, self.busy = None, ""  # a talált frissítés, illetve ami épp folyik vele
+        self.update_timer = QTimer(self, interval=12 * 3600 * 1000)
+        self.update_timer.timeout.connect(self.auto_check)
+        if update.can_install():
+            self.update_timer.start()
+            QTimer.singleShot(8000, self.auto_check)
+
+    # --- frissítés ---
+    def auto_check(self):
+        if self.cfg["update_check"] and not self.new and not self.busy:
+            self.find_update(True)
+
+    def find_update(self, quiet=False):
+        """Új kiadás keresése; quiet: csak akkor szól, ha talált."""
+        self.set_busy("Keresem az új verziót…")
+
+        def done(r, e):
+            self.set_busy("")
+            if r:
+                self.new = r
+                self.offer_update()
+            elif not quiet:
+                info(self, "Most nem érem el a GitHubot. Próbáld meg később." if e else "Ez a legfrissebb verzió.", not e)
+            self.pages["settings"].show_update()
+        background(update.check, done)
+
+    def offer_update(self):
+        b = InfoBar.info("Új verzió", f"Megjelent a RunnerAPP {self.new['version']}.", duration=-1, position=InfoBarPosition.TOP_RIGHT, parent=self)
+        x = PushButton("Frissítés most", b)
+        x.clicked.connect(lambda: (b.close(), self.run_update()))
+        b.addWidget(x)
+
+    def run_update(self):
+        if self.busy or not self.new:
+            return
+        if not update.can_install():
+            return info(self, "A frissítés csak a telepített Windows-programból indítható.", False)
+        state = {"pct": 0}
+        t = QTimer(self, interval=300)
+        t.timeout.connect(lambda: self.set_busy(f"Letöltés: {state['pct']}%"))
+        t.start()
+        self.set_busy("Letöltés: 0%")
+
+        def done(path, e):
+            t.stop()
+            self.set_busy("")
+            if e:
+                return info(self, f"A frissítés nem sikerült: {e}", False)
+            try:
+                update.install(path)
+            except OSError as x:
+                return info(self, f"A telepítő nem indult el: {x.strerror or x}", False)
+            QApplication.quit()  # a telepítő frissít, majd újraindítja a programot
+        background(lambda: update.download(self.new, lambda p: state.update(pct=p)), done)
+
+    def set_busy(self, text):
+        self.busy = text
+        self.pages["settings"].show_update()
 
     def upgrade(self):
         """A régebbi változat jelentéseinek újraszámolása a háttérben."""
@@ -257,7 +316,10 @@ class MainWindow(FluentWindow):
 
     def set_cfg(self, **kw):
         self.cfg.update(kw)
-        config.save(self.cfg)
+        try:
+            config.save(self.cfg)
+        except OSError as e:
+            info(self, f"A beállítást nem tudtam elmenteni: {e.strerror or e}", False)
 
     def apply_theme(self):
         setTheme({"light": Theme.LIGHT, "dark": Theme.DARK}.get(self.cfg["theme"], Theme.AUTO))

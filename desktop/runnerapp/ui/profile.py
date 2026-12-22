@@ -7,7 +7,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout, QWidget
 from qfluentwidgets import BodyLabel, CaptionLabel, CardWidget, CheckBox, DateEdit, FluentIcon as I, FlowLayout, PasswordLineEdit, SmoothScrollArea, StrongBodyLabel, SwitchButton
 
-from .. import autostart, paths, views
+from .. import autostart, paths, update, views
 from ..core import conf
 from ..core.util import clock, num
 from ..db import uid
@@ -231,6 +231,18 @@ class SettingsPage(ScrollPage):
         v.addWidget(self.auto)
         self.theme = combo(self.host, [("auto", "A rendszer szerint"), ("light", "Világos"), ("dark", "Sötét")], cfg["theme"], self.set_theme)
         self.grid(v, [("Téma", self.theme)], 3)
+        v = self.card("Verzió és frissítés")
+        self.version = self.note(v, "")
+        row = QHBoxLayout()
+        v.addLayout(row)
+        self.upd = self.button("Frissítés keresése", lambda: win.run_update() if win.new else win.find_update(), I.UPDATE, layout=row)
+        row.addStretch(1)
+        self.look = SwitchButton(self.host)
+        self.look.setOnText("Magától keresi az új verziót a GitHubon")
+        self.look.setOffText("Csak gombnyomásra keres új verziót")
+        self.look.setChecked(cfg["update_check"])
+        self.look.checkedChanged.connect(lambda on: self.win.set_cfg(update_check=on))
+        v.addWidget(self.look)
         v = self.card("Adatok és licencek", f"Az adataid itt vannak: {paths.data_dir()}. A mentéshez elég ezt a mappát átmásolni.\nFelhasznált nyílt forrású elemek: PySide6 (LGPLv3), PySide6-Fluent-Widgets (GPLv3, nem kereskedelmi használatra), Leaflet (BSD-2), Apache ECharts (Apache-2.0). Térkép: © OpenStreetMap közreműködői. Termékadatok: Open Food Facts (ODbL).")
         row = QHBoxLayout()
         v.addLayout(row)
@@ -239,7 +251,14 @@ class SettingsPage(ScrollPage):
         self.note(self.col, DISCLAIMER)
         self.col.addStretch(1)
 
+    def show_update(self):
+        w = self.win
+        self.version.setText(f"RunnerAPP {update.VERSION}" + (f" · {w.busy}" if w.busy else f" · Elérhető: {w.new['version']}" if w.new else ""))
+        self.upd.setText(f"Frissítés erre: {w.new['version']}" if w.new else "Frissítés keresése")
+        self.upd.setEnabled(not w.busy)
+
     def refresh(self, keep=False):
+        self.show_update()
         port = self.win.cfg["port"]
         self.addr.setText("\n".join(f"http://{a}:{port}" + ("   (Tailscale)" if a.startswith("100.") else "") for a in addresses()) or f"http://(a gép címe):{port}")
         self.status.setText(self.win.server_error or (f"A szerver fut. Utolsó szinkron: {self.win.last_sync}." if self.win.last_sync else "A szerver fut, még nem jelentkezett be a telefon."))

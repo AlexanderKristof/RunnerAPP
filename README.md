@@ -40,7 +40,7 @@ A telefon a PC nélkül is teljesen használható. A PC-re akkor van szükség, 
 
 ### 3. Windows-app
 
-1. A GitHubon: **Actions → Windows telepítő → a legutóbbi zöld futás → Artifacts → RunnerAPP-Windows-telepito**. Csomagold ki, és futtasd a `RunnerAPP-Setup-….exe` fájlt. Rendszergazdai jog nem kell.
+1. A GitHubon a **[Releases](https://github.com/AlexanderKristof/RunnerAPP/releases/latest)** alól töltsd le és futtasd a `RunnerAPP-Setup-….exe` fájlt. Rendszergazdai jog nem kell.
 2. A telepítő nincs aláírva, ezért a SmartScreen figyelmeztethet: **További információ → Futtatás mindenképpen**.
 3. Az első indításkor a Windows tűzfal rákérdez a hálózati hozzáférésre. Engedélyezd, különben a telefon nem éri el a gépet.
 4. Az ablak bezárása után a program a tálcán fut tovább, hogy a telefon szinkronizálni tudjon. Kilépni a tálcaikon jobb gombos menüjéből lehet. A **Beállításokban** bekapcsolható, hogy a Windows-zal együtt induljon.
@@ -57,7 +57,7 @@ A szerver a gép összes hálózatán figyel az 5000-es porton, de token nélkü
 
 ### 5. Frissítés
 
-1. Először a PC-t frissítsd: futtasd az új telepítőt. A régi PC-program nem ismeri a testreszabás adatait, azzal az új telefonos app szinkronja hibát ad.
+1. Először a PC-t frissítsd: **Beállítások → Verzió és frissítés**. A program naponta kétszer magától is megnézi a GitHubon, van-e új kiadás (kikapcsolható), és gombnyomásra letölti, ellenőrzi és telepíti a mostani mappájába. A régi PC-program nem ismeri a testreszabás adatait, azzal az új telefonos app szinkronja hibát ad.
 2. A telefonon a régi appból még egyszer szinkronizálj.
 3. Az **Actions** alól letöltött próba-APK-k aláírása minden készítésnél más, ezért a telefon csak a régi app eltávolítása után engedi telepíteni az újat. Az első képernyőn a **Már használtam: visszaállítás a PC-ről** mindent visszatölt. Ha nem akarsz mindig eltávolítani, készíts aláírt kiadást (lásd lejjebb), az a régire is rátelepíthető.
 
@@ -93,7 +93,7 @@ A repóban a **Settings → Secrets and variables → Actions** alatt vedd fel e
 | `KEY_ALIAS` | `runnerapp` |
 | `KEY_PASSWORD` | a kulcs jelszava |
 
-Ezután egy `v1.0.0` alakú tag feltöltésére elkészül az aláírt APK és a Windows-telepítő, és mindkettő a Release-hez csatolódik. A Windows-telepítőhöz nem kell kulcs. A debug és a kiadott APK aláírása különbözik, ezért az egyikről a másikra váltás előtt az appot el kell távolítani (előtte szinkronizálj a PC-vel).
+A verziószám a `shared/version.txt` fájlban van, a telefonos és a Windows-program is ezt mutatja. Új kiadáshoz írd át, majd töltsd fel az ugyanilyen számú taget (pl. `v1.0.1`): elkészül a Windows-telepítő és az aláírt APK, és a Release-hez csatolódnak. A Windows-telepítőhöz nem kell kulcs; kulcs nélkül csak az APK marad ki. A debug és a kiadott APK aláírása különbözik, ezért az egyikről a másikra váltás előtt az appot el kell távolítani (előtte szinkronizálj a PC-vel).
 
 ## Fejlesztés
 

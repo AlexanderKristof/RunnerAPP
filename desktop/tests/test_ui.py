@@ -324,3 +324,28 @@ def test_a_hosszu_feliratok_tordelhetok(win):
                 p.select(tab)
             win.app.processEvents()
         assert not [x.text() for x in p.findChildren(QLabel) if max(map(len, x.text().split(chr(10)))) > 45 and not x.wordWrap()], k
+
+
+def test_verzio_es_frissites_a_feluleten(win, monkeypatch):
+    from qfluentwidgets import PushButton
+    from runnerapp import update
+    assert update.VERSION in win.windowTitle()
+    win.show_page("settings")
+    p = win.pages["settings"]
+    p.refresh()
+    assert p.version.text() == f"RunnerAPP {update.VERSION}"
+    monkeypatch.setattr(update, "check", lambda: {"version": "9.1.0", "size": 1})
+    monkeypatch.setattr(update, "can_install", lambda: True)
+    monkeypatch.setattr(update, "download", lambda r, progress: (progress(50), "x.exe")[1])
+    ran = []
+    monkeypatch.setattr(update, "install", lambda f: (ran.append(f), (_ for _ in ()).throw(OSError(5, "próba")))[1])  # hibával tér vissza, hogy a teszt ne lépjen ki
+    try:
+        p.upd.click()
+        assert pump(win, lambda: "9.1.0" in p.upd.text(), 5)
+        shot(win, "frissites")
+        assert any(b.text() == "Frissítés most" and b.isVisible() for b in win.findChildren(PushButton))
+        p.upd.click()
+        assert pump(win, lambda: ran and p.upd.isEnabled(), 5) and ran == ["x.exe"]
+    finally:
+        win.new = None
+        p.show_update()

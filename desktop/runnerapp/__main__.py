@@ -1,6 +1,7 @@
 """Indítás: python -m runnerapp [--tray]"""
 import pathlib
 import sys
+import time
 
 
 def selftest(app, win, out: pathlib.Path):
@@ -35,7 +36,7 @@ def selftest(app, win, out: pathlib.Path):
 
 
 def main():
-    from PySide6.QtCore import QByteArray
+    from PySide6.QtCore import QByteArray, QLockFile
     from PySide6.QtNetwork import QLocalServer, QLocalSocket
     from PySide6.QtWidgets import QApplication
 
@@ -50,12 +51,19 @@ def main():
     app.setQuitOnLastWindowClosed(False)  # az ablak bezárása után a szerver a tálcán fut tovább
     tray = "--tray" in sys.argv
 
-    s = QLocalSocket()  # ha már fut, csak előhozzuk az ablakát
-    s.connectToServer("RunnerAPP")
-    if s.waitForConnected(400):
-        if not tray:
-            s.write(QByteArray(b"show"))
-            s.waitForBytesWritten(1000)
+    # egyszerre egy példány futhat; a zár akkor is dönt, ha kettő ugyanabban a pillanatban indul
+    lock = QLockFile(str(data_dir() / "runnerapp.lock"))
+    lock.setStaleLockTime(0)  # csak a leállt program zárja évül el, a régóta futóé nem
+    if not lock.tryLock(0) and lock.error() == QLockFile.LockError.LockFailedError:
+        end = time.monotonic() + 15  # a másik példány lehet, hogy még csak most indul
+        while not tray and time.monotonic() < end:
+            s = QLocalSocket()  # előhozzuk a már futó ablakát
+            s.connectToServer("RunnerAPP")
+            if s.waitForConnected(400):
+                s.write(QByteArray(b"show"))
+                s.waitForBytesWritten(1000)
+                break
+            time.sleep(0.2)
         return 0
     QLocalServer.removeServer("RunnerAPP")
     single = QLocalServer()
@@ -91,6 +99,7 @@ def main():
     for x in (server, ui):
         if x:
             x.stop()
+    lock.unlock()
     return code
 
 

@@ -56,7 +56,12 @@ jobs:
           if [ -z "$KEYSTORE_BASE64" ]; then echo "::warning::Nincs KEYSTORE_BASE64 secret, ezért aláírt APK nem készül. Lásd README."; exit 0; fi
           echo "APK_KESZ=1" >> "$GITHUB_ENV"
           echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
-          ./gradlew :app:assembleRelease --no-configuration-cache
+          # a csomagtárak néha átmenetileg visszautasítják a letöltést (429): ilyenkor várunk, és újrapróbáljuk
+          for i in 1 2 3 4; do
+            ./gradlew :app:assembleRelease --no-configuration-cache && break
+            if [ "$i" = 4 ]; then exit 1; fi
+            sleep $((i * 60))
+          done
           rm "$KEYSTORE_FILE"
           mv app/build/outputs/apk/release/app-release.apk "RunnerAPP-$GITHUB_REF_NAME.apk"
       - name: Csatolás a Release-hez

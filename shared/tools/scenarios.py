@@ -72,7 +72,7 @@ def runs():
     """{név: bemenet} – a run_report teljes bemenetei."""
     easy = dict(pace=flat(410), hr=warm(120, 138), minutes=35)
     walk = lambda role, hr=112: {"role": role, "gap_min": 3, "distance_m": 1500, "duration_s": 960, "avg_hr": hr, "avg_cadence": 112, "kcal": None}
-    rep = lambda fast, slow, on, off, w=8, n=6: lambda m: (420 if m < w or m >= w + n * (on + off) else fast if (m - w) % (on + off) < on else slow)
+    rep = lambda fast, slow, on, off, w=8, n=6, out=420: lambda m: (out if m < w or m >= w + n * (on + off) else fast if (m - w) % (on + off) < on else slow)
     hill = lambda d: 120 + 25 * math.sin(d / 260)
     out = {
         "easy": base(points=pts(**easy)),
@@ -82,18 +82,26 @@ def runs():
         "easy_too_hard": base(points=pts(flat(345), warm(135, 168), 30)),
         "easy_harder_zones_only": base(points=pts(flat(405), warm(130, 156), 32)),
         "easy_high_zone_mixed": base(points=pts(flat(410), lambda m: 138 if m < 13 else 149, 34)),
+        "recovery_too_hard": base(type="RECOVERY", plan=plan("RECOVERY", 4.0, (440, 480), (100, 125)), points=pts(flat(400), warm(130, 141), 28)),
+        "recovery_in_z2": base(type="RECOVERY", plan=plan("RECOVERY", 4.0, (440, 480), (100, 125)), points=pts(flat(450), warm(128, 138), 30)),
+        "slow_but_high_hr": base(points=pts(flat(520), lambda m: 141 if m < 10 else 147, 34), plan=plan(pace=None), history=[]),
+        "zones_mixed": base(points=pts(flat(410), lambda m: 137 if m < 21 else 147, 34), plan=plan(hr=None)),
+        "tempo_in_z3": base(type="TEMPO", plan=plan("TEMPO", 5.0, (345, 362), (157, 175)), points=pts(flat(362), warm(135, 151), 31)),
+        "z2_faster": base(points=pts(flat(398), warm(124, 143), 34), plan=None),
+        "faster_same_effort": base(points=pts(flat(384), warm(138, 144.5), 34), plan=None),
         "fast_but_low_hr": base(points=pts(flat(375), warm(118, 138), 32)),
         "fast_start": base(points=pts(lambda m: 340 if m < 11 else 430, lambda m: 150 if m < 11 else 148, 36)),
         "negative_split": base(points=pts(lambda m: 430 if m < 18 else 395, warm(120, 139), 36)),
         "fatigue": base(type="RACE", plan=None, points=pts(lambda m: 330 + m * 2.2, lambda m: 172 + m * 0.2, 32)),
         "tempo": base(type="TEMPO", plan=plan("TEMPO", 6.0, (345, 362), (157, 175)), points=pts(lambda m: 415 if m < 6 or m > 30 else 345, lambda m: 130 if m < 6 else 163, 34)),
         "tempo_too_easy": base(type="TEMPO", plan=plan("TEMPO", 6.0, (345, 362), (157, 175)), points=pts(flat(410), warm(120, 138), 36)),
+        "tempo_easy_no_plan": base(type="TEMPO", plan=None, points=pts(flat(410), warm(120, 138), 36)),
         "tempo_too_hard": base(type="TEMPO", plan=plan("TEMPO", 6.0, (345, 362), (157, 175)), points=pts(flat(315), lambda m: 150 if m < 3 else 186, 30)),
-        "tempo_little": base(type="TEMPO", plan=plan("TEMPO", 7.0, (345, 362), (157, 175)), points=pts(lambda m: 340 if 12 < m < 22 else 420, lambda m: 165 if 12 < m < 22 else 143, 45)),
-        "intervals_even": base(type="INTERVAL", plan=plan("INTERVAL", 8.0, (300, 320), (175, 198)), points=pts(rep(300, 480, 2, 2), rep(182, 178, 2, 2), 38, step=2)),
-        "intervals_fade": base(type="INTERVAL", plan=plan("INTERVAL", 8.0, (300, 320), (175, 198)), points=pts(lambda m: rep(285 + m * 1.8, 490, 2, 2)(m), rep(178, 160, 2, 2), 38, step=2)),
-        "intervals_mixed": base(type="INTERVAL", plan=None, points=pts(lambda m: rep(330 if int((m - 8) // 4) % 2 else 285, 490, 2, 2)(m), rep(176, 160, 2, 2), 34, step=2)),
-        "intervals_unplanned": base(points=pts(rep(300, 480, 2, 2), rep(172, 160, 2, 2), 38, step=2)),
+        "tempo_little": base(type="TEMPO", plan=plan("TEMPO", 7.0, (345, 362), (157, 175)), points=pts(lambda m: 340 if 12 < m < 27 else 420, lambda m: 165 if 12 < m < 27 else 143, 45)),
+        "intervals_even": base(type="INTERVAL", plan=plan("INTERVAL", 8.0, (300, 320), (175, 198)), points=pts(rep(300, 480, 2, 2), rep(182, 178, 2, 2, out=140), 38, step=2)),
+        "intervals_fade": base(type="INTERVAL", plan=plan("INTERVAL", 8.0, (300, 320), (175, 198)), points=pts(lambda m: rep(285 + m * 1.8, 490, 2, 2)(m), rep(178, 160, 2, 2, out=140), 38, step=2)),
+        "intervals_mixed": base(type="INTERVAL", plan=None, points=pts(lambda m: rep(330 if int((m - 8) // 4) in (2, 3) else 285, 490, 2, 2)(m), rep(176, 160, 2, 2, out=140), 34, step=2)),
+        "intervals_unplanned": base(points=pts(rep(300, 480, 2, 2), rep(172, 160, 2, 2, out=140), 38, step=2)),
         "walk_run": base(points=pts(lambda m: 400 if m % 4 < 3 else 690, lambda m: 141 if m % 4 < 3 else 126, 36, step=2)),
         "much_walking": base(points=pts(lambda m: 400 if m < 16 else 700, lambda m: 142 if m < 16 else 118, 28)),
         "stops": base(points=pts(lambda m: 0 if 10 <= m < 11.5 or 20 <= m < 21 else 408, warm(120, 137), 36)),
@@ -140,7 +148,7 @@ def runs():
         "treadmill_bare": base(metrics=run.summary_only({"distance_m": 4000, "duration_s": 1600}), has_route=False, plan=None, history=[], zones=None, food={}, daily=[], loads=[], resting_hr=None),
         "splits_only": base(metrics={**summary("EASY", 5, 372, 152)["metrics"], "splits": splits((350, 148), (355, 152), (372, 153), (385, 154), (398, 155))}, has_route=False),
         "tiny": base(metrics=run.summary_only({"distance_m": 60, "duration_s": 30}), plan=None),
-        "ultra": base(type="LONG", plan=plan("LONG", 42.0), metrics={**run.summary_only({"distance_m": 43000, "duration_s": 17800, "avg_hr": 141, "avg_cadence": 160}), "splits": splits(*[(400 + k, 135 + k / 4) for k in range(43)])}),
+        "ultra": base(type="LONG", plan=plan("LONG", 42.0), metrics={**run.summary_only({"distance_m": 43000, "duration_s": 18103, "avg_hr": 141, "avg_cadence": 160}), "splits": splits(*[(400 + k, 135 + k / 4) for k in range(43)])}),
         "custom_type": base(type="DELETED_TYPE", points=pts(**easy), plan=None),
         "changed_thresholds": base(points=pts(lambda m: 398 if m < 11 else 410, warm(130, 139), 36), history=[], config={"values": {"fast_start_s": 6, "show_top": 3, "cadence_low": 175}}),
     }

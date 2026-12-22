@@ -57,13 +57,17 @@ def fade_of(m):
     return mean(sp[-k:]) - mean(sp[:k]) if k > 0 else None
 
 
-def base_of(rows, rtype, key):
+def base_of(rows, rtype, key, any_run=False):
     """Személyes alapszint: átlag és szórás az utolsó hetek azonos típusú, ha kevés van, hasonló keménységű futásaiból."""
     hard = conf.run_type(rtype)["hard"]
     for same in (True, False):
         xs = [x for r in rows if (r["type"] == rtype if same else conf.run_type(r["type"])["hard"] == hard) and (x := key(r["metrics"])) is not None]
         if len(xs) >= v("baseline_min"):
             return {"mean": mean(xs), "sd": sd(xs), "n": len(xs), "same": same}
+    if any_run and not conf.run_type(rtype)["walk"]:  # ami a keménységtől alig függ, az minden futással összevethető
+        xs = [x for r in rows if not conf.run_type(r["type"])["walk"] and (x := key(r["metrics"])) is not None]
+        if len(xs) >= v("baseline_min"):
+            return {"mean": mean(xs), "sd": sd(xs), "n": len(xs), "same": False}
     return None
 
 
@@ -81,19 +85,19 @@ def span(a, b):
     return {"km": None, "from_s": a["from_s"], "to_s": b["to_s"]} if a and b else None
 
 
-def pace_for(i, f, hr):
-    """Várható tempó egy pulzuson: az utóbbi futások közül abból számol, amelyiknek a pulzusa a legközelebb volt hozzá."""
+def pace_for(i, f, hr, ref=None):
+    """Várható tempó egy pulzuson: az utóbbi futások közül abból számol, amelyiknek a pulzusa a legközelebb volt hozzá (vagy a ref pulzushoz)."""
     rows = [(f["m"]["pace"], f["m"]["hr"], f["type"]["actual"])] + [((r["metrics"].get("moving_time_s") or r["metrics"]["duration_s"]) / max(1.0, r["metrics"]["distance_m"]) * 1000, r["metrics"].get("avg_hr"), r["type"]) for r in f["hist"][-6:][::-1]]
     rows = [r for r in rows if r[1] and r[2] != "INTERVAL" and not conf.run_type(r[2])["walk"]]
     if not rows:
         return None
-    p, h, _ = min(rows, key=lambda r: abs(r[1] - hr))
+    p, h, _ = min(rows, key=lambda r: abs(r[1] - (ref or hr)))
     return pace_at_hr(p, h, hr, i.get("resting_hr"))
 
 
 def easy_pace(i, f, lo, hi):
     """Könnyű tempósáv: a pulzuszóna felső fele adja, pulzus nélkül a tempózónák."""
-    a, b = pace_for(i, f, hi), pace_for(i, f, (lo + hi) / 2)
+    a, b = pace_for(i, f, hi, (lo + hi) / 2), pace_for(i, f, (lo + hi) / 2)
     return [rint(a), rint(b)] if a else None
 
 
@@ -128,7 +132,7 @@ def run_type(i, f):
         basis, t = "intervals", "INTERVAL"
     elif hard is not None:
         basis = "zones"
-        t = ("RACE" if saved == "RACE" else saved if conf.run_type(saved)["hard"] else "TEMPO") if hard >= v("tempo_share") else "LONG" if long or saved == "LONG" else "RECOVERY" if z[0] / sum(z) * 100 >= v("recovery_share") and saved == "RECOVERY" else saved if not conf.run_type(saved)["hard"] else "EASY"
+        t = ("RACE" if saved == "RACE" else saved if conf.run_type(saved)["hard"] else "TEMPO") if hard >= v("tempo_keep_share" if conf.run_type(saved)["hard"] else "tempo_share") else "LONG" if long or saved == "LONG" else "RECOVERY" if z[0] / sum(z) * 100 >= v("recovery_share") and saved == "RECOVERY" else saved if not conf.run_type(saved)["hard"] else "EASY"
     elif i.get("zones"):
         lim = (i["zones"]["tempo"][1] + i["zones"]["easy"][0]) / 2
         basis = "pace"
@@ -176,8 +180,8 @@ def zones(i, f):
     top = max(range(5), key=lambda k: (pct[k], -k))
     mid = (b[lo - 1] + b[hi]) / 2 if lo == hi else (b[hi - 1] + b[hi]) / 2
     p = pace_for(i, f, mid) if f["m"]["hr"] else None
-    return {"has": True, "est": est, "times": z, "pct": pct, "lo": float(lo), "hi": float(hi), "from": b[lo - 1], "to": b[hi], "in": sum(pct[lo - 1:hi]), "above": sum(pct[hi:]), "below": sum(pct[:lo - 1]), "main": float(top + 1), "main_pct": pct[top],
-            "easy_pct": pct[0] + pct[1], "coverage": min(100.0, tot / f["m"]["duration_s"] * 100), "target_hr": mid, "target_pace": p, "walk_breaks": p is not None and p > 3600 / v("walk_kmh") - 30, "applies": f["type"]["actual"] != "INTERVAL" and f["plan"]["type"] != "INTERVAL" and not f["type"]["walk_run"]}
+    return {"has": True, "est": est, "times": z, "pct": pct, "name": f"Z{lo}" if lo == hi else f"Z{lo}–Z{hi}", "lo": float(lo), "hi": float(hi), "from": b[lo - 1], "to": b[hi], "in": sum(pct[lo - 1:hi]), "above": sum(pct[hi:]), "below": sum(pct[:lo - 1]), "main": float(top + 1), "main_pct": pct[top],
+            "easy_pct": pct[0] + pct[1], "coverage": min(100.0, tot / f["m"]["duration_s"] * 100), "target_hr": mid, "target_pace": p if p is not None and p <= 3600 / v("walk_kmh") else None, "z2_pace": p, "walk_breaks": p is not None and p > 3600 / v("walk_kmh") - 30, "applies": f["type"]["actual"] != "INTERVAL" and f["plan"]["type"] != "INTERVAL" and not f["type"]["walk_run"]}
 
 
 # --- 4. tempóbeosztás ---
@@ -234,7 +238,7 @@ def compare(i, f):
     now = {"pace": f["m"]["pace"], "hr": f["m"]["hr"], "cadence": f["m"]["cadence"], "stride": f["m"]["stride"], "z2": f["m"]["z2_pace"], "km": f["m"]["km"], "eff": f["m"]["eff"]}
     out = {"any": False}
     for k, (key, floor) in CMP.items():
-        b = base_of(f["hist"], f["type"]["actual"], key)
+        b = base_of(f["hist"], f["type"]["actual"], key, k == "eff")
         if b and now[k] is not None:
             d = now[k] - b["mean"]
             lim = max(b["sd"] * v("baseline_sd"), v(floor) if floor else b["mean"] * v("cmp_eff_pct") / 100)
@@ -295,7 +299,7 @@ def reps(i, f):
         return {"n": None, "run_n": float(len(r)) if r else None, "run_s": mean([x["end_s"] - x["start_s"] for x in r]) if r else None}
     pc, hr = [x["pace"] for x in r], [x["avg_hr"] for x in r if x.get("avg_hr")]
     q, sp = conf.run_type("INTERVAL"), sd(pc) / mean(pc) * 100
-    return {"n": float(len(r)), "distance_m": mean([x["distance_m"] for x in r]), "duration_s": mean([x["end_s"] - x["start_s"] for x in r]), "pace": mean(pc), "best": min(pc), "worst": max(pc), "spread_pct": sp, "even": sp <= v("interval_spread_pct"),
+    return {"n": float(len(r)), "distance_m": mean([x["distance_m"] for x in r]), "duration_s": mean([x["end_s"] - x["start_s"] for x in r]), "pace": mean(pc), "best": min(pc), "worst": max(pc), "spread_pct": sp, "even": sp <= v("interval_spread_pct") and (pc[-1] - pc[0]) / mean(pc) * 100 <= 2 * v("interval_spread_pct"),
             "fade": pc[-1] - pc[0], "hr": mean(hr), "in_zone": bool(hr) and mean(hr) >= i["bounds"][int(q["zone_lo"]) - 1], "at": {"km": None, "from_s": r[0]["start_s"], "to_s": r[-1]["end_s"]}, "at_last": {"km": None, "from_s": r[-1]["start_s"], "to_s": r[-1]["end_s"]}}
 
 
@@ -413,9 +417,11 @@ def next_run(i, f):
     km = max(2.0, rnd({"EASY": avg_km * 0.95, "LONG": min(longest * grow, avg_km * 1.5), "TEMPO": avg_km}[nt] * 2) / 2)
     c = conf.run_type(nt)
     lo, hi = hr_band(nt, b)
-    p = pace_for(i, f, hi) if f["m"]["hr"] and t != "INTERVAL" and not f["type"]["walk_run"] else None
+    p = pace_for(i, f, hi, (lo + hi) / 2) if f["m"]["hr"] and t != "INTERVAL" and not f["type"]["walk_run"] else None
     if p:
-        p = [rint(p), rint(pace_for(i, f, lo))] if c["hard"] else easy_pace(i, f, lo, hi)
+        p = [rint(p), rint(pace_for(i, f, lo, (lo + hi) / 2))] if c["hard"] else easy_pace(i, f, lo, hi)
+    elif not i.get("zones") and not c["hard"] and not f["type"]["hard"]:
+        p = [rint(f["m"]["pace"] * 0.98), rint(f["m"]["pace"] * 1.08)]  # pulzus és zónák nélkül a mostani könnyű tempó a minta
     else:
         p = (i.get("zones") or pace_zones(est_5k(f["m"]["distance_m"], f["m"]["moving_s"], None, i["max_hr"])))[c["pace"]]
     return {"type": nt, "km": km, "pace_lo": p[0], "pace_hi": p[1], "hr_lo": lo, "hr_hi": hi, "reason": why, "since_long": float(since) if since is not None else None}

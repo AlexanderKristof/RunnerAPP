@@ -7,6 +7,8 @@ import json, math, pathlib, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "desktop"))
+sys.path.insert(0, str(ROOT / "shared/tools"))
+import scenarios  # noqa: E402
 from runnerapp.core import api, gpx, run  # noqa: E402
 from runnerapp.core.profile import hr_bounds, pace_zones  # noqa: E402
 
@@ -84,6 +86,21 @@ def cases():
     yield "run_report", "walk_easy", {**ctx, "type": "WALK", "points": walk(lambda m: 117)}
     yield "run_report", "walk_hard_unwell", {**ctx, "type": "WALK", "points": walk(lambda m: 155), "unwell": True}
     yield "run_report", "walk_no_hr", {**ctx, "type": "WALK", "points": walk(None)}
+    for n, i in scenarios.runs().items():
+        yield "run_report", f"sc_{n}", i
+    gold = json.loads((OUT / "run_2026-12-22.json").read_text("utf-8"))["input"]
+    yield "run_report", "gold", gold
+    yield "run_facts", "gold", gold
+    for n in ("intervals_fade", "long_drift_hot", "warm_and_cool", "hilly", "no_hr", "treadmill_bare"):
+        yield "run_facts", n, scenarios.runs()[n]
+    for fn, xs in (("workout_report", scenarios.workouts()), ("daily_advice", scenarios.days()), ("food_report", scenarios.foods()), ("food_week", scenarios.food_weeks()), ("period_report", scenarios.periods())):
+        for n, i in xs.items():
+            yield fn, f"sc_{n}", i
+    facts = {"a": 5, "b": 2.5, "n": None, "t": "EASY", "l": ["x", "y"], "d": {"k": -3, "flag": True, "s": 754.4}, "day": "2026-12-22"}
+    yield "rule_engine", "nyelv", dict(facts=facts, exprs=["a > 3 and b <= 2.5", "a + b * 2 - 1", "(a + b) / 2", "n > 1 or d.flag", "not n", "has(n)", "has(d.k)", "abs(d.k)", "min(a, b)", "max(a, d.k)", "len(l)", "t == 'EASY'", "t != 'LONG'", "a / 0", "missing.key > 1", "n + 1", "d.k < 0 - 2", "in(t, 'EASY', 'LONG')"],
+                                       templates=["{a|0} km[[, {n|0} hiányzik]][[ és {b|1}]]", "{n|0}", "{d.s|clock} {d.s|pace}", "{t|type}, {t|Type}", "{day|date}", "{d.k|+0} {b|+1} {b|+2}", "{a|a0} {a|A0} {b * 400|a0} {1|a0} {1000|a0} {2|a0}", "{d.s|min} {453|tens} {90|hour} {l|s}"])
+    yield "config", "ures", {}
+    yield "config", "felulir", {"values": {"show_top": 99, "even_s": 9, "nincs": 1, "hot_c": "x"}, "lists": {"run_types": [{"code": "EASY", "name": "Laza"}, {"code": "FARTLEK", "name": "Fartlek", "hard": 1, "zone_lo": 3, "zone_hi": 4}, {"code": ""}, 5], "meal_slots": "rossz", "goals": [{"code": "fat_loss", "run_share": 0.7}]}}
     yield "acwr", "normal", dict(loads=loads, today="2026-06-26")
     yield "acwr", "too_short", dict(loads=loads[-3:], today="2026-06-26")
     runs = [dict(id=str(i), date=f"2026-06-{d:02d}", type="EASY", distance_m=km * 1000, avg_cadence=155 + i, avg_hr=140, z2_pace=430 - 4 * i) for i, (d, km) in enumerate([(1, 4), (6, 5), (12, 6), (14, 5), (21, 8), (24, 7), (25, 6)])]

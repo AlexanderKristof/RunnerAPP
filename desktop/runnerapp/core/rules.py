@@ -203,7 +203,7 @@ def run(scope, facts, seed=0, skip=()):
     facts = {**facts, "cfg": conf.values()}
     hits = []
     for n, r in enumerate(RULES):
-        if scope not in r["scope"].split() or r["id"] in skip:
+        if scope not in r["scope"].split():
             continue
         for x in (lookup(facts, r["each"].split(".")) or []) if r.get("each") else [None]:
             f = facts if x is None else {**facts, "it": x}
@@ -224,12 +224,14 @@ def run(scope, facts, seed=0, skip=()):
                                 "todo": render(r["todo"], f) if r.get("todo") else None}))
     ids = {h["rule"] for _, _, h in hits}
     hits = [h for h in hits if not any(u in ids for u in h[1].get("unless", "").split())]
+    hits = [h for h in hits if h[1]["id"] not in skip]  # a nemrég elhangzott is kizárja, amit cáfolna
     out = [h for _, _, h in sorted(hits, key=lambda h: (ORDER[h[2]["severity"]], -h[2]["prio"], h[0]))]
     ranked = [h for h in out if h["section"] in ("good", "improve")]
     top = ranked[:int(conf.v("show_top"))]
-    good = next((h for h in ranked if h["section"] == "good"), None)
-    if good and top and good not in top and top[-1]["severity"] != "alert":  # a jót is lássa
-        top[-1] = good
+    for sec in ("good", "improve"):  # a jót is, a javítanivalót is lássa
+        h = next((h for h in ranked if h["section"] == sec), None)
+        if h and h not in top and len(top) > 1 and top[-1]["severity"] != "alert":
+            top[-1] = h
     for h in top:
         h["main"] = True
     for s, n in (("week", 1), ("food", 1), ("next", 2)):

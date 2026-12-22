@@ -25,23 +25,24 @@ private val TABS = listOf(Triple("today", "Ma", Icons.Rounded.WbSunny), Triple("
     Triple("coach", "Coach", Icons.Rounded.Insights), Triple("food", "Étrend", Icons.Rounded.Restaurant))
 
 @Composable
-fun Root(start: String = "today", dynamic: Boolean = true) {
+fun Root(start: String = "today", dynamic: Boolean = true, goto: MutableState<String?> = remember { mutableStateOf(null) }) {
     val app = app()
     val p by app.settings.flow.collectAsStateWithLifecycle()
     AppTheme(p.theme, dynamic) {
         Surface(color = MaterialTheme.colorScheme.surface) {
-            if (!p.onboarded) Onboarding {} else Main(start)
+            if (!p.onboarded) Onboarding {} else Main(start, goto)
         }
     }
 }
 
 @Composable
-private fun Main(start: String) {
+private fun Main(start: String, goto: MutableState<String?>) {
     val nav = rememberNavController()
     val snack = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
+    LaunchedEffect(goto.value, route) { if (route != null) goto.value?.let { goto.value = null; if (route != it) nav.navigate(it) { launchSingleTop = true } } }
     CompositionLocalProvider(LocalNav provides nav, LocalSnack provides { t -> scope.launch { snack.currentSnackbarData?.dismiss(); snack.showSnackbar(t) } }) {
         Scaffold(
             snackbarHost = { SnackbarHost(snack) }, contentWindowInsets = WindowInsets(0.dp),
@@ -58,12 +59,19 @@ private fun Main(start: String) {
                 popEnterTransition = { fadeIn(tween(220)) }, popExitTransition = { fadeOut(tween(120)) + slideOutHorizontally(tween(220)) { it / 12 } }) {
                 composable("today") { TodayScreen() }
                 composable("train") { TrainScreen() }
-                composable("runs") { Screen("Futás", false) {} }
+                composable("runs") { RunsScreen() }
                 composable("coach") { Screen("Coach", false) {} }
                 composable("food") { Screen("Étrend", false) {} }
                 composable("profile") { ProfileScreen() }
                 composable("goals") { GoalsScreen() }
                 composable("settings") { SettingsScreen() }
+                composable("record") { RecordScreen() }
+                composable("run/{id}") { RunScreen(it.arg("id")) }
+                composable("compare/{id}?other={other}") { CompareScreen(it.arg("id"), it.arg("other")) }
+                composable("trends") { TrendsScreen() }
+                composable("heatmap") { HeatmapScreen() }
+                composable("manual_run") { ManualRunScreen() }
+                composable("health") { HealthScreen() }
                 composable("plan") { PlanScreen() }
                 composable("library") { ExerciseLibrary() }
                 composable("exercise/{id}") { ExerciseScreen(it.arg("id")) }

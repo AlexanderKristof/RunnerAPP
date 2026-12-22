@@ -1,0 +1,162 @@
+package hu.runnerapp.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import hu.runnerapp.core.*
+import hu.runnerapp.data.*
+import hu.runnerapp.track.RecState
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Az elemzéshez kellő állapot, ami minden változásra frissül. */
+@Composable
+fun rememberSnapshot(): Snapshot? {
+    val repo = repo()
+    val f = remember { combine(repo.dao.runs(), repo.dao.reports(), repo.dao.daily(), repo.dao.goal(), repo.dao.allSets()) { _, _, _, _, _ -> repo.snapshot() }.flowOn(Dispatchers.Default) }
+    return f.collectAsStateWithLifecycle(null).value
+}
+
+fun Run.pace() = if (distance_m > 0) pace(duration_s / distance_m * 1000) else "–"
+private val HM = DateTimeFormatter.ofPattern("HH:mm")
+
+@Composable
+fun RunRow(r: Run, onClick: () -> Unit) = ListRow("${num(r.distance_m / 1000, 2)} km · ${r.pace()} /km", "${relDate(localDate(r.start_time)).replaceFirstChar { it.uppercase() }} ${localDateTime(r.start_time).format(HM)} · ${typeHu(r.run_type)}",
+    { PlanIcon("RUN", false) }, { Column(horizontalAlignment = Alignment.End) { Text(clock(r.duration_s)); r.avg_hr?.let { Muted("${num(it, 0)} bpm") } } }, onClick)
+
+@Composable
+fun RunsScreen() {
+    val app = app(); val repo = app.repo; val nav = LocalNav.current; val snack = LocalSnack.current; val scope = rememberCoroutineScope(); val ctx = LocalContext.current
+    val runs by repo.dao.runs().collectAsStateWithLifecycle(emptyList())
+    val live by app.recorder.flow.collectAsStateWithLifecycle()
+    val s = rememberSnapshot()
+    var menu by remember { mutableStateOf(false) }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        app.scope.launch {
+            var ok = 0; var err = ""
+            for (u in uris) runCatching { repo.importTrack(ctx.contentResolver.openInputStream(u)!!.use { it.readBytes().decodeToString() }) }.onSuccess { ok++ }.onFailure { err = it.message ?: "hibás fájl" }
+            withContext(Dispatchers.Main) { snack("$ok futás importálva." + if (err.isNotEmpty()) " Kimaradt: $err." else "") }
+        }
+    }
+    val rec = remember(s) { s?.let { x -> RunAnalysis.records(x.runsAsc.map { Triple(it.id, localDate(it.start_time), x.metricsOf(it)) }) }.orEmpty() }
+    Screen("Futás", false, actions = {
+        IconButton({ nav.navigate("trends") }) { Icon(Icons.Rounded.QueryStats, "Trendek") }
+        IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "További műveletek") }
+        DropdownMenu(menu, { menu = false }) {
+            DropdownMenuItem({ Text("Összes futás térképe") }, { menu = false; nav.navigate("heatmap") })
+            DropdownMenuItem({ Text("GPX vagy TCX importálása") }, { menu = false; open.launch(arrayOf("*/*")) })
+            DropdownMenuItem({ Text("Importálás a Samsung Healthből") }, { menu = false; nav.navigate("health") })
+            DropdownMenuItem({ Text("Futás felvitele kézzel") }, { menu = false; nav.navigate("manual_run") })
+        }
+    }) {
+        item { BigButton(if (live.state == RecState.IDLE) if (app.recorder.interrupted) "Megszakadt futás folytatása" else "Futás indítása" else "Vissza a futáshoz", icon = Icons.AutoMirrored.Rounded.DirectionsRun) { nav.navigate("record") } }
+        val ws = monday()
+        val week = runs.filter { localDate(it.start_time) >= ws }
+        val month = runs.filter { localDate(it.start_time).take(7) == today().take(7) }
+        if (runs.isEmpty()) { item { Empty(Icons.AutoMirrored.Rounded.DirectionsRun, "Még nincs futásod", "Indíts egyet, vagy importáld a régieket GPX-fájlból, illetve a Samsung Healthből.") }; return@Screen }
+        item { Tile { StatGrid(listOf("${num(week.sumOf { it.distance_m } / 1000)} km" to "ezen a héten", "${num(month.sumOf { it.distance_m } / 1000)} km" to "ebben a hónapban", "${month.size}" to "futás a hónapban")) } }
+        item {
+            Tile(title = "Heti kilométerek") {
+                val w = (11 downTo 0).map { addDays(ws, -7 * it) }
+                BarChart(w.map { m -> huDate(m) to runs.filter { monday(localDate(it.start_time)) == m }.sumOf { it.distance_m } / 1000 }, fmt = { num(it) }, detail = { i -> "${huDate(w[i])}-i hét: ${num(runs.filter { monday(localDate(it.start_time)) == w[i] }.sumOf { it.distance_m } / 1000)} km" })
+            }
+        }
+        if (rec.isNotEmpty()) item {
+            Tile(title = "Rekordok") {
+                listOf("400" to "400 m", "1000" to "1 km", "3000" to "3 km", "5000" to "5 km", "10000" to "10 km", "longest" to "Leghosszabb").forEach { (k, l) ->
+                    rec[k]?.let { r -> ListRow(l, huDate(r.date), trailing = { Text(if (k == "longest") "${num(r.value / 1000, 2)} km" else clock(r.value), style = MaterialTheme.typography.titleMedium) }) { nav.navigate("run/${r.runId}") } }
+                }
+            }
+        }
+        item { Section("Futásaim") }
+        items(runs, { it.id }) { r -> RunRow(r) { nav.navigate("run/${r.id}") } }
+    }
+}
+
+@Composable
+fun TrendsScreen() {
+    val s = rememberSnapshot()
+    val d = LocalData.current
+    Screen("Trendek") {
+        if (s == null) return@Screen
+        val ms = s.runsAsc.map { it to s.metricsOf(it) }.filter { daysBetween(localDate(it.first.start_time), today()) <= 180 }
+        fun line(f: (Run, RunMetrics) -> Double?) = ms.mapNotNull { (r, m) -> f(r, m)?.let { epoch(localDate(r.start_time)) to it } }
+        val z2 = RunAnalysis.z2Trend(s.runs.map { DatedPace(localDate(it.start_time), s.metricsOf(it).z2Pace) }, today())
+        item {
+            Tile(title = "Aerob hatékonyság") {
+                Muted("Átlagos tempó a Z2-ben (${s.bounds[1]}–${s.bounds[2]} bpm). Ha lefelé megy, ugyanazon a pulzuson gyorsabb vagy.")
+                LineChart(listOf(Line("Z2-tempó", line { _, m -> m.z2Pace }, d.pace, dots = true)), yFmt = { pace(it) }, seconds = true, xFmt = epochFmt, xDates = true, unit = " /km")
+                if (z2 != null) Text(if (z2 < -0.5) "Hetente ${num(-z2)} mp/km-rel gyorsulsz ugyanazon a pulzuson." else if (z2 > 0.5) "Hetente ${num(z2)} mp/km-rel lassulsz ugyanazon a pulzuson." else "Az utóbbi 8 hétben nagyjából változatlan.")
+            }
+        }
+        item {
+            Tile(title = "Becsült versenyidők") {
+                val five = line { r, _ -> if (r.distance_m >= 2000) Profile.est5k(r.distance_m, r.duration_s, r.avg_hr, s.maxHr, s.profile?.resting_hr) else null }
+                LineChart(listOf(Line("5 km", five, d.pace, dots = true)), yFmt = { clock(it) }, seconds = true, xFmt = epochFmt, xDates = true)
+                val t = s.est5k()
+                StatGrid(listOf(1000.0 to "1 km", 5000.0 to "5 km", 10000.0 to "10 km", 21097.0 to "félmaraton").map { (m, l) -> clock(Profile.riegel(t, 5000.0, m)) to l }, 4)
+                Muted("Becslés a futásaid tempójából és pulzusából.")
+            }
+        }
+        item { Tile(title = "Kadencia") { LineChart(listOf(Line("Kadencia", line { _, m -> m.avgCadence }, d.cadence, dots = true)), xFmt = epochFmt, xDates = true, unit = " lépés/perc") } }
+        item { Tile(title = "Lépéshossz") { LineChart(listOf(Line("Lépéshossz", line { _, m -> m.strideM }, d.cadence, dots = true)), yFmt = { num(it, 2) }, xFmt = epochFmt, xDates = true, unit = " m") } }
+        item { Tile(title = "Nyugalmi pulzus") { LineChart(listOf(Line("Nyugalmi pulzus", s.daily.filter { daysBetween(it.date, today()) <= 180 }.mapNotNull { x -> x.resting_hr?.let { epoch(x.date) to it } }, d.hr)), xFmt = epochFmt, xDates = true, unit = " bpm") } }
+    }
+}
+
+@Composable
+fun HeatmapScreen() {
+    val repo = repo(); val c = LocalData.current.orange
+    val lines by produceState<List<Stretch>?>(null) {
+        value = withContext(Dispatchers.Default) { repo.snapshot().runs.mapNotNull { r -> repo.dao.points(r.id)?.let { p -> runCatching { RunAnalysis.unpack(p.data) }.getOrNull() } }.flatMap { pts -> stretches(pts.filterIndexed { i, _ -> i % 4 == 0 || i == pts.lastIndex }) { c } } }
+    }
+    Scaffold { pad ->
+        Column(Modifier.padding(pad).consumeWindowInsets(pad)) {
+            val nav = LocalNav.current
+            Row(Modifier.padding(4.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.Close, "Vissza") }; Column { Text("Összes futás", style = MaterialTheme.typography.titleLarge); Muted("Minél erősebb a szín, annál többször futottál ott.") } }
+            lines?.let { if (it.isEmpty()) Empty(Icons.Rounded.Map, "Még nincs útvonalad", "Az első GPS-szel rögzített futás után itt látod a térképen.") else RouteMap(Modifier.fillMaxSize().padding(top = 8.dp), it, alpha = 0.35f) }
+        }
+    }
+}
+
+@Composable
+fun ManualRunScreen() {
+    val repo = repo(); val nav = LocalNav.current; val snack = LocalSnack.current; val scope = rememberCoroutineScope()
+    var date by remember { mutableStateOf(today()) }; var at by remember { mutableStateOf("18:00") }; var km by remember { mutableStateOf("") }; var time by remember { mutableStateOf("") }; var hr by remember { mutableStateOf("") }; var type by remember { mutableStateOf("EASY") }; var note by remember { mutableStateOf("") }
+    Screen("Futás felvitele") {
+        item {
+            Tile {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { DateButton(date, "Nap", Modifier.weight(1f)) { date = it }; OutlinedTextField(at, { at = it }, Modifier.weight(1f), label = { Text("Kezdés") }, singleLine = true, shape = MaterialTheme.shapes.small) }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { NumField(km, "Táv", Modifier.weight(1f), "km", true) { km = it }; OutlinedTextField(time, { time = it }, Modifier.weight(1f), label = { Text("Idő (32:30)") }, singleLine = true, shape = MaterialTheme.shapes.small); NumField(hr, "Átlagpulzus", Modifier.weight(1f)) { hr = it } }
+                ChipFlow(RUN_TYPES.map { it to typeHu(it) }, { type == it }) { type = it }
+                TextIn(note, "Megjegyzés") { note = it }
+            }
+        }
+        item {
+            BigButton("Mentés") {
+                val d = km.dbl(); val t = parseTime(time); val s = runCatching { LocalDate.parse(date).atTime(LocalTime.parse(at.padStart(5, '0'))).atZone(ZoneId.systemDefault()).toInstant() }.getOrNull()
+                if (d == null || d <= 0 || t == null || t <= 0 || s == null) snack("Add meg a távot, az időt (perc:mp) és a kezdést (óra:perc).")
+                else scope.launch { val id = repo.saveRun(Run(start_time = ISO_UTC.format(s), end_time = ISO_UTC.format(s.plusSeconds(t.toLong())), distance_m = d * 1000, duration_s = t.toDouble(), moving_time_s = t.toDouble(), avg_hr = hr.dbl(), run_type = type, source = "MANUAL", note = note), emptyList()); nav.popBackStack(); nav.navigate("run/$id") }
+            }
+        }
+    }
+}

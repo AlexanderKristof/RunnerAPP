@@ -52,7 +52,7 @@ private class Axis {
 class Tracker(private val autoPause: Boolean = true) {
     var state = TrackState()
         private set
-    private var startMs = -1L
+    private var startMs: Long? = null // újraindítás utáni visszaállításnál negatív is lehet
     private var seg = 0
     private var last: Point? = null // utolsó elfogadott, simított pont
     private var newSegment = false
@@ -88,9 +88,9 @@ class Tracker(private val autoPause: Boolean = true) {
 
     /** -> elfogadott pont (ha van) és a közben teljesített kilométer. */
     fun add(f: Fix): Pair<Point?, KmDone?> {
-        if (startMs < 0) startMs = f.timeMs
+        val start = startMs ?: f.timeMs.also { startMs = it }
         if (state.manualPaused || f.accuracy > MAX_ACCURACY) return null to null
-        val t = (f.timeMs - startMs) / 1000.0
+        val t = (f.timeMs - start) / 1000.0
 
         window.addLast(Triple(f.timeMs, f.lat, f.lon))
         while (f.timeMs - window.first().first > STILL_MS) window.removeFirst()

@@ -142,7 +142,9 @@ fun LineChart(
             val pad = (hi - lo) * 0.08
             if (!zeroBased) lo -= pad
             hi += pad
-            val step = if (seconds) niceSeconds(hi - lo, 4) else niceStep(hi - lo, 4)
+            var step = if (seconds) niceSeconds(hi - lo, 4) else niceStep(hi - lo, 4)
+            // túl kis ingadozásnál tágítjuk a skálát, hogy a tengelyfeliratok ne ismétlődjenek
+            for (k in 0 until 8) { if (yFmt(ceil(lo / step) * step) != yFmt((ceil(lo / step) + 1) * step)) break; val e = (hi - lo) / 2; if (!zeroBased) lo -= e; hi += e; step = if (seconds) niceSeconds(hi - lo, 4) else niceStep(hi - lo, 4) }
             fun px(x: Double) = (left + (x - va) / (vb - va) * (size.width - left - 6.dp.toPx())).toFloat()
             fun py(y: Double) = ((if (invertY) (y - lo) / (hi - lo) else (hi - y) / (hi - lo)) * (bottom - top) + top).toFloat()
             var g = ceil(lo / step) * step
@@ -153,7 +155,7 @@ fun LineChart(
             }
             val xs = if (xDates) listOf(va, (va + vb) / 2, vb) else { val st = if (abs(vb - va) > 200 && seconds.not()) niceStep(vb - va, 4) else niceStep(vb - va, 4); generateSequence(ceil(va / st) * st) { it + st }.takeWhile { it <= vb }.toList() }
             xs.forEachIndexed { i, x -> label(tm, xFmt(x), px(x), size.height - 6.dp.toPx(), tick, if (xDates) i / 2f else if (px(x) > size.width - 30.dp.toPx()) 1f else 0.5f) }
-            clipRect(left, 0f, size.width, bottom + 4.dp.toPx()) {
+            clipRect(left - 7.dp.toPx(), 0f, size.width, bottom + 4.dp.toPx()) {
                 for (r in refs) {
                     drawLine(cs.onSurfaceVariant, Offset(left, py(r.value)), Offset(size.width, py(r.value)), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
                     label(tm, "${r.name} ${yFmt(r.value)}", size.width - 4.dp.toPx(), py(r.value) - 9.dp.toPx(), tick, 1f)

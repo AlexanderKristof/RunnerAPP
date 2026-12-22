@@ -140,12 +140,12 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
 
     // --- futás ---
     /** Elemzés, részidők, összesítők és Coach-jelentés újraszámolása egy futáshoz. */
-    suspend fun processRun(runId: String, log: Boolean = true) = withContext(Dispatchers.Default) {
+    suspend fun processRun(runId: String, hr: List<hu.runnerapp.health.Sample> = emptyList()) = withContext(Dispatchers.Default) {
         val run = dao.run(runId).first() ?: return@withContext
         val pts = dao.points(runId)?.let { runCatching { RunAnalysis.unpack(it.data) }.getOrNull() }.orEmpty()
         val s = snapshot()
         val m = RunAnalysis.analyze(pts, s.bounds, s.weight, run.steps) ?: s.let {
-            RunAnalysis.summaryOnly(max(1.0, run.distance_m), max(1.0, run.duration_s), run.moving_time_s, run.avg_hr, run.max_hr, run.avg_cadence, run.steps, run.elevation_gain_m, run.kcal)
+            RunAnalysis.summaryOnly(max(1.0, run.distance_m), max(1.0, run.duration_s), run.moving_time_s, run.avg_hr, run.max_hr, run.avg_cadence, run.steps, run.elevation_gain_m, run.kcal).copy(zonesS = hu.runnerapp.health.HrMatch.zones(hr, it.bounds) ?: it.metrics[runId]?.zonesS)
         }
         val updated = if (pts.size < 2) run else run.copy(
             distance_m = m.distanceM, duration_s = m.durationS, moving_time_s = m.movingTimeS, avg_hr = m.avgHr ?: run.avg_hr, max_hr = m.maxHr ?: run.max_hr,
@@ -166,9 +166,9 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
         if (peak != null && prof != null && peak > s.maxHr && peak <= 225) save(prof.copy(max_hr = rint(peak), max_hr_measured = 1))
     }
 
-    suspend fun saveRun(run: Run, points: List<Point>): String {
+    suspend fun saveRun(run: Run, points: List<Point>, hr: List<hu.runnerapp.health.Sample> = emptyList()): String {
         if (points.size >= 2) save(run, RunPoint(uid("points", run.id), run.id, RunAnalysis.pack(points))) else save(run)
-        processRun(run.id)
+        processRun(run.id, hr)
         markPlanDone(localDate(run.start_time), "RUN")
         return run.id
     }

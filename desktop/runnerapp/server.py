@@ -1,5 +1,6 @@
 """Beépített Flask szinkronszerver: GET /api/health, POST /api/sync."""
 import hmac
+import socket
 import threading
 
 from flask import Flask, jsonify, request, send_from_directory
@@ -9,7 +10,18 @@ from .db import Database, now_iso
 MAX_ROWS = 500
 
 
-def create_app(db: Database, token: str, web_dir=None) -> Flask:
+def addresses() -> list[str]:
+    """A gép IPv4-címei, a Tailscale-cím (100.64.0.0/10) elöl."""
+    out = set()
+    try:
+        out = {a[4][0] for a in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)}
+    except OSError:
+        pass
+    ts = lambda a: a.startswith("100.") and 64 <= int(a.split(".")[1]) <= 127
+    return sorted((a for a in out if not a.startswith(("127.", "169.254."))), key=lambda a: (not ts(a), a))
+
+
+def create_app(db: Database, token: str, web_dir=None, port: int = 0) -> Flask:
     app = Flask(__name__, static_folder=None)
     app.config["MAX_CONTENT_LENGTH"] = 64 * 1024 * 1024
 
@@ -35,7 +47,10 @@ def create_app(db: Database, token: str, web_dir=None) -> Flask:
         if sum(map(len, changes.values())) > MAX_ROWS:
             return jsonify(error=f"legfeljebb {MAX_ROWS} sor küldhető egyszerre"), 413
         try:
-            return jsonify(db.sync(body.get("since") or "", changes, MAX_ROWS))
+            out = db.sync(body.get("since") or "", changes, MAX_ROWS)
+            if port:  # a telefon mindig a friss címlistát jegyzi meg, így elég egyszer párosítani
+                out["urls"] = [f"http://{a}:{port}" for a in addresses()]
+            return jsonify(out)
         except (ValueError, TypeError) as e:
             return jsonify(error=str(e)), 400
 
@@ -67,7 +82,7 @@ def main():
     cfg = config.load()
     db = Database(f"sqlite:///{data_dir() / 'runnerapp.db'}")
     print(f"Szinkronszerver: http://{cfg['host']}:{cfg['port']}  |  a token itt van: {config.config_path()}")
-    ServerThread(create_app(db, cfg["token"]), cfg["host"], cfg["port"]).run()
+    ServerThread(create_app(db, cfg["token"], port=cfg["port"]), cfg["host"], cfg["port"]).run()
 
 
 if __name__ == "__main__":

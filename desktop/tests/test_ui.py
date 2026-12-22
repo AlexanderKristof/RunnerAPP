@@ -422,9 +422,22 @@ def test_tuzfal_jelzes(win, monkeypatch):
     win.show_page("settings")
     page = win.pages["settings"]
     page.refresh()
-    assert not page.wall.isHidden() and "tűzfala" in page.status.text()
+    assert not page.wall.isHidden() and "tűzfala" in page.sync.text.text()
     d = life.QrDialog(win, ["192.168.0.2"], 5000, "titok")
     assert any("tűzfala" in x.text() for x in d.findChildren(life.CaptionLabel)) and any("Tailscale" in x.text() for x in d.findChildren(life.CaptionLabel))
     d.deleteLater()
     page.wall.click()
-    assert state["asked"] == 1 and page.wall.isHidden() and "tűzfala" not in page.status.text()
+    assert state["asked"] == 1 and page.wall.isHidden() and "tűzfala" not in page.sync.text.text()
+
+
+def test_szinkron_jelzes(win):
+    from runnerapp.ui import life
+    page = win.pages["settings"]
+    win.qr = d = life.QrDialog(win, ["192.168.0.2"], 5000, "titok")
+    win.st.db.sync("", {})  # új adat nélküli bejelentkezés is számít
+    win.app.processEvents()
+    assert page.sync.state == "ok" and "Sikeres szinkronizálás: ma" in page.sync.text.text()
+    assert win.cfg["synced"] == win.last_sync and page.qr.text() == "Új telefon párosítása"
+    assert d.pic.isHidden() and not d.done.isHidden() and d.done.state == "ok"
+    win.qr = None
+    d.deleteLater()

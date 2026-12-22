@@ -1,6 +1,5 @@
 """Profil és célok, beállítások."""
 import datetime as dt
-import socket
 
 from PySide6.QtCore import QDate, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
@@ -11,6 +10,7 @@ from .. import autostart, backup, firewall, paths, update, views
 from ..core import conf
 from ..core.util import add_days, clock, num
 from ..db import uid
+from ..server import addresses
 from ..store import dumps, js, today
 from . import life, theme
 from .common import Bar, Fields, Page, background, combo, confirm, dbl, info, line, seconds
@@ -301,17 +301,6 @@ class ProfilePage(ScrollPage):
         info(self, "Mentve. A heti tervet az új adatokhoz igazítottuk.")
 
 
-def addresses() -> list[str]:
-    """A gép IPv4-címei, a Tailscale-cím (100.64.0.0/10) elöl."""
-    out = set()
-    try:
-        out = {a[4][0] for a in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)}
-    except OSError:
-        pass
-    ts = lambda a: a.startswith("100.") and 64 <= int(a.split(".")[1]) <= 127
-    return sorted((a for a in out if not a.startswith(("127.", "169.254."))), key=lambda a: (not ts(a), a))
-
-
 class SettingsPage(ScrollPage):
     title, icon = "Beállítások", I.SETTING
 
@@ -321,11 +310,13 @@ class SettingsPage(ScrollPage):
         v = self.card("Szinkronizálás a telefonnal", "Mutasd meg a QR-kódot a telefonnak, és minden magától beáll. Kézzel is megadható: a Tailscale-cím 100-zal kezdődik, és otthonról meg útközben is működik.")
         row = QHBoxLayout()
         v.addLayout(row)
-        self.button("QR-kód megjelenítése", win.show_qr, I.QRCODE, True, row)
+        self.qr = self.button("QR-kód megjelenítése", win.show_qr, I.QRCODE, True, row)
         row.addStretch(1)
-        self.addr = BodyLabel("", self.host)
-        v.addWidget(self.addr)
+        self.sync = life.SyncState(self.host)
+        v.addWidget(self.sync)
         self.status = self.note(v, "")
+        self.addr = CaptionLabel("", self.host)
+        v.addWidget(self.addr)
         self.wall = self.button("Engedélyezés a tűzfalban", lambda: life.fix_firewall(self, win.cfg["port"], self.refresh), I.CERTIFICATE, layout=v)
         self.token = PasswordLineEdit(self.host)
         self.token.setText(cfg["token"])
@@ -428,11 +419,22 @@ class SettingsPage(ScrollPage):
         self.show_backup()
         port = self.win.cfg["port"]
         self.addr.setText("\n".join(f"http://{a}:{port}" + ("   (Tailscale)" if a.startswith("100.") else "") for a in addresses()) or f"http://(a gép címe):{port}")
-        self.status.setText(self.win.server_error or (f"A szerver fut. Utolsó szinkron: {self.win.last_sync}." if self.win.last_sync else "A szerver fut, még nem jelentkezett be a telefon."))
-        shut = not self.win.server_error and not self.win.last_sync and not firewall.allowed(port)
+        self.show_sync()
+
+    def show_sync(self):
+        err, last, port = self.win.server_error, self.win.last_sync, self.win.cfg["port"]
+        shut = not err and not last and not firewall.allowed(port)
         self.wall.setVisible(shut)
-        if shut:
-            self.status.setText("A szerver fut, de a Windows tűzfala nem engedi be a telefont. Az alábbi gomb csak az otthoni hálózatról és a Tailscale felől engedi be.")
+        self.qr.setText("Új telefon párosítása" if last else "QR-kód megjelenítése")
+        if err:
+            self.sync.show_state("bad", "A szinkronizálás nem működik")
+        elif shut:
+            self.sync.show_state("bad", "A Windows tűzfala nem engedi be a telefont")
+        elif last:
+            self.sync.show_state("ok", f"Sikeres szinkronizálás: {views.rel(last[:10])} {last[11:]}")
+        else:
+            self.sync.show_state("wait", "Még nem jelentkezett be a telefon")
+        self.status.setText(err or ("Az alábbi gomb csak az otthoni hálózatról és a Tailscale felől engedi be." if shut else "A telefon párosítva van, a szinkronizálás magától megy." if last else "A szerver fut, olvasd be a QR-kódot a telefonnal."))
 
     def set_auto(self, on):
         if not autostart.set_enabled(on):

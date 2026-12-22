@@ -4,8 +4,8 @@ import json
 import segno
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QImage, QPixmap
-from PySide6.QtWidgets import QLabel
-from qfluentwidgets import BodyLabel, CaptionLabel, PrimaryPushButton, SubtitleLabel
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
+from qfluentwidgets import BodyLabel, CaptionLabel, FluentIcon as I, PrimaryPushButton, StrongBodyLabel, SubtitleLabel
 
 from .. import firewall, views, weather
 from ..core import conf
@@ -120,11 +120,40 @@ def fix_firewall(w, port, done):
     wait(30)
 
 
+class SyncState(QWidget):
+    """Kör alakú jelzés és felirat: zöld alapon fehér pipa, ha a szinkronizálás rendben van."""
+    LOOK = {"ok": ("#0aac23", I.ACCEPT_MEDIUM), "bad": ("#d03b3b", I.CLOSE), "wait": ("#6b7080", I.SYNC)}
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 4, 0, 4)
+        row.setSpacing(12)
+        self.dot = QLabel(self)
+        self.dot.setFixedSize(36, 36)
+        self.dot.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.text = StrongBodyLabel("", self)
+        self.text.setWordWrap(True)
+        row.addWidget(self.dot)
+        row.addWidget(self.text, 1)
+        self.state = ""
+
+    def show_state(self, state, text):
+        self.state = state
+        color, icon = self.LOOK[state]
+        self.dot.setStyleSheet(f"background: {color}; border-radius: 18px;")
+        self.dot.setPixmap(icon.icon(color=QColor("white")).pixmap(18, 18))
+        self.text.setText(text)
+
+
 class QrDialog(Dialog):
     def __init__(self, win, addresses, port, token):
         super().__init__(win)
         self.viewLayout.addWidget(SubtitleLabel("Telefon párosítása", self))
-        pic = QLabel(self)
+        self.done = SyncState(self)
+        self.done.hide()
+        self.viewLayout.addWidget(self.done)
+        self.pic = pic = QLabel(self)
         pic.setAlignment(Qt.AlignmentFlag.AlignCenter)
         pic.setPixmap(qr_pixmap(qr_text(addresses, port, token)))
         self.viewLayout.addWidget(pic)
@@ -142,5 +171,11 @@ class QrDialog(Dialog):
             self.viewLayout.addWidget(b)
         self.yesButton.setText("Kész")
         self.hideCancelButton()
+
+    def connected(self):
+        """A telefon bejelentkezett, amíg a kód látszott."""
+        self.pic.hide()
+        self.done.show_state("ok", "Sikerült, a telefon csatlakozott! Innentől magától szinkronizál.")
+        self.done.show()
 
 

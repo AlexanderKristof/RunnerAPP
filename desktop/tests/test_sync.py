@@ -100,3 +100,9 @@ def test_bad_requests(client):
 def test_unknown_columns_ignored(client, db):
     post(client, changes={"foods": [food("a", "x", "2026-01-01T10:00:00Z", dirty=1, valami="?")]})
     assert db.get("foods", "a")["name"] == "x"
+
+
+def test_response_lists_current_addresses(db, monkeypatch):
+    from runnerapp import server
+    monkeypatch.setattr(server, "addresses", lambda: ["100.64.0.1", "192.168.0.2"])
+    assert post(create_app(db, TOKEN, port=5000).test_client())["urls"] == ["http://100.64.0.1:5000", "http://192.168.0.2:5000"]

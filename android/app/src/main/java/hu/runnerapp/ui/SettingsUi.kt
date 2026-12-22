@@ -5,7 +5,16 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.rounded.PriorityHigh
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Sync
@@ -41,35 +50,69 @@ fun ServerPart(onSynced: () -> Unit = {}) {
     var url by remember { mutableStateOf(p.serverUrl) }
     var token by remember { mutableStateOf(p.token) }
     var msg by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }; var ok by remember { mutableStateOf(false) }
+    fun finish(r: SyncResult) { ok = r is SyncResult.Ok; msg = r.text(); busy = false; if (ok) onSynced() }
     val ctx = LocalContext.current
     var denied by remember { mutableStateOf(false) }; var next by remember { mutableStateOf<() -> Unit>({}) }
-    val lan = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> denied = !ok; if (ok) next() else msg = "Engedély nélkül a telefon nem látja a PC-t. Engedélyezd a „Közeli eszközök” (helyi hálózat) hozzáférést." }
+    val lan = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes -> denied = !yes; if (yes) next() else { ok = false; msg = "Engedély nélkül a telefon nem látja a PC-t. Engedélyezd a „Közeli eszközök” (helyi hálózat) hozzáférést." } }
     /** Előbb a helyi hálózat engedélye, csak utána a művelet. */
     fun withLan(go: () -> Unit) { if (lanAllowed(ctx)) { denied = false; go() } else { next = go; lan.launch(LAN) } }
     fun scan() = GmsBarcodeScanning.getClient(ctx, GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()).startScan().addOnSuccessListener { b ->
         val pair = readPairing(b.rawValue.orEmpty())
-        if (pair == null) msg = "Ez nem a RunnerAPP kódja. A PC-s appban nyisd meg: Beállítások → QR-kód megjelenítése."
-        else { busy = true; msg = "Csatlakozás a PC-hez…"; scope.launch { val r = app.sync.pair(pair.first, pair.second); url = app.settings.value.serverUrl; token = app.settings.value.token; msg = r.text(); busy = false; if (r is SyncResult.Ok) onSynced() } }
-    }.addOnFailureListener { msg = "A kódolvasó nem indult el. Az első használathoz internet kell." }
+        if (pair == null) { ok = false; msg = "Ez nem a RunnerAPP kódja. A PC-s appban nyisd meg: Beállítások → QR-kód megjelenítése." }
+        else { busy = true; scope.launch { finish(app.sync.pair(pair.first, pair.second)) } }
+    }.addOnFailureListener { ok = false; msg = "A kódolvasó nem indult el. Az első használathoz internet kell." }
+    val paired = p.lastSync.isNotEmpty() && p.serverUrl.isNotEmpty(); var again by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        BigButton("QR-kód beolvasása", icon = Icons.Rounded.QrCodeScanner, enabled = !busy) { withLan { scan() } }
-        Muted("A PC-s app Beállítások oldalán megjelenő kódot olvasd be: a cím és a token magától kitöltődik. Kézzel is megadhatod:")
-        TextIn(url, "Szervercím, pl. 100.64.0.5:5000") { url = it }
-        OutlinedTextField(token, { token = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Token") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = MaterialTheme.shapes.small)
-        BigButton(if (busy) "Szinkronizálás…" else "Szinkronizálás most", icon = Icons.Rounded.Sync, enabled = !busy, tonal = true) { withLan {
+        val note = msg
+        when {
+            busy -> SyncBadge(null, "Szinkronizálás…", null)
+            note != null && !ok -> SyncBadge(false, "Nem sikerült", note)
+            p.lastSyncError.isNotEmpty() -> SyncBadge(false, "Nem sikerült", p.lastSyncError)
+            paired && p.offline -> SyncBadge(false, "A PC most nem érhető el", "Utolsó sikeres szinkron: ${huStamp(p.lastSync)}. Amint elérhető, magától folytatja.", away = true)
+            paired -> SyncBadge(true, "Sikeres szinkronizálás", "Utoljára: ${huStamp(p.lastSync)}")
+        }
+        if (denied) OutlinedButton({ ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))) }) { Text("Engedélyek megnyitása") }
+        if (!paired || again) {
+            BigButton("QR-kód beolvasása", icon = Icons.Rounded.QrCodeScanner, enabled = !busy) { withLan { scan() } }
+            Muted("A PC-s app Beállítások oldalán megjelenő kódot olvasd be: a cím és a token magától kitöltődik. Elég egyszer. Kézzel is megadhatod:")
+            TextIn(url, "Szervercím, pl. 100.64.0.5:5000") { url = it }
+            OutlinedTextField(token, { token = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Token") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = MaterialTheme.shapes.small)
+        }
+        BigButton("Szinkronizálás most", icon = Icons.Rounded.Sync, enabled = !busy, tonal = true) { withLan {
             busy = true
             scope.launch {
-                // másik szerverhez az elejétől kell szinkronizálni
-                app.settings.update { it.copy(serverUrl = url.trim(), token = token, since = if (it.serverUrl == url.trim()) it.since else "") }
-                val r = app.sync.sync()
-                msg = r.text(); busy = false
-                if (r is SyncResult.Ok) onSynced()
+                // kézzel átírt szerverhez az elejétől kell szinkronizálni
+                if (!paired || again) app.settings.update { it.copy(serverUrl = url.trim(), token = token, since = if (it.serverUrl == url.trim()) it.since else "", serverUrls = if (it.serverUrl == url.trim()) it.serverUrls else "") }
+                finish(app.sync.sync())
             }
         } }
-        if (denied) OutlinedButton({ ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))) }) { Text("Engedélyek megnyitása") }
-        msg?.let { Text(it) } ?: if (p.lastSync.isNotEmpty()) Muted("Utoljára: ${huStamp(p.lastSync)}") else Unit
-        if (msg == null && p.lastSyncError.isNotEmpty()) Text(p.lastSyncError, color = MaterialTheme.colorScheme.error)
+        if (paired && !again) TextButton({ url = p.serverUrl; token = p.token; again = true }) { Text("Másik PC párosítása") }
+    }
+}
+
+/** Kör alakú jelzés: zöld alapon fehér pipa, piros alapon felkiáltójel, szürke felhő, ha a PC nincs a közelben, vagy folyamatban. */
+@Composable
+fun SyncBadge(ok: Boolean?, title: String, note: String?, away: Boolean = false) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    if (ok == null) CircularProgressIndicator(Modifier.size(44.dp))
+    else Box(Modifier.size(44.dp).clip(CircleShape).background(if (ok) LocalData.current.good else if (away) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error), Alignment.Center) { Icon(if (ok) Icons.Rounded.Check else if (away) Icons.Rounded.CloudOff else Icons.Rounded.PriorityHigh, null, Modifier.size(28.dp), if (ok || away) Color.White else MaterialTheme.colorScheme.onError) }
+    Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.titleMedium); note?.let { Muted(it) } }
+}
+
+/** Kis jelzés a Ma oldal fejlécében; megérintve azonnal szinkronizál. PC nélkül nem látszik. */
+@Composable
+fun SyncChip() {
+    val app = app(); val scope = rememberCoroutineScope(); val snack = LocalSnack.current
+    val p by app.settings.flow.collectAsStateWithLifecycle(); val busy by app.sync.running.collectAsStateWithLifecycle()
+    if (p.serverUrl.isEmpty() || p.lastSync.isEmpty()) return
+    val c = MaterialTheme.colorScheme; val ok = !p.offline && p.lastSyncError.isEmpty()
+    val state = when { busy -> "folyamatban"; ok -> "sikeres"; p.offline -> "a PC nem érhető el"; else -> "hiba" }
+    Surface({ if (!busy) scope.launch { val r = app.sync.sync(); snack(if (r is SyncResult.Ok) "Sikeres szinkronizálás a PC-vel." else r.text()) } }, Modifier.semantics { contentDescription = "PC szinkron: $state" }, shape = CircleShape, color = c.surfaceContainerHigh) {
+        Row(Modifier.padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
+            else Box(Modifier.size(22.dp).clip(CircleShape).background(if (ok) LocalData.current.good else if (p.offline) c.outline else c.error), Alignment.Center) { Icon(if (ok) Icons.Rounded.Check else if (p.offline) Icons.Rounded.CloudOff else Icons.Rounded.PriorityHigh, null, Modifier.size(15.dp), Color.White) }
+            Text("PC szinkron", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
     }
 }
 
@@ -78,7 +121,7 @@ fun SettingsScreen() {
     val app = app()
     val p by app.settings.flow.collectAsStateWithLifecycle()
     Screen("Beállítások") {
-        item { Tile(title = "Szinkronizálás a PC-vel") { ServerPart(); Muted("Magától is fut az app indításakor és 30 percenként, ha elérhető a gép.") } }
+        item { Tile(title = "Szinkronizálás a PC-vel") { ServerPart(); Muted("Magától is fut az app megnyitásakor és 30 percenként, ha elérhető a gép.") } }
         item {
             Tile(title = "Futás") {
                 SwitchRow("Hangbemondás", "Minden kilométernél: táv, idő, utolsó km", p.voice) { v -> app.settings.update { it.copy(voice = v) } }

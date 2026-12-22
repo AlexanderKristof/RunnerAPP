@@ -74,7 +74,7 @@ def main():
     db = Database(f"sqlite:///{data_dir() / 'runnerapp.db'}")
     err, server = "", None
     try:
-        server = ServerThread(create_app(db, cfg["token"]), cfg["host"], cfg["port"])
+        server = ServerThread(create_app(db, cfg["token"], port=cfg["port"]), cfg["host"], cfg["port"])
         server.start()
     except OSError as e:
         err = f"A szinkronszerver nem indult el, a(z) {cfg['port']}-es port foglalt vagy tiltott ({e.strerror or e})."

@@ -185,9 +185,8 @@ class Database:
                         c.execute(sa.dialects.sqlite.insert(t).values(r).on_conflict_do_update(index_elements=["id"], set_=r))
                         applied[(table, r["id"])] = r["synced_at"]
             out, server_time, more = self._changes_since(since, limit, applied)
-        if applied:
-            for f in self.listeners:
-                f(sorted({t for t, _ in applied}))
+        for f in self.listeners:  # üres lista: a telefon bejelentkezett, de nem hozott újat
+            f(sorted({t for t, _ in applied}))
         return {"db": self.serial, "server_time": server_time, "changes": out, "has_more": more}
 
     def _changes_since(self, since, limit, skip):

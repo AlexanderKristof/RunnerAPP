@@ -22,6 +22,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -39,7 +41,7 @@ import retrofit2.http.Header
 import retrofit2.http.POST
 
 @Serializable data class SyncRequest(val since: String, val changes: Map<String, List<JsonObject>>)
-@Serializable data class SyncResponse(val server_time: String, val changes: Map<String, List<JsonObject>>, val has_more: Boolean = false, val db: Long = 0)
+@Serializable data class SyncResponse(val server_time: String, val changes: Map<String, List<JsonObject>>, val has_more: Boolean = false, val db: Long = 0, val urls: List<String> = emptyList())
 @Serializable data class Health(val status: String)
 
 interface SyncApi {
@@ -69,13 +71,35 @@ class SyncClient(private val db: AppDb, private val settings: Settings) {
 
     /** Párosítás a PC QR-kódjával: minden címet egyszerre próbálunk, és a listában legelső működő marad meg. */
     suspend fun pair(urls: List<String>, token: String): SyncResult {
-        val tried = coroutineScope { urls.map { u -> async { u to test(u, token) } }.awaitAll() }
+        val tried = tryAll(urls, token)
         val url = tried.firstOrNull { it.second is SyncResult.Ok }?.first ?: return tried.map { it.second }.firstOrNull { it is SyncResult.Error } ?: SyncResult.Offline
-        settings.update { it.copy(serverUrl = url, token = token, since = if (it.serverUrl == url) it.since else "") }
+        settings.update { it.copy(serverUrl = url, serverUrls = urls.joinToString("\n"), token = token, since = if (it.serverUrl == url) it.since else "") }
         return sync()
     }
 
-    suspend fun sync(): SyncResult = lock.withLock { withContext(Dispatchers.IO) { run() } }
+    private suspend fun tryAll(urls: List<String>, token: String) = coroutineScope { urls.map { u -> async { u to test(u, token) } }.awaitAll() }
+
+    private val busy = MutableStateFlow(false)
+    /** Épp szinkronizál. */ val running: StateFlow<Boolean> = busy
+
+    suspend fun sync(): SyncResult = lock.withLock { withContext(Dispatchers.IO) { try {
+        busy.value = true
+        var r = run()
+        if (r is SyncResult.Offline) {
+            // elmentünk otthonról, vagy a gép új címet kapott: a PC többi ismert címét is megpróbáljuk
+            val p = settings.value; val rest = p.serverUrls.lines().filter { it.isNotBlank() && normalize(it) != normalize(p.serverUrl) }
+            val url = tryAll(rest, p.token).firstOrNull { it.second is SyncResult.Ok }?.first
+            if (url != null) { settings.update { it.copy(serverUrl = url) }; r = run() }
+        }
+        settings.update { it.copy(offline = r is SyncResult.Offline) }
+        r
+    } finally { busy.value = false } } }
+
+    /** Az app megnyitásakor: ha rég volt, magától szinkronizál. */
+    suspend fun syncIfOld(minutes: Long = 2) {
+        val p = settings.value
+        if (p.lastSync.isEmpty() || p.offline || Duration.between(hu.runnerapp.core.parseInstant(p.lastSync), java.time.Instant.now()).toMinutes() >= minutes) sync()
+    }
 
     private suspend fun run(): SyncResult {
         val p = settings.value
@@ -102,7 +126,7 @@ class SyncClient(private val db: AppDb, private val settings: Settings) {
                 changes.forEach { (t, rows) -> db.markClean(t, rows) }
                 res.changes.forEach { (t, rows) -> if (t in SYNC_TABLES) { db.writeRows(t, rows); received += rows.size } }
                 sent += batch
-                settings.update { it.copy(since = res.server_time) }
+                settings.update { it.copy(since = res.server_time, serverUrls = if (res.urls.isEmpty()) it.serverUrls else res.urls.joinToString("\n")) }
             } while (batch > 0 || res.has_more)
             SyncResult.Ok(sent, received)
         }

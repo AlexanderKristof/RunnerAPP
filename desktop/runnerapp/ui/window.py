@@ -17,7 +17,8 @@ from . import life, theme
 from .common import Form, Page, Tabs, WebPage, WebTab, background, combo, confirm, dbl, info, line, settle
 from .custom import CustomPage
 from .food import FoodPage
-from .profile import ProfilePage, SettingsPage, addresses
+from ..server import addresses
+from .profile import ProfilePage, SettingsPage
 from .training import ListWeb, TrainingPage
 
 ICON = pathlib.Path(__file__).resolve().parents[1] / "assets" / "icon.png"
@@ -159,7 +160,7 @@ class MainWindow(FluentWindow):
 
     def __init__(self, st: Store, cfg: dict, server_error=""):
         super().__init__()
-        self.st, self.cfg, self.server_error, self.last_sync, self.told = st, cfg, server_error, "", False
+        self.st, self.cfg, self.server_error, self.last_sync, self.told = st, cfg, server_error, cfg["synced"], False
         if sys.platform.startswith("linux"):  # az alkalmazásszintű eseményszűrő ott összeomlasztja a WebEngine-t (Windowson nincs ilyen)
             QApplication.instance().removeEventFilter(self)
         self.setWindowTitle(f"RunnerAPP {update.VERSION}")
@@ -176,6 +177,7 @@ class MainWindow(FluentWindow):
             self.updateFrameless()
             self.setMicaEffectEnabled(True)
         self.stackedWidget.currentChanged.connect(lambda _: self.current().refresh())
+        self.qr = None
         self.bus = Bus()
         self.bus.changed.connect(self.synced)
         self.wait = QTimer(self, singleShot=True)
@@ -333,7 +335,9 @@ class MainWindow(FluentWindow):
             self.open_view(src, k, *a)
 
     def show_qr(self):
-        life.QrDialog(self, addresses(), self.cfg["port"], self.cfg["token"]).exec()
+        self.qr = life.QrDialog(self, addresses(), self.cfg["port"], self.cfg["token"])
+        self.qr.exec()
+        self.qr = None
 
     def open_view(self, src, *view):
         if hasattr(src, "open"):
@@ -346,8 +350,15 @@ class MainWindow(FluentWindow):
 
     # --- szinkron és idő ---
     def synced(self, tables):
-        self.last_sync = f"{dt.datetime.now():%H:%M}"
-        self.wait.start(700)
+        now = f"{dt.datetime.now():%Y-%m-%dT%H:%M}"
+        if now != self.last_sync:
+            self.last_sync = now
+            self.set_cfg(synced=now)
+        self.pages["settings"].show_sync()
+        if self.qr:
+            self.qr.connected()
+        if tables:
+            self.wait.start(700)
 
     def blocker(self):
         """Ami miatt most nem szabad frissíteni: nyitott ablak, vagy mező, amelybe az aktuális oldalon épp gépelnek."""

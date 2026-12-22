@@ -108,6 +108,22 @@ class LifeTest {
         server.shutdown()
     }
 
+    @Test fun `szinkron jelzes es masik cim`() {
+        val server = MockWebServer(); var urls = ""
+        server.dispatcher = object : Dispatcher() { override fun dispatch(r: RecordedRequest) = MockResponse().setHeader("Content-Type", "application/json").setBody("""{"status":"ok","server_time":"2030-01-01T00:00:00.000Z","changes":{},"db":5,"urls":[$urls]}""") }
+        server.start(); val good = "http://127.0.0.1:${server.port}"; urls = "\"http://127.0.0.1:1\",\"$good\""
+        rule.setContent { Root() }; wait("Összegzés"); rule.onAllNodesWithText("PC szinkron").assertCountEquals(0)
+        assertTrue(runBlocking { app.sync.pair(listOf(good), "titok") } is SyncResult.Ok)
+        rule.waitUntil(10000) { rule.onAllNodesWithContentDescription("PC szinkron: sikeres").fetchSemanticsNodes().isNotEmpty() }; shot("sync_ok")
+        // a PC a friss címlistáját is elküldi: ha a mostani cím megszűnik, a másikon folytatja
+        app.settings.update { it.copy(serverUrl = "http://127.0.0.1:1") }
+        assertTrue(runBlocking { app.sync.sync() } is SyncResult.Ok); assertEquals(good, app.settings.value.serverUrl)
+        rule.onNodeWithContentDescription("Profil és beállítások").performClick(); wait("Célok"); rule.onNodeWithText("Beállítások").performClick()
+        wait("Sikeres szinkronizálás"); rule.onAllNodesWithText("QR-kód beolvasása").assertCountEquals(0); shot("sync_settings")
+        server.shutdown(); assertEquals(SyncResult.Offline, runBlocking { app.sync.sync() })
+        rule.runOnUiThread { }; wait("A PC most nem érhető el"); shot("sync_off")
+    }
+
     @Test fun `a menu a gombja alatt nyilik`() {
         rule.setContent { Root() }; wait("Összegzés"); rule.onNodeWithContentDescription("Profil és beállítások").performClick(); wait("Szünetek és ünnepek"); shot("menu")
         val btn = rule.onNodeWithContentDescription("Profil és beállítások").fetchSemanticsNode().let { it.positionOnScreen.x + it.size.width }

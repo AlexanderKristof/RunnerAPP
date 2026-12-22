@@ -60,6 +60,8 @@ A telefon a PC nélkül is teljesen használható. A PC-re akkor van szükség, 
 
 A QR-kód a tokent is tartalmazza, ezért jelszóként kezeld: ne küldd el, és ne tedd ki sehova.
 
+Párosítani elég egyszer: a telefon a PC összes címét megjegyzi (otthoni és Tailscale), és mindig azt használja, amelyik él. A **Ma** oldal tetején a **PC szinkron** jelzés zöld pipája mutatja, hogy minden rendben; megérintve azonnal szinkronizál.
+
 A szinkron ezután magától fut. Ha a PC ki van kapcsolva, a telefon összegyűjti a változásokat, és később küldi el. Ha ugyanazt mindkét helyen módosítottad, a későbbi módosítás marad meg.
 
 A szerver a gép összes hálózatán figyel az 5000-es porton, de token nélkül minden `/api` hívást elutasít. A kapcsolat sima HTTP, a titkosítást a Tailscale adja: **a portot ne nyisd ki az internet felé a routeren**, és idegen Wi-Fin csak a Tailscale-címet használd.

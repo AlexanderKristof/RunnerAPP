@@ -15,6 +15,7 @@ data class Prefs(
     /** A PC adatbázisának száma: ha más, ott visszaállítás történt, és mindent újra el kell küldeni. */ val dbSerial: Long = 0,
     val notifyRun: Boolean = true, val notifyAsk: Boolean = true, val notifyWeek: Boolean = true, /** Napi kérdés ideje percben. */ val notifyAt: Int = 8 * 60,
     /** Utoljára kiküldött értesítések: fajta=kulcs sorok. */ val told: String = "", val choresOn: String = "", /** Becsukott profilkártyák. */ val folded: String = "zones,fit,days,gear",
+    /** A PC összes címe, soronként egy; ha az egyik nem él, a többit is megpróbáljuk. */ val serverUrls: String = "", /** A legutóbbi próbálkozás nem érte el a PC-t. */ val offline: Boolean = false,
 )
 
 /** Csak ezen a telefonon élő beállítások (nem szinkronizálódnak). */
@@ -37,7 +38,7 @@ class Settings(ctx: Context) {
             sp.getBoolean("voice", true), sp.getBoolean("autoPause", true), sp.getInt("paceFast", 0), sp.getInt("paceSlow", 0),
             sp.getString("theme", d.theme)!!, sp.getInt("seedVersion", 0), sp.getString("hcToken", "")!!, sp.getBoolean("autoUpdate", true),
             sp.getString("scheme", d.scheme)!!, sp.getInt("keepDays", d.keepDays), sp.getLong("dbSerial", 0), sp.getBoolean("notifyRun", true), sp.getBoolean("notifyAsk", true), sp.getBoolean("notifyWeek", true), sp.getInt("notifyAt", d.notifyAt),
-            sp.getString("told", "")!!, sp.getString("choresOn", "")!!, sp.getString("folded", d.folded)!!,
+            sp.getString("told", "")!!, sp.getString("choresOn", "")!!, sp.getString("folded", d.folded)!!, sp.getString("serverUrls", "")!!, sp.getBoolean("offline", false),
         )
     }
 
@@ -49,7 +50,7 @@ class Settings(ctx: Context) {
             putBoolean("voice", p.voice); putBoolean("autoPause", p.autoPause); putInt("paceFast", p.paceFast); putInt("paceSlow", p.paceSlow)
             putString("theme", p.theme); putInt("seedVersion", p.seedVersion); putString("hcToken", p.hcToken); putBoolean("autoUpdate", p.autoUpdate)
             putString("scheme", p.scheme); putInt("keepDays", p.keepDays); putLong("dbSerial", p.dbSerial); putBoolean("notifyRun", p.notifyRun); putBoolean("notifyAsk", p.notifyAsk); putBoolean("notifyWeek", p.notifyWeek); putInt("notifyAt", p.notifyAt)
-            putString("told", p.told); putString("choresOn", p.choresOn); putString("folded", p.folded)
+            putString("told", p.told); putString("choresOn", p.choresOn); putString("folded", p.folded); putString("serverUrls", p.serverUrls); putBoolean("offline", p.offline)
         }
         state.value = p
     }

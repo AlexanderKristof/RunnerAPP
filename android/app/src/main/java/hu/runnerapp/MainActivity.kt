@@ -23,7 +23,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         val app = application as App
-        if (app.settings.value.onboarded) app.scope.launch { app.health.refresh(3) }
+        if (app.settings.value.onboarded) app.scope.launch { app.health.refresh(3); app.sync.syncIfOld() }
     }
 
     override fun onNewIntent(i: Intent) {

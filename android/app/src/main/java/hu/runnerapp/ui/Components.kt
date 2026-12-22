@@ -242,3 +242,10 @@ fun DateButton(date: String?, label: String, modifier: Modifier = Modifier, onPi
         DatePickerDialog({ open = false }, { TextButton({ st.selectedDateMillis?.let { onPick(LocalDate.ofEpochDay(it / 86400000).toString()) }; open = false }) { Text("Kész") } }) { DatePicker(st) }
     }
 }
+
+/** Legördülő menü, amely elválik a mögötte lévő kártyától. */
+@Composable
+fun DropdownMenu(open: Boolean, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) = androidx.compose.material3.DropdownMenu(
+    open, close, shape = MaterialTheme.shapes.medium, containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), content = content,
+)

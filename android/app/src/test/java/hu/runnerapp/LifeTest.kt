@@ -92,7 +92,7 @@ class LifeTest {
         val server = MockWebServer(); val seen = mutableListOf<String>(); var serial = 5
         server.dispatcher = object : Dispatcher() { override fun dispatch(r: RecordedRequest): MockResponse {
             if (r.getHeader("Authorization") != "Bearer titok") return MockResponse().setResponseCode(401)
-            seen += r.body.readUtf8(); return MockResponse().setHeader("Content-Type", "application/json").setBody("""{"server_time":"2030-01-01T00:00:00.000Z","changes":{},"has_more":false,"db":$serial}""")
+            seen += r.body.readUtf8(); return MockResponse().setHeader("Content-Type", "application/json").setBody("""{"status":"ok","server_time":"2030-01-01T00:00:00.000Z","changes":{},"has_more":false,"db":$serial}""")
         } }
         server.start()
         val good = "http://127.0.0.1:${server.port}"
@@ -106,6 +106,13 @@ class LifeTest {
         assertTrue(app.sync.sync() is SyncResult.Ok); assertTrue(seen.any { "\"runs\"" in it }); assertEquals(6L, app.settings.value.dbSerial)
         assertFalse(app.sync.pair(listOf("http://127.0.0.1:1"), "rossz") is SyncResult.Ok); assertEquals(good, app.settings.value.serverUrl)
         server.shutdown()
+    }
+
+    @Test fun `a menu a gombja alatt nyilik`() {
+        rule.setContent { Root() }; wait("Összegzés"); rule.onNodeWithContentDescription("Profil és beállítások").performClick(); wait("Szünetek és ünnepek"); shot("menu")
+        val btn = rule.onNodeWithContentDescription("Profil és beállítások").fetchSemanticsNode().let { it.positionOnScreen.x + it.size.width }
+        val item = rule.onNodeWithText("Célok").fetchSemanticsNode().let { it.positionOnScreen.x + it.size.width }
+        assertTrue("gomb: $btn, menü: $item", kotlin.math.abs(btn - item) < 60)
     }
 
     @Test fun `excel terv`() = runBlocking {

@@ -410,3 +410,21 @@ def test_qr_parositas(win):
     t = life.qr_text(["100.64.0.1", "192.168.0.2"], 5000, "titok")
     assert json.loads(t) == {"runnerapp": 1, "urls": ["http://100.64.0.1:5000", "http://192.168.0.2:5000"], "token": "titok"}
     assert life.qr_pixmap(t).width() >= 200
+
+
+def test_tuzfal_jelzes(win, monkeypatch):
+    from runnerapp import firewall
+    from runnerapp.ui import life
+    state = {"ok": False, "asked": 0}
+    monkeypatch.setattr(firewall, "allowed", lambda port, exe="": state["ok"])
+    monkeypatch.setattr(firewall, "allow", lambda port, exe="": state.update(ok=True, asked=state["asked"] + 1) or True)
+    win.last_sync = ""
+    win.show_page("settings")
+    page = win.pages["settings"]
+    page.refresh()
+    assert not page.wall.isHidden() and "tűzfala" in page.status.text()
+    d = life.QrDialog(win, ["192.168.0.2"], 5000, "titok")
+    assert any("tűzfala" in x.text() for x in d.findChildren(life.CaptionLabel)) and any("Tailscale" in x.text() for x in d.findChildren(life.CaptionLabel))
+    d.deleteLater()
+    page.wall.click()
+    assert state["asked"] == 1 and page.wall.isHidden() and "tűzfala" not in page.status.text()

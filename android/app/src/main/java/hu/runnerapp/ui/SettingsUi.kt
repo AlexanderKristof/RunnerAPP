@@ -1,5 +1,10 @@
 package hu.runnerapp.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -22,7 +27,7 @@ import kotlinx.coroutines.launch
 fun SyncResult.text() = when (this) {
     is SyncResult.Ok -> if (sent + received == 0) "Minden friss." else "Kész: $sent sor fel, $received sor le."
     SyncResult.NotConfigured -> "Add meg a szervercímet és a tokent."
-    SyncResult.Offline -> "A PC most nem érhető el. Ellenőrizd, hogy fut-e a gépen az app, és hogy a Tailscale mindkét eszközön be van-e kapcsolva."
+    SyncResult.Offline -> "A PC most nem érhető el. Nézd meg, hogy fut-e a gépen a RunnerAPP, és nem jelez-e tűzfalat a Beállítások oldala. Otthon legyetek ugyanazon a Wi-Fin; máshonnan a Tailscale kell, mindkét eszközön bekapcsolva."
     is SyncResult.Error -> message
 }
 
@@ -38,17 +43,21 @@ fun ServerPart(onSynced: () -> Unit = {}) {
     var msg by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
+    var denied by remember { mutableStateOf(false) }; var next by remember { mutableStateOf<() -> Unit>({}) }
+    val lan = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> denied = !ok; if (ok) next() else msg = "Engedély nélkül a telefon nem látja a PC-t. Engedélyezd a „Közeli eszközök” (helyi hálózat) hozzáférést." }
+    /** Előbb a helyi hálózat engedélye, csak utána a művelet. */
+    fun withLan(go: () -> Unit) { if (lanAllowed(ctx)) { denied = false; go() } else { next = go; lan.launch(LAN) } }
     fun scan() = GmsBarcodeScanning.getClient(ctx, GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()).startScan().addOnSuccessListener { b ->
         val pair = readPairing(b.rawValue.orEmpty())
-        if (pair == null) msg = "Ez nem a RunnerAPP kódja. A PC-s appban nyisd meg: Beállítások → QR-kód a telefonhoz."
+        if (pair == null) msg = "Ez nem a RunnerAPP kódja. A PC-s appban nyisd meg: Beállítások → QR-kód megjelenítése."
         else { busy = true; msg = "Csatlakozás a PC-hez…"; scope.launch { val r = app.sync.pair(pair.first, pair.second); url = app.settings.value.serverUrl; token = app.settings.value.token; msg = r.text(); busy = false; if (r is SyncResult.Ok) onSynced() } }
     }.addOnFailureListener { msg = "A kódolvasó nem indult el. Az első használathoz internet kell." }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        BigButton("QR-kód beolvasása", icon = Icons.Rounded.QrCodeScanner, enabled = !busy) { scan() }
+        BigButton("QR-kód beolvasása", icon = Icons.Rounded.QrCodeScanner, enabled = !busy) { withLan { scan() } }
         Muted("A PC-s app Beállítások oldalán megjelenő kódot olvasd be: a cím és a token magától kitöltődik. Kézzel is megadhatod:")
         TextIn(url, "Szervercím, pl. 100.64.0.5:5000") { url = it }
         OutlinedTextField(token, { token = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Token") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = MaterialTheme.shapes.small)
-        BigButton(if (busy) "Szinkronizálás…" else "Szinkronizálás most", icon = Icons.Rounded.Sync, enabled = !busy, tonal = true) {
+        BigButton(if (busy) "Szinkronizálás…" else "Szinkronizálás most", icon = Icons.Rounded.Sync, enabled = !busy, tonal = true) { withLan {
             busy = true
             scope.launch {
                 // másik szerverhez az elejétől kell szinkronizálni
@@ -57,7 +66,8 @@ fun ServerPart(onSynced: () -> Unit = {}) {
                 msg = r.text(); busy = false
                 if (r is SyncResult.Ok) onSynced()
             }
-        }
+        } }
+        if (denied) OutlinedButton({ ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))) }) { Text("Engedélyek megnyitása") }
         msg?.let { Text(it) } ?: if (p.lastSync.isNotEmpty()) Muted("Utoljára: ${huStamp(p.lastSync)}") else Unit
         if (msg == null && p.lastSyncError.isNotEmpty()) Text(p.lastSyncError, color = MaterialTheme.colorScheme.error)
     }

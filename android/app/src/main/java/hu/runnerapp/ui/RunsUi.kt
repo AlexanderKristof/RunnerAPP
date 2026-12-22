@@ -64,12 +64,14 @@ fun RunsScreen() {
     val rec = remember(s) { s?.let { x -> RunAnalysis.records(x.runsAsc.map { Triple(it.id, localDate(it.start_time), x.metricsOf(it)) }) }.orEmpty() }
     Screen("Futás", false, actions = {
         IconButton({ nav.navigate("trends") }) { Icon(Icons.Rounded.QueryStats, "Trendek") }
-        IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "További műveletek") }
-        DropdownMenu(menu, { menu = false }) {
-            DropdownMenuItem({ Text("Összes futás térképe") }, { menu = false; nav.navigate("heatmap") })
-            DropdownMenuItem({ Text("GPX vagy TCX importálása") }, { menu = false; open.launch(arrayOf("*/*")) })
-            DropdownMenuItem({ Text("Az óra adatai") }, { menu = false; nav.navigate("health") })
-            DropdownMenuItem({ Text("Futás vagy séta felvitele") }, { menu = false; nav.navigate("manual_run") })
+        Box { // a menü a gombjához igazodik
+            IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "További műveletek") }
+            DropdownMenu(menu, { menu = false }) {
+                DropdownMenuItem({ Text("Összes futás térképe") }, { menu = false; nav.navigate("heatmap") })
+                DropdownMenuItem({ Text("GPX vagy TCX importálása") }, { menu = false; open.launch(arrayOf("*/*")) })
+                DropdownMenuItem({ Text("Az óra adatai") }, { menu = false; nav.navigate("health") })
+                DropdownMenuItem({ Text("Futás vagy séta felvitele") }, { menu = false; nav.navigate("manual_run") })
+            }
         }
     }) {
         item { BigButton(if (live.state == RecState.IDLE) if (app.recorder.interrupted) "Megszakadt rögzítés folytatása" else "Futás vagy séta indítása" else "Vissza a rögzítéshez", icon = Icons.AutoMirrored.Rounded.DirectionsRun) { nav.navigate("record") } }

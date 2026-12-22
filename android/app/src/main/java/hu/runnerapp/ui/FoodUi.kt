@@ -70,8 +70,10 @@ fun FoodScreen() {
     val tot = remember(day, look) { Nutrition.total(day.mapNotNull(look)) }
     Screen("Étrend", false, actions = {
         IconButton({ nav.navigate("menu") }) { Icon(Icons.Rounded.CalendarMonth, "Heti menü és bevásárlólista") }
-        IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "További műveletek") }
-        DropdownMenu(menu, { menu = false }) { listOf("foods" to "Ételek", "recipes" to "Receptek", "meals" to "Étkezés-sablonok", "food_stats" to "Statisztika").forEach { (r, l) -> DropdownMenuItem({ Text(l) }, { menu = false; nav.navigate(r) }) } }
+        Box { // a menü a gombjához igazodik
+            IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "További műveletek") }
+            DropdownMenu(menu, { menu = false }) { listOf("foods" to "Ételek", "recipes" to "Receptek", "meals" to "Étkezés-sablonok", "food_stats" to "Statisztika").forEach { (r, l) -> DropdownMenuItem({ Text(l) }, { menu = false; nav.navigate(r) }) } }
+        }
     }) {
         wide {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {

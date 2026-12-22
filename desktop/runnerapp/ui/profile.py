@@ -7,7 +7,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QFileDialog, QHBoxLayout, QVBoxLayout, QWidget
 from qfluentwidgets import BodyLabel, CaptionLabel, CardWidget, CheckBox, DateEdit, FluentIcon as I, FlowLayout, PasswordLineEdit, SmoothScrollArea, StrongBodyLabel, SwitchButton, ToolButton, TransparentPushButton
 
-from .. import autostart, backup, paths, update, views
+from .. import autostart, backup, firewall, paths, update, views
 from ..core import conf
 from ..core.util import add_days, clock, num
 from ..db import uid
@@ -309,7 +309,7 @@ def addresses() -> list[str]:
     except OSError:
         pass
     ts = lambda a: a.startswith("100.") and 64 <= int(a.split(".")[1]) <= 127
-    return sorted((a for a in out if not a.startswith("127.")), key=lambda a: (not ts(a), a))
+    return sorted((a for a in out if not a.startswith(("127.", "169.254."))), key=lambda a: (not ts(a), a))
 
 
 class SettingsPage(ScrollPage):
@@ -326,6 +326,7 @@ class SettingsPage(ScrollPage):
         self.addr = BodyLabel("", self.host)
         v.addWidget(self.addr)
         self.status = self.note(v, "")
+        self.wall = self.button("Engedélyezés a tűzfalban", lambda: life.fix_firewall(self, win.cfg["port"], self.refresh), I.CERTIFICATE, layout=v)
         self.token = PasswordLineEdit(self.host)
         self.token.setText(cfg["token"])
         self.token.setReadOnly(True)
@@ -428,6 +429,10 @@ class SettingsPage(ScrollPage):
         port = self.win.cfg["port"]
         self.addr.setText("\n".join(f"http://{a}:{port}" + ("   (Tailscale)" if a.startswith("100.") else "") for a in addresses()) or f"http://(a gép címe):{port}")
         self.status.setText(self.win.server_error or (f"A szerver fut. Utolsó szinkron: {self.win.last_sync}." if self.win.last_sync else "A szerver fut, még nem jelentkezett be a telefon."))
+        shut = not self.win.server_error and not self.win.last_sync and not firewall.allowed(port)
+        self.wall.setVisible(shut)
+        if shut:
+            self.status.setText("A szerver fut, de a Windows tűzfala nem engedi be a telefont. Az alábbi gomb csak az otthoni hálózatról és a Tailscale felől engedi be.")
 
     def set_auto(self, on):
         if not autostart.set_enabled(on):

@@ -20,6 +20,8 @@ UninstallDisplayIcon={app}\RunnerAPP.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+; a végén szól az Intézőnek, hogy dobja el az elmentett (régi) ikonokat
+ChangesAssociations=yes
 
 [Languages]
 Name: "hu"; MessagesFile: "compiler:Languages\Hungarian.isl"
@@ -34,14 +36,15 @@ Type: filesandordirs; Name: "{app}\_internal"
 Source: "dist\RunnerAPP\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\RunnerAPP"; Filename: "{app}\RunnerAPP.exe"
-Name: "{autodesktop}\RunnerAPP"; Filename: "{app}\RunnerAPP.exe"; Tasks: desktopicon
+Name: "{autoprograms}\RunnerAPP"; Filename: "{app}\RunnerAPP.exe"; IconFilename: "{app}\_internal\runnerapp\assets\icon.ico"
+Name: "{autodesktop}\RunnerAPP"; Filename: "{app}\RunnerAPP.exe"; IconFilename: "{app}\_internal\runnerapp\assets\icon.ico"; Tasks: desktopicon
 
 [Registry]
 ; az appban bekapcsolt automatikus indítás eltávolítása törléskor
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "RunnerAPP"; Flags: uninsdeletevalue dontcreatekey
 
 [Run]
+Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Flags: runhidden nowait skipifdoesntexist
 Filename: "{app}\RunnerAPP.exe"; Description: "{cm:LaunchProgram,RunnerAPP}"; Flags: nowait postinstall skipifsilent
 ; a programból indított frissítés után magától újraindul
 Filename: "{app}\RunnerAPP.exe"; Flags: nowait; Check: FromApp

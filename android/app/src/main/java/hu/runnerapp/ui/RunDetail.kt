@@ -114,16 +114,18 @@ fun RunScreen(id: String) {
         }
     }
     Screen(r?.let { typeHu(it.run_type) }.orEmpty(), state = list, side = if (two && r != null && v != null) ({ mapPart(this); if (!size.short) playPart() }) else null, actions = {
-        IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "További műveletek") }
-        DropdownMenu(menu, { menu = false }) {
-            DropdownMenuItem({ Text("Típus és megjegyzés") }, { menu = false; edit = true })
-            DropdownMenuItem({ Text("Összehasonlítás") }, { menu = false; nav.navigate("compare/$id") })
-            if (ser != null) DropdownMenuItem({ Text("GPX exportálása") }, { menu = false; scope.launch {
-                val f = withContext(Dispatchers.IO) { File(ctx.cacheDir, "gpx").apply { mkdirs() }.resolve("futas-${localDate(r!!.start_time)}.gpx").apply { writeText(Gpx.export(r.start_time, ser.pts, "Futás ${localDate(r.start_time)}")) } }
-                val u = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
-                ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/gpx+xml").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "GPX megosztása"))
-            } })
-            DropdownMenuItem({ Text("Törlés") }, { menu = false; ask = true })
+        Box { // a menü a gombjához igazodik
+            IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "További műveletek") }
+            DropdownMenu(menu, { menu = false }) {
+                DropdownMenuItem({ Text("Típus és megjegyzés") }, { menu = false; edit = true })
+                DropdownMenuItem({ Text("Összehasonlítás") }, { menu = false; nav.navigate("compare/$id") })
+                if (ser != null) DropdownMenuItem({ Text("GPX exportálása") }, { menu = false; scope.launch {
+                    val f = withContext(Dispatchers.IO) { File(ctx.cacheDir, "gpx").apply { mkdirs() }.resolve("futas-${localDate(r!!.start_time)}.gpx").apply { writeText(Gpx.export(r.start_time, ser.pts, "Futás ${localDate(r.start_time)}")) } }
+                    val u = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
+                    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/gpx+xml").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "GPX megosztása"))
+                } })
+                DropdownMenuItem({ Text("Törlés") }, { menu = false; ask = true })
+            }
         }
     }) {
         if (r == null || v == null) return@Screen

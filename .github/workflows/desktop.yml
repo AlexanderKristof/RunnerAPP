@@ -52,6 +52,10 @@ jobs:
           $setup = (Get-ChildItem dist/RunnerAPP-Setup-*.exe).FullName
           $p = Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES /DIR="C:\RunnerAPP-proba"' -Wait -PassThru
           if ($p.ExitCode) { throw "A telepítő hibája: $($p.ExitCode)" }
+          python -c "import struct; b=open('runnerapp/assets/icon.ico','rb').read(); e=open(r'C:\RunnerAPP-proba\RunnerAPP.exe','rb').read(); s=[struct.unpack('<II',b[14+16*i:22+16*i]) for i in range(b[4])]; assert all(b[o:o+n] in e for n,o in s), 'nem az uj ikon van az exeben'"
+          if ($LASTEXITCODE) { throw 'Rossz az exe ikonja.' }
+          $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:APPDATA\Microsoft\Windows\Start Menu\Programs\RunnerAPP.lnk").IconLocation.Split(',')[0]
+          if (-not (Test-Path $lnk)) { throw "A parancsikon ikonja hiányzik: $lnk" }
           $env:RUNNERAPP_DATA = "$env:RUNNER_TEMP\adat"
           $out = "$env:GITHUB_WORKSPACE\desktop\dist\proba"
           $p = Start-Process C:\RunnerAPP-proba\RunnerAPP.exe "--selftest `"$out`"" -PassThru

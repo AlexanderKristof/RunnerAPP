@@ -2,12 +2,12 @@
 import json
 
 import segno
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QImage, QPixmap
 from PySide6.QtWidgets import QLabel
-from qfluentwidgets import BodyLabel, CaptionLabel, SubtitleLabel
+from qfluentwidgets import BodyLabel, CaptionLabel, PrimaryPushButton, SubtitleLabel
 
-from .. import views, weather
+from .. import firewall, views, weather
 from ..core import conf
 from ..core.util import add_days
 from ..store import dumps, js, today
@@ -104,6 +104,22 @@ def qr_pixmap(text, size=300) -> QPixmap:
     return QPixmap.fromImage(img.scaled(len(m) * n, len(m) * n, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.FastTransformation))
 
 
+def fix_firewall(w, port, done):
+    """Rendszergazdai kérdés után megvárja, amíg a szabály életbe lép."""
+    if not firewall.allow(port):
+        return info(w, "Nem engedélyezted, így a telefon továbbra sem éri el a gépet.", False)
+
+    def wait(n):
+        if firewall.allowed(port):
+            info(w, "Kész, a tűzfal beengedi a telefont. Olvasd be újra a QR-kódot.")
+            done()
+        elif n:
+            QTimer.singleShot(500, w, lambda: wait(n - 1))
+        else:
+            info(w, "A tűzfal szabályát nem sikerült beállítani.", False)
+    wait(30)
+
+
 class QrDialog(Dialog):
     def __init__(self, win, addresses, port, token):
         super().__init__(win)
@@ -112,7 +128,15 @@ class QrDialog(Dialog):
         pic.setAlignment(Qt.AlignmentFlag.AlignCenter)
         pic.setPixmap(qr_pixmap(qr_text(addresses, port, token)))
         self.viewLayout.addWidget(pic)
-        for x in ("A telefonon: Beállítások → Szinkronizálás → QR-kód beolvasása. A cím és a token magától kitöltődik, és indul a szinkron.", "A kód jelszóként működik: ne küldd el, és ne tedd ki sehova."):
+        if not firewall.allowed(port):
+            b = CaptionLabel("A Windows tűzfala most nem engedi be a telefont, ezért a párosítás nem fog sikerülni.", self)
+            b.setWordWrap(True)
+            go = PrimaryPushButton("Engedélyezés a tűzfalban", self)
+            go.clicked.connect(lambda: fix_firewall(self, port, lambda: (b.hide(), go.hide())))
+            self.viewLayout.addWidget(b)
+            self.viewLayout.addWidget(go)
+        far = "" if any(a.startswith("100.") for a in addresses) else " Ezen a gépen nem fut a Tailscale, ezért csak otthon, ugyanazon a Wi-Fin működik."
+        for x in ("Fontos: a telefon legyen ugyanazon a Wi-Fin, mint a gép, vagy a Tailscale legyen bekapcsolva mindkettőn." + far, "A telefonon: Beállítások → Szinkronizálás → QR-kód beolvasása. A cím és a token magától kitöltődik, és indul a szinkron.", "A kód jelszóként működik: ne küldd el, és ne tedd ki sehova."):
             b = CaptionLabel(x, self)
             b.setWordWrap(True)
             self.viewLayout.addWidget(b)

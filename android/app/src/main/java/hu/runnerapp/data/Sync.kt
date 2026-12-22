@@ -1,6 +1,8 @@
 package hu.runnerapp.data
 
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import hu.runnerapp.core.CoreJson
@@ -17,6 +19,9 @@ import java.io.IOException
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -49,6 +54,11 @@ sealed interface SyncResult {
     data class Error(val message: String) : SyncResult
 }
 
+const val LAN = "android.permission.ACCESS_LOCAL_NETWORK"
+
+/** Android 17 óta a helyi hálózathoz engedély kell; nélküle a kapcsolat hiba nélkül, időtúllépéssel áll le. */
+fun lanAllowed(ctx: Context) = Build.VERSION.SDK_INT < 37 || ctx.checkSelfPermission(LAN) == PackageManager.PERMISSION_GRANTED
+
 class SyncClient(private val db: AppDb, private val settings: Settings) {
     private val lock = Mutex()
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = true; encodeDefaults = true }
@@ -57,16 +67,12 @@ class SyncClient(private val db: AppDb, private val settings: Settings) {
     private fun api(url: String): SyncApi = Retrofit.Builder().baseUrl(normalize(url)).client(http)
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(SyncApi::class.java)
 
-    /** Párosítás a PC QR-kódjával: a felsorolt címek közül az első működő marad meg. */
+    /** Párosítás a PC QR-kódjával: minden címet egyszerre próbálunk, és a listában legelső működő marad meg. */
     suspend fun pair(urls: List<String>, token: String): SyncResult {
-        val old = settings.value; var last: SyncResult = SyncResult.Offline
-        for (u in urls) {
-            settings.update { it.copy(serverUrl = u, token = token, since = if (old.serverUrl == u) old.since else "") }
-            last = sync()
-            if (last is SyncResult.Ok) return last
-        }
-        settings.update { it.copy(serverUrl = old.serverUrl, token = old.token, since = old.since) }
-        return last
+        val tried = coroutineScope { urls.map { u -> async { u to test(u, token) } }.awaitAll() }
+        val url = tried.firstOrNull { it.second is SyncResult.Ok }?.first ?: return tried.map { it.second }.firstOrNull { it is SyncResult.Error } ?: SyncResult.Offline
+        settings.update { it.copy(serverUrl = url, token = token, since = if (it.serverUrl == url) it.since else "") }
+        return sync()
     }
 
     suspend fun sync(): SyncResult = lock.withLock { withContext(Dispatchers.IO) { run() } }

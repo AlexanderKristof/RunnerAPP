@@ -31,7 +31,7 @@ A telefon a PC nélkül is teljesen használható. A PC-re akkor van szükség, 
 ### 2. Pulzus a Galaxy Watch-ból
 
 1. A telefonon a **Samsung Health → Beállítások → Health Connect** alatt engedélyezd az adatok megosztását (pulzus, edzés, lépések, alvás, testsúly).
-2. A RunnerAPP-ban a **Beállítások → Health Connect** alatt add meg az engedélyeket.
+2. A RunnerAPP-ban a **Futások** képernyő menüjében válaszd az **Importálás a Samsung Healthből** pontot, és add meg az engedélyeket. A korábbi futásaidat is itt tudod behozni.
 3. Futáskor indítsd el az órán is a futást. A futás után az app megkeresi az azonos időszak pulzusát, és hozzárendeli. A Samsung Health néha csak percekkel vagy órákkal később adja át az adatot, ezért az app többször is próbálkozik.
 
 ### 3. Windows-app
@@ -105,6 +105,6 @@ Az elemző és Coach-logika Kotlinban és Pythonban is megvan. A `shared/testdat
 ## Felhasznált elemek és licencek
 
 - PySide6: LGPLv3. PySide6-Fluent-Widgets: GPLv3, a szerzője a kereskedelmi használatot külön licenchez köti. Ha a Windows-programot másnak is továbbadod, a GPLv3 feltételei vonatkoznak rá.
-- Leaflet (BSD-2), Apache ECharts (Apache-2.0), Anthropic Python SDK (MIT), osmdroid (Apache-2.0).
+- Leaflet (BSD-2), Apache ECharts (Apache-2.0), Anthropic Python SDK (MIT), MapLibre (BSD-2).
 - Térkép: © OpenStreetMap közreműködői (ODbL). Bolti termékek: [Open Food Facts](https://world.openfoodfacts.org) (ODbL).
 - A gyakorlatok leírása és animációja saját készítésű. A beépített ételek tápértékei közelítő értékek, az Ételek között átírhatók.

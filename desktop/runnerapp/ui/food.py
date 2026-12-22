@@ -2,18 +2,24 @@
 import random
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QGridLayout, QHBoxLayout
+from PySide6.QtWidgets import QApplication, QGridLayout
 from qfluentwidgets import Action, BodyLabel, CaptionLabel, FluentIcon as I, ListWidget, ProgressBar, RoundMenu, SearchLineEdit, SubtitleLabel, TransparentToolButton
 
 from .. import off, views
 from ..core import nutrition
 from ..core.util import add_days, num, rint
-from ..store import SLOTS as SLOT_ITEMS, today
-from .common import Form, Picker, Tab, Tabs, WebTab, ask_text, background, combo, confirm, dbl, fill, info, line, selected, spin, table
+from ..store import slots, today
+from .common import Form, Picker, Split, Tab, Tabs, WebTab, background, combo, confirm, dbl, fill, info, line, selected, spin, table
 
-SLOT_HU = dict(SLOT_ITEMS)
-ORDER = [k for k, _ in SLOT_ITEMS]
 NUT = ("kcal_100g", "protein_100g", "carbs_100g", "fat_100g", "fiber_100g", "salt_100g")
+
+
+def slot_name(code):
+    return dict(slots()).get(code, "Egyéb")
+
+
+def slot_order(code):
+    return next((i for i, (k, _) in enumerate(slots()) if k == code), 99)
 
 
 def pick_food(tab, title, recipes=True, slot=None):
@@ -43,7 +49,7 @@ def pick_food(tab, title, recipes=True, slot=None):
             d.list.addItems([x[1] for x in d.shown])
             d.list.setCurrentRow(0)
         background(lambda: off.search(q), done)
-    d = Picker(tab.window(), title, items, ("Mennyiség (g)", lambda v: v[2]), SLOT_ITEMS if slot else None, slot, online)
+    d = Picker(tab.window(), title, items, ("Mennyiség (g)", lambda v: v[2]), slots() if slot else None, slot, online)
     if not d.exec() or d.n.value() <= 0:
         return None
     k, i, _ = d.value()
@@ -86,7 +92,10 @@ class LogTab(DayTab):
         self.bars = {}
         for i, k in enumerate(("kcal", "protein", "carbs", "fat")):
             l, b = BodyLabel("", self), ProgressBar(self)
+            l.setWordWrap(True)
+            l.setMinimumWidth(80)
             g.addWidget(l, 0, i)
+            g.setColumnStretch(i, 1)
             g.addWidget(b, 1, i)
             self.bars[k] = l, b
         self.t = table(self, ["Étkezés", "Étel", "Mennyiség (g)", "kcal", "Fehérje", "Szénhidrát", "Zsír"], 1)
@@ -94,7 +103,7 @@ class LogTab(DayTab):
         self.box.addWidget(self.t, 1)
 
     def rows(self):
-        return sorted(self.st.db.rows("food_logs", date=self.date), key=lambda x: ORDER.index(x["slot"]) if x["slot"] in ORDER else 9)
+        return sorted(self.st.db.rows("food_logs", date=self.date), key=lambda x: slot_order(x["slot"]))
 
     def refresh(self, keep=False):
         self.label.setText(views.cap(views.rel(self.date)))
@@ -103,7 +112,7 @@ class LogTab(DayTab):
             i = look(x)
             t = nutrition.total([i] if i else [])
             its += [i] if i else []
-            rs.append((x["id"], [SLOT_HU.get(x["slot"], x["slot"]), i["food"]["name"] if i else "Törölt étel", num(x["grams"], 0), num(t["kcal"], 0), num(t["protein"]), num(t["carbs"]), num(t["fat"])]))
+            rs.append((x["id"], [slot_name(x["slot"]), i["food"]["name"] if i else "Törölt étel", num(x["grams"], 0), num(t["kcal"], 0), num(t["protein"]), num(t["carbs"]), num(t["fat"])]))
         fill(self.t, rs, (2,))
         g = self.st.snapshot().goal
         t, goals = nutrition.total(its), {"kcal": self.st.kcal_target(self.date, g), **{k: (g or {}).get(f"{k}_g") or 1 for k in ("protein", "carbs", "fat")}}
@@ -122,7 +131,7 @@ class LogTab(DayTab):
     def slot(self):
         i = selected(self.t)
         x = self.st.db.get("food_logs", i) if i else None
-        return x["slot"] if x else "breakfast"
+        return x["slot"] if x else slots()[0][0]
 
     def add(self):
         if r := pick_food(self, "Étel hozzáadása", slot=self.slot()):
@@ -141,7 +150,7 @@ class LogTab(DayTab):
         self.refresh()
 
     def save_template(self):
-        d = Form(self.window(), "Mentés étkezés-sablonként", [("slot", "Melyik étkezés?", combo(None, SLOT_ITEMS, self.slot())), ("code", "Rövid kód (pl. R3)", line()), ("name", "Név", line())], lambda f: None if f.text("code") and f.text("name") else "Adj meg kódot és nevet.")
+        d = Form(self.window(), "Mentés étkezés-sablonként", [("slot", "Melyik étkezés?", combo(None, slots(), self.slot())), ("code", "Rövid kód (pl. R3)", line()), ("name", "Név", line())], lambda f: None if f.text("code") and f.text("name") else "Adj meg kódot és nevet.")
         if not d.exec():
             return
         s = d.f["slot"].currentData()
@@ -171,7 +180,7 @@ class FoodsTab(Tab):
         super().__init__(page)
         self.q = SearchLineEdit(self)
         self.q.setPlaceholderText("Keresés név, kategória vagy vonalkód szerint")
-        self.q.setMinimumWidth(320)
+        self.q.setMinimumWidth(240)
         self.q.textChanged.connect(lambda _: self.refresh())
         self.bar.addWidget(self.q)
         self.bar.addStretch(1)
@@ -244,15 +253,14 @@ class MixTab(Tab):
         self.bar.addStretch(1)
         self.button("Hozzávaló", self.add, I.ADD)
         self.button("Hozzávaló törlése", self.remove_item, I.REMOVE)
-        row = QHBoxLayout()
-        self.box.addLayout(row, 1)
+        row = Split(self, 260)
+        self.box.addWidget(row, 1)
         self.list = ListWidget(self)
-        self.list.setFixedWidth(260)
         self.list.currentRowChanged.connect(lambda _: self.show_items())
         row.addWidget(self.list)
         self.t = table(self, ["Étel", "Mennyiség (g)", "kcal", "Fehérje"])
         self.t.cellChanged.connect(self.edited)
-        row.addWidget(self.t, 1)
+        row.addWidget(self.t)
         self.sum = BodyLabel("", self)
         self.box.addWidget(self.sum)
         self.ids = []
@@ -293,7 +301,7 @@ class MixTab(Tab):
 
     def form(self, h):
         fields = [("name", "Név", line(h.get("name")))]
-        fields += [("code", "Rövid kód (pl. R3)", line(h.get("code"))), ("slot", "Étkezés", combo(None, SLOT_ITEMS, h.get("slot")))] if self.meal else [("servings", "Adagok száma", spin(None, h.get("servings") or 1, 1, 50, 1)), ("note", "Megjegyzés", line(h.get("note")))]
+        fields += [("code", "Rövid kód (pl. R3)", line(h.get("code"))), ("slot", "Étkezés", combo(None, slots(), h.get("slot")))] if self.meal else [("servings", "Adagok száma", spin(None, h.get("servings") or 1, 1, 50, 1)), ("note", "Megjegyzés", line(h.get("note")))]
         d = Form(self.window(), h.get("name") or "Új", fields, lambda f: None if f.text("name") and (not self.meal or f.text("code")) else "Töltsd ki a mezőket.")
         if not d.exec():
             return
@@ -347,7 +355,7 @@ class MenuTab(DayTab):
         self.box.addWidget(self.sum)
 
     def rows(self):
-        return sorted(self.st.db.rows("planned_meals", date=self.date), key=lambda x: ORDER.index(x["slot"]) if x["slot"] in ORDER else 9)
+        return sorted(self.st.db.rows("planned_meals", date=self.date), key=lambda x: slot_order(x["slot"]))
 
     def refresh(self, keep=False):
         self.label.setText(views.cap(views.rel(self.date)))
@@ -356,7 +364,7 @@ class MenuTab(DayTab):
             i = look(x)
             t = nutrition.total([i] if i else [])
             its += [i] if i else []
-            rs.append((x["id"], [SLOT_HU.get(x["slot"], x["slot"]), i["food"]["name"] if i else "Törölt étel", num(x["grams"], 0), num(t["kcal"], 0), num(t["protein"])]))
+            rs.append((x["id"], [slot_name(x["slot"]), i["food"]["name"] if i else "Törölt étel", num(x["grams"], 0), num(t["kcal"], 0), num(t["protein"])]))
         fill(self.t, rs)
         t, g = nutrition.total(its), self.st.snapshot().goal
         self.sum.setText(f"Összesen {num(t['kcal'], 0)} kcal (cél {self.st.kcal_target(self.date, g)}), {num(t['protein'], 0)} g fehérje (cél {(g or {}).get('protein_g') or 150} g)" if its else "Erre a napra még nincs menü.")

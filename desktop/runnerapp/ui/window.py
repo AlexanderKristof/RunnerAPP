@@ -11,7 +11,8 @@ from qfluentwidgets import Action, FluentIcon as I, FluentWindow, NavigationItem
 from .. import config, views
 from ..core.util import num
 from ..store import Store, local_date, today
-from .common import Form, Page, Tabs, WebPage, WebTab, combo, confirm, dbl, info, line
+from .common import Form, Page, Tabs, WebPage, WebTab, background, combo, confirm, dbl, info, line
+from .custom import CustomPage
 from .food import FoodPage
 from .profile import ProfilePage, SettingsPage
 from .training import ListWeb, TrainingPage
@@ -42,7 +43,7 @@ class HomePage(WebPage):
 
 class RunList(ListWeb):
     def __init__(self, page):
-        super().__init__(page, "run", lambda: [(r["id"], f"{views.cap(views.rel(local_date(r['start_time'])))}\n{views.run_title(r)} · {views.TYPE_HU.get(r['run_type'], '')}") for r in self.st.db.rows("runs", "-start_time")], "Dátum vagy típus")
+        super().__init__(page, "run", lambda: [(r["id"], f"{views.cap(views.rel(local_date(r['start_time'])))}\n{views.run_title(r)} · {views.type_name(r['run_type'])}") for r in self.st.db.rows("runs", "-start_time")], "Dátum vagy típus")
         self.button("GPX/TCX import", self.load, I.DOWNLOAD)
         self.button("GPX export", self.save, I.SHARE)
         self.button("Szerkesztés", self.edit, I.EDIT)
@@ -77,7 +78,7 @@ class RunList(ListWeb):
         r = self.st.db.get("runs", self.cur) if self.cur else None
         if not r:
             return
-        d = Form(self.window(), "Szerkesztés", [("t", "Típus", combo(None, [(k, views.TYPE_HU[k]) for k in views.RUN_TYPES], r["run_type"])), ("n", "Megjegyzés", line(r["note"]))])
+        d = Form(self.window(), "Szerkesztés", [("t", "Típus", combo(None, views.run_types(), r["run_type"])), ("n", "Megjegyzés", line(r["note"]))])
         if d.exec():
             self.st.db.put("runs", {"id": r["id"], "run_type": d.f["t"].currentData(), "note": d.text("n")})
             self.st.process_run(r["id"])
@@ -159,10 +160,12 @@ class MainWindow(FluentWindow):
         self.setWindowIcon(QIcon(str(ICON)))
         self.apply_theme()
         self.resize(1320, 860)
-        self.pages = {p.objectName(): p for p in (HomePage(self), RunsPage(self, "runs", RunList), ComparePage(self), TrendsPage(self), TrainingPage(self), FoodPage(self), CoachPage(self), ProfilePage(self), SettingsPage(self))}
+        self.pages = {p.objectName(): p for p in (HomePage(self), RunsPage(self, "runs", RunList), ComparePage(self), TrendsPage(self), TrainingPage(self), FoodPage(self), CoachPage(self), ProfilePage(self), CustomPage(self), SettingsPage(self))}
         for k, p in self.pages.items():
-            self.addSubInterface(p, p.icon, p.title, NavigationItemPosition.BOTTOM if k in ("profile", "settings") else NavigationItemPosition.TOP)
+            self.addSubInterface(p, p.icon, p.title, NavigationItemPosition.BOTTOM if k in ("profile", "custom", "settings") else NavigationItemPosition.SCROLL)  # alacsony ablaknál a lista görgethető
         self.navigationInterface.setExpandWidth(230)
+        self.navigationInterface.setMinimumExpandWidth(1100)  # keskenyebb ablaknál a menü ikonokra csukódik
+        self.setMinimumSize(480, 420)
         if sys.platform == "win32":  # az első webes nézet új natív ablakot kér: a keretet és a Mica hátteret még megjelenítés előtt vissza kell állítani
             self.updateFrameless()
             self.setMicaEffectEnabled(True)
@@ -177,6 +180,11 @@ class MainWindow(FluentWindow):
         self.midnight = QTimer(self, interval=60000)
         self.midnight.timeout.connect(self.new_day)
         self.midnight.start()
+        QTimer.singleShot(500, self.upgrade)
+
+    def upgrade(self):
+        """A régebbi változat jelentéseinek újraszámolása a háttérben."""
+        background(self.st.upgrade_reports, lambda n, e: n and self.soft_refresh())
 
     def current(self) -> Page:
         return self.stackedWidget.currentWidget()
@@ -200,6 +208,10 @@ class MainWindow(FluentWindow):
         elif k == "goal":
             self.st.set_primary(a[0])
             info(self, "Megváltozott az elsődleges célod, a heti tervet hozzáigazítottuk.")
+            src.refresh(True)
+        elif k == "apply":
+            d = self.st.apply_change(a[0])
+            info(self, f"Átírtam a tervet: {views.hu(d)}" if d else "A terv már rendben van.")
             src.refresh(True)
         elif k == "period":
             if self.st.period_report(a[0], today()):
@@ -254,6 +266,14 @@ class MainWindow(FluentWindow):
             self.current().refresh(True)
 
     # --- ablak és tálca ---
+    def resizeEvent(self, e):
+        """Széles ablaknál kinyílik a menü, keskenynél ikonokra csukódik; közte a felhasználó választása marad."""
+        super().resizeEvent(e)
+        wide = self.width() >= 1200
+        if hasattr(self, "pages") and wide != getattr(self, "wide", None):
+            self.wide = wide
+            self.navigationInterface.panel.expand(False) if wide else self.navigationInterface.panel.collapse()
+
     def showEvent(self, e):
         super().showEvent(e)
         if hasattr(self, "pages"):

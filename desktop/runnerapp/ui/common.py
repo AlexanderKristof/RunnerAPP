@@ -1,11 +1,11 @@
 """Közös felületelemek: webes nézet, táblázat, ablakok, háttérfeladat."""
 import json
 
-from PySide6.QtCore import QLocale, QObject, QRunnable, Qt, QThreadPool, QUrl, Signal
+from PySide6.QtCore import QLocale, QObject, QPoint, QRect, QRunnable, QSize, Qt, QThreadPool, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWebEngineCore import QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QAbstractItemView, QHBoxLayout, QHeaderView, QTableWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QAbstractItemView, QGridLayout, QHBoxLayout, QHeaderView, QLayout, QSplitter, QTableWidgetItem, QVBoxLayout, QWidget, QWidgetItem
 from qfluentwidgets import (BodyLabel, CaptionLabel, ComboBox, CompactDoubleSpinBox, FluentIcon, InfoBar, InfoBarPosition, LineEdit, ListWidget, MessageBox, MessageBoxBase, PrimaryPushButton, PushButton, SearchLineEdit,
                             SegmentedWidget, SubtitleLabel, TableWidget, TitleLabel, TransparentToolButton, isDarkTheme)
 from PySide6.QtWidgets import QStackedWidget
@@ -103,6 +103,7 @@ class Web(QWebEngineView):
         p.link.connect(self.link)
         self.setPage(p)
         self.cards, self.ready = None, False
+        self.setMinimumSize(200, 120)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
         self.loadFinished.connect(self._loaded)
         self._bg()
@@ -123,6 +124,144 @@ class Web(QWebEngineView):
             self.page().runJavaScript("render(%s)" % json.dumps({"dark": isDarkTheme(), "cards": cards, "keep": keep}))
 
 
+class Bar(QLayout):
+    """Gombsor, amely keskeny ablaknál több sorba törik. Az addStretch() utáni elemek jobbra kerülnek, amíg egy sorban elférnek."""
+
+    def __init__(self, parent=None, gap=8):
+        super().__init__(parent)
+        self.xs, self.split, self.gap = [], None, gap
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def addItem(self, item):
+        self.xs.append(item)
+
+    def insertWidget(self, i, w):
+        self.addChildWidget(w)
+        self.xs.insert(i, QWidgetItem(w))
+        if self.split is not None and i <= self.split:
+            self.split += 1
+        self.invalidate()
+
+    def addStretch(self, *_):
+        self.split = len(self.xs)
+
+    def count(self):
+        return len(self.xs)
+
+    def itemAt(self, i):
+        return self.xs[i] if 0 <= i < len(self.xs) else None
+
+    def takeAt(self, i):
+        return self.xs.pop(i) if 0 <= i < len(self.xs) else None
+
+    def expandingDirections(self):
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, w):
+        return self.place(QRect(0, 0, w, 0), False)
+
+    def minimumSize(self):
+        m, s = self.contentsMargins(), QSize()
+        for x in self.xs:
+            if not x.isEmpty():
+                s = s.expandedTo(x.minimumSize())
+        return s + QSize(m.left() + m.right(), m.top() + m.bottom())
+
+    sizeHint = minimumSize
+
+    def setGeometry(self, r):
+        super().setGeometry(r)
+        self.place(r, True)
+
+    def place(self, r, move):
+        m = self.contentsMargins()
+        a = r.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
+        lines, w = [[]], 0
+        for i, x in enumerate(self.xs):
+            if x.isEmpty():
+                continue
+            z = x.sizeHint()
+            if lines[-1] and w + self.gap + z.width() > a.width():
+                lines.append([])
+                w = 0
+            w += (self.gap if lines[-1] else 0) + z.width()
+            lines[-1].append((i, x, z))
+        y = a.y()
+        for ln in lines:
+            h = max([z.height() for _, _, z in ln], default=0)
+            free = a.width() - sum(z.width() for _, _, z in ln) - self.gap * max(0, len(ln) - 1)
+            px, pushed = a.x(), False
+            for i, x, z in ln:
+                if len(lines) == 1 and self.split is not None and i >= self.split and not pushed:
+                    px, pushed = px + max(0, free), True
+                if move:
+                    x.setGeometry(QRect(QPoint(px, y + (h - z.height()) // 2), QSize(min(z.width(), a.width()), z.height())))
+                px += z.width() + self.gap
+            y += h + self.gap
+        return y - self.gap - r.y() + m.bottom()
+
+
+class Split(QSplitter):
+    """Lista és részletek: széles ablaknál egymás mellett (húzható határral), keskenynél egymás alatt."""
+    LIMIT = 760
+
+    def __init__(self, parent, width):
+        super().__init__(Qt.Orientation.Horizontal, parent)
+        self.w = width
+        self.setChildrenCollapsible(False)
+        self.setHandleWidth(10)
+        self.setStyleSheet("QSplitter::handle{background:transparent}")
+        self.moved = False  # amíg nem húzta el a határt, mi osztjuk el a helyet
+        self.splitterMoved.connect(lambda *_: setattr(self, "moved", True))
+
+    def resizeEvent(self, e):
+        o = Qt.Orientation.Horizontal if self.width() >= self.LIMIT else Qt.Orientation.Vertical
+        if o != self.orientation():
+            self.moved = False
+            self.setOrientation(o)
+        super().resizeEvent(e)
+        if not self.moved:
+            n = self.w if o == Qt.Orientation.Horizontal else max(90, self.height() // 4)
+            self.setSizes([n, max(1, (self.width() if o == Qt.Orientation.Horizontal else self.height()) - n - self.handleWidth())])
+
+
+class Fields(QWidget):
+    """Címkézett mezők rácsban; ahány oszlop kényelmesen elfér, legfeljebb cols."""
+
+    def __init__(self, parent, fields, cols):
+        super().__init__(parent)
+        self.cols, self.now, self.xs = cols, 0, []
+        self.g = QGridLayout(self)
+        self.g.setContentsMargins(0, 0, 0, 0)
+        self.g.setHorizontalSpacing(14)
+        for label, w in fields:
+            w.setParent(self)
+            lb = BodyLabel(label, self)
+            lb.setWordWrap(True)
+            self.xs.append((lb, w))
+        self.arrange(cols)
+
+    def arrange(self, n):
+        if n == self.now:
+            return
+        for i in range(max(n, self.now)):
+            self.g.setColumnStretch(i, int(i < n))
+        self.now = n
+        for i, (lb, w) in enumerate(self.xs):
+            self.g.addWidget(lb, i // n * 2, i % n, Qt.AlignmentFlag.AlignBottom)
+            self.g.addWidget(w, i // n * 2 + 1, i % n)
+
+    def minimumSizeHint(self):
+        return QSize(150, super().minimumSizeHint().height())
+
+    def resizeEvent(self, e):
+        self.arrange(max(1, min(self.cols, self.width() // 175)))
+        super().resizeEvent(e)
+
+
 class Page(QWidget):
     """Egy navigációs oldal: cím, gombsor, tartalom."""
     icon = FluentIcon.HOME
@@ -135,7 +274,7 @@ class Page(QWidget):
         self.box = QVBoxLayout(self)
         self.box.setContentsMargins(0, 16, 0, 0)
         self.box.setSpacing(8)
-        self.head = QHBoxLayout()
+        self.head = Bar()
         self.head.setContentsMargins(24, 0, 24, 0)
         self.heading = TitleLabel(self.title, self)
         self.head.addWidget(self.heading)
@@ -199,13 +338,22 @@ class Tabs(Page):
         self.made, self.make, self.cur = {}, {k: f for k, _, f in tabs}, tabs[0][0]
         for k, t, _ in tabs:
             self.seg.addItem(k, t, lambda *_, k=k: self.select(k))
-        row = QHBoxLayout()
+        self.pick = combo(self, [(k, t) for k, t, _ in tabs], self.cur, lambda k: self.select(k))  # keskeny ablaknál a fülek helyett legördülő lista
+        self.seg_w = self.seg.sizeHint().width()
+        row = Bar()
         row.setContentsMargins(24, 0, 24, 0)
         row.addWidget(self.seg)
-        row.addStretch(1)
+        row.addWidget(self.pick)
+        self.pick.hide()
         self.box.addLayout(row)
         self.box.addWidget(self.body, 1)
         self.seg.setCurrentItem(self.cur)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        fits = self.width() >= max(self.seg_w, self.seg.sizeHint().width()) + 48
+        self.seg.setVisible(fits)
+        self.pick.setVisible(not fits)
 
     def tab(self, k):
         if k not in self.made:
@@ -216,6 +364,9 @@ class Tabs(Page):
     def select(self, k):
         self.cur = k
         self.seg.setCurrentItem(k)
+        self.pick.blockSignals(True)
+        self.pick.setCurrentIndex(self.pick.findData(k))
+        self.pick.blockSignals(False)
         self.body.setCurrentWidget(self.tab(k))
         self.refresh()
 
@@ -231,7 +382,7 @@ class Tab(QWidget):
         self.p, self.win, self.st = page, page.win, page.st
         self.box = QVBoxLayout(self)
         self.box.setContentsMargins(24, 4, 24, 16)
-        self.bar = QHBoxLayout()
+        self.bar = Bar()
         self.box.addLayout(self.bar)
 
     def button(self, text, f, icon=None, primary=False, layout=None):
@@ -272,6 +423,8 @@ def table(parent, heads, stretch=0) -> TableWidget:
     t.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
     t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
     t.horizontalHeader().setSectionResizeMode(stretch, QHeaderView.ResizeMode.Stretch)
+    t.horizontalHeader().setMinimumSectionSize(60)
+    t.setMinimumWidth(200)
     return t
 
 
@@ -315,7 +468,7 @@ class Picker(MessageBoxBase):
         self.q.textChanged.connect(self.filter)
         self.viewLayout.addWidget(self.q)
         self.list = ListWidget(self)
-        self.list.setMinimumSize(520, 340)
+        self.list.setMinimumSize(min(520, win.width() - 140), min(340, win.height() - 280))
         self.list.itemDoubleClicked.connect(lambda _: self.accept() if not amount else None)
         self.viewLayout.addWidget(self.list, 1)
         row = QHBoxLayout()
@@ -376,7 +529,7 @@ class Form(MessageBoxBase):
         self.err.setTextColor(QColor("#c42b1c"), QColor("#ff99a4"))
         self.err.hide()
         self.viewLayout.addWidget(self.err)
-        self.widget.setMinimumWidth(420)
+        self.widget.setMinimumWidth(min(420, win.width() - 80))
         self.yesButton.setText(yes)
         self.cancelButton.setText("Mégse")
 

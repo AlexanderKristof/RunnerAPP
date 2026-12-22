@@ -5,10 +5,10 @@ import pytest
 
 import demo
 from runnerapp import off, views
-from runnerapp.core import nutrition, run
+from runnerapp.core import conf, nutrition, plan, profile, run
 from runnerapp.core.util import add_days
 from runnerapp.db import iso, now_iso, uid
-from runnerapp.store import Store, monday, parse_time, today
+from runnerapp.store import Store, local_date, monday, parse_time, slots, today
 
 
 @pytest.fixture(scope="module")
@@ -106,3 +106,92 @@ def test_open_food_facts():
     assert f["name"] == "Skyr (Milbona)" and f["protein_100g"] == 11 and f["default_portion_g"] == 150
     assert off.parse({"product_name": "X", "nutriments": {}}) is None
     assert run.unpack(run.pack([{"t": 0.0, "lat": 1.0, "lon": 2.0}]))[0]["lat"] == 1.0
+
+
+def test_coach_javaslat_atirja_a_tervet(db):
+    """Könnyűnek tervezett, de keményre sikerült futás után a másnapi intervall egy gombbal könnyűre cserélhető."""
+    st = Store(db)
+    demo.onboard(st)
+    rid = demo.runs(st, 6)[-1]
+    d = local_date(st.db.get("runs", rid)["start_time"])
+    easy, hard = {"kind": "EASY", "distance_km": 5.0, "pace": [430, 470], "hr": [120, 140]}, {"kind": "INTERVAL", "distance_km": 6.0, "pace": [300, 320], "hr": [170, 185]}
+    st.set_plan_day(d, "RUN", None, easy)
+    st.set_plan_day(add_days(d, 1), "RUN", None, hard)
+    rep = st.fresh_run_report(rid)[1]
+    assert rep["change"]["to_type"] == "EASY" and rep["change"]["date"] == add_days(d, 1)
+    assert st.apply_change(rid) == add_days(d, 1)
+    p = json.loads(st.db.rows("plan_days", date=add_days(d, 1))[0]["run_plan"])
+    assert p["kind"] == "EASY" and p["pace"][0] < p["pace"][1]
+    assert st.fresh_run_report(rid)[1]["change"] is None and st.apply_change(rid) is None
+
+
+def test_seta_bemelegitesnek_szamit(db):
+    st = Store(db)
+    demo.onboard(st)
+    rid = demo.runs(st, 4)[-1]
+    a = parse_time(st.db.get("runs", rid)["start_time"])
+    st.db.put("runs", {"id": "s1", "start_time": iso(a - dt.timedelta(minutes=18)), "end_time": iso(a - dt.timedelta(minutes=3)), "distance_m": 1300.0, "duration_s": 900.0, "moving_time_s": 900.0, "avg_hr": 105.0, "run_type": "WALK", "source": "BAND", "hr_matched": 1, "note": ""})
+    st.process_run("s1")
+    rep = json.loads(st.db.rows("coach_reports", ref_id=rid)[0]["findings"])
+    assert any(f["rule"].startswith("R_WARM") for f in rep["findings"]), [f["rule"] for f in rep["findings"]]
+
+
+def test_sajat_beallitasok(db):
+    st = Store(db)
+    demo.onboard(st)
+    rid = demo.runs(st, 4)[-1]
+    try:
+        st.set_config("v", "show_top", 3)
+        st.set_config("l", "run_types", [*conf.items("run_types"), {"code": "own1", "name": "Fartlek", "load": 5, "zone_lo": 3, "zone_hi": 4, "hard": 1, "steady": 0, "walk": 0, "kcal": 1.0, "pace": "tempo"}])
+        st.set_config("l", "meal_slots", [{"code": "breakfast", "name": "Reggeli", "main": 1}, {"code": "late", "name": "Késői falat", "main": 0}])
+        assert ("late", "Késői falat") in slots() and len(slots()) == 2
+        st.db.put("runs", {"id": rid, "run_type": "own1"})
+        st.process_run(rid)
+        page = json.dumps(views.run_page(st, rid), ensure_ascii=False)
+        assert "Fartlek" in page
+        st.set_plan_day(add_days(today(), 1), "RUN", None, plan.build_run("own1", 6.0, profile.pace_zones(1700), st.snapshot().bounds))
+        assert "Fartlek" in json.dumps(views.home(st), ensure_ascii=False)
+        food = st.db.rows("foods")[0]["id"]
+        st.db.put("food_logs", {"date": today(), "slot": "lunch", "food_id": food, "grams": 100.0})  # időközben törölt étkezés
+        assert st.food_report(today())
+        st.set_config("v", "show_top", None)
+        assert conf.v("show_top") == 5 and conf.find("run_types", "own1")
+        # más eszközről érkező beállítás azonnal él
+        st.db.sync("", {"settings": [{"id": uid("setting", "v:cadence_low"), "key": "v:cadence_low", "value": "150", "updated_at": now_iso()}]})
+        assert conf.v("cadence_low") == 150
+    finally:
+        st.reset_config()
+    assert conf.v("cadence_low") == 160 and len(slots()) == 6
+
+
+def test_hianyos_futasok(db):
+    """Útvonal, pulzus, részidő, cél és profil nélkül is van jelentés, és egyik oldal sem hibázik."""
+    st = Store(db)
+    a = parse_time(now_iso()) - dt.timedelta(days=1)
+    base = {"start_time": iso(a), "end_time": iso(a + dt.timedelta(seconds=1800)), "source": "HEALTH_CONNECT", "hr_matched": 0, "note": ""}
+    for i, x in enumerate(({"distance_m": 5000.0, "duration_s": 1800.0}, {"distance_m": 0.0, "duration_s": 0.0}, {"distance_m": 5000.0, "duration_s": 1800.0, "avg_hr": 150.0}, {"distance_m": 42195.0, "duration_s": 15000.0, "run_type": "RACE"}, {"distance_m": 900.0, "duration_s": 700.0, "run_type": "WALK"})):
+        st.db.put("runs", {**base, "run_type": "EASY", **x, "id": f"h{i}"})
+        st.process_run(f"h{i}")
+        for onboarded in (False, True):
+            rep = st.fresh_run_report(f"h{i}")[1]
+            assert rep["title"] and rep["findings"] and any(f["section"] == "missing" for f in rep["findings"]), i
+            json.dumps(views.run_page(st, f"h{i}"), allow_nan=False)
+    demo.onboard(st)
+    for i in range(5):
+        assert views.run_page(st, f"h{i}")
+    for t, _ in views.TABS:
+        assert views.coach_page(st, t)
+    st.db.put("workout_sessions", {"id": "w", "date": today(), "template_id": None, "start_time": now_iso(), "end_time": None, "note": ""})
+    st.db.put("workout_sets", {"session_id": "w", "exercise_id": "torolt", "set_no": 1, "reps": 5})
+    assert views.workout_page(st, "w")
+
+
+def test_regi_jelentesek_ujraszamolasa(db):
+    st = Store(db)
+    demo.onboard(st)
+    ids = demo.runs(st, 2)
+    r = st.db.rows("coach_reports", ref_id=ids[0])[0]
+    st.db.put("coach_reports", {"id": r["id"], "findings": json.dumps({"findings": [], "next": None})})
+    st.db.put("coach_reports", {"id": uid("report", f"WEEK:{today()}"), "date": today(), "scope": "WEEK", "metrics": "{}", "findings": json.dumps({"metrics": {}, "findings": [], "todo": []})})
+    assert st.upgrade_reports() == 1 and st.upgrade_reports() == 0
+    assert views.report_page(st, uid("report", f"WEEK:{today()}"))

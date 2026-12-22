@@ -1,6 +1,6 @@
 """Erőedzés: 1RM-becslés, haladás, kettős progresszió, edzés utáni jelentés."""
 from . import conf, dayfacts, rules
-from .util import num, rint, rnd
+from .util import num, rnd
 
 def e1rm(weight, reps):
     """Epley."""

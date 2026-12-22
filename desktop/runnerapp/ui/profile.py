@@ -4,19 +4,17 @@ import socket
 
 from PySide6.QtCore import QDate, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QApplication, QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout, QWidget
 from qfluentwidgets import BodyLabel, CaptionLabel, CardWidget, CheckBox, DateEdit, FluentIcon as I, FlowLayout, PasswordLineEdit, SmoothScrollArea, StrongBodyLabel, SwitchButton
 
 from .. import autostart, paths, views
-from ..core import profile
-from ..core.plan import GOAL_HU
+from ..core import conf
 from ..core.util import clock, num
 from ..db import uid
 from ..store import dumps, js, today
-from .common import Page, combo, dbl, info, line, seconds
+from .common import Fields, Page, combo, dbl, info, line, seconds
 
 MODES = [("RUN", "Csak futás"), ("STRENGTH", "Csak edzés"), ("BOTH", "Futás + edzés")]
-GOALS = [(k, views.cap(v)) for k, v in GOAL_HU.items()]
 INJURIES = ("térd", "combhajlító", "váll", "hát")
 EQ = ("bodyweight", "dumbbell", "pullup_bar", "dip_bar", "band", "bench", "barbell", "kettlebell", "cable", "machine", "rope", "box", "ab_wheel")
 DISCLAIMER = "A tanácsok általános edzéselméleti útmutatások, nem orvosi tanácsok. Ha fájdalmad, mellkasi panaszod, szédülésed vagy tartós tüneted van, hagyd abba az edzést, és kérdezz orvost."
@@ -53,15 +51,7 @@ class ScrollPage(Page):
         return n
 
     def grid(self, v, fields, cols=4):
-        g = QGridLayout()
-        g.setHorizontalSpacing(14)
-        for i, (label, w) in enumerate(fields):
-            w.setParent(self.host)
-            g.addWidget(BodyLabel(label, self.host), i // cols * 2, i % cols)
-            g.addWidget(w, i // cols * 2 + 1, i % cols)
-        for i in range(cols):
-            g.setColumnStretch(i, 1)
-        v.addLayout(g)
+        v.addWidget(Fields(self.host, fields, cols))
 
     def checks(self, v, items):
         f, out = FlowLayout(), {}
@@ -91,10 +81,11 @@ class ProfilePage(ScrollPage):
         self.inj = self.checks(v, [(x, x) for x in INJURIES])
         v.addWidget(w["inj_note"])
         v = self.card("Cél")
-        self.mode, self.goal = combo(self.host, MODES), combo(self.host, GOALS)
+        goals = [(x["code"], views.cap(x["name"])) for x in conf.items("goals")]
+        self.mode, self.goal = combo(self.host, MODES), combo(self.host, goals)
         self.grid(v, [("Mód", self.mode), ("Elsődleges cél", self.goal)], 2)
         v.addWidget(BodyLabel("További célok", self.host))
-        self.sec = self.checks(v, GOALS)
+        self.sec = self.checks(v, goals)
         self.ev_date = DateEdit(self.host)
         self.ev_date.setDisplayFormat("yyyy. MM. dd.")
         self.grid(v, [("Célverseny távja (km), ha van", w["ev_km"]), ("Dátum", self.ev_date), ("Célidő (nem kötelező)", w["ev_time"])], 3)

@@ -2,7 +2,7 @@
 from . import conf
 from .run import z2_trend
 from .runfacts import acwr
-from .util import add_days, days_between, mean, rint, rnd, sd
+from .util import add_days, days_between, mean, rint, sd
 
 v = conf.v
 

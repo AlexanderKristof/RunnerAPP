@@ -24,6 +24,7 @@
     "goals": {"valid_from": "text", "mode": "text", "primary_goal": "text", "secondary_goals": "text", "target_event": "text", "kcal_train": "int", "kcal_rest": "int", "protein_g": "int", "carbs_g": "int", "fat_g": "int", "hr_zones": "text", "pace_zones": "text", "manual_targets": "int"},
     "generated_plans": {"week_start": "text", "goal_snapshot": "text", "days": "text", "version": "int"},
     "coach_reports": {"date": "text", "scope": "text", "ref_id": "text", "metrics": "text", "findings": "text", "ai_text": "text"},
-    "advice_log": {"date": "text", "rule_id": "text", "text": "text", "related_id": "text"}
+    "advice_log": {"date": "text", "rule_id": "text", "text": "text", "related_id": "text"},
+    "settings": {"key": "text", "value": "text"}
   }
 }

@@ -1,15 +1,14 @@
 """Edzés: heti terv, sablonszerkesztő, naplózott edzések, gyakorlatok."""
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QGridLayout, QWidget
 from qfluentwidgets import BodyLabel, CaptionLabel, CardWidget, FluentIcon as I, ListWidget, SearchLineEdit, SmoothScrollArea, StrongBodyLabel, SubtitleLabel, TransparentToolButton
 
 from .. import views
-from ..core import plan, profile
-from ..core.util import add_days, num, rint
+from ..core import conf, plan, profile
+from ..core.util import add_days
 from ..store import js, monday, today
-from .common import Picker, Tab, Tabs, Web, WebTab, ask_text, combo, confirm, dbl, fill, info, selected, spin, table
+from .common import Picker, Split, Tab, Tabs, Web, ask_text, combo, confirm, dbl, fill, info, selected, spin, table
 
-KINDS = ("EASY", "TEMPO", "INTERVAL", "LONG", "RECOVERY")
 STATUS = {"done": "kész", "moved": "áttéve", "missed": "kimaradt"}
 
 
@@ -30,7 +29,7 @@ class PlanTab(Tab):
         area.setWidgetResizable(True)
         area.setStyleSheet("QScrollArea,QScrollArea>QWidget>QWidget{border:none;background:transparent}")
         self.host = QWidget(area)
-        self.grid = QVBoxLayout(self.host)
+        self.grid, self.shape = QGridLayout(self.host), None
         self.grid.setContentsMargins(0, 0, 8, 0)
         self.grid.setSpacing(6)
         area.setWidget(self.host)
@@ -59,7 +58,18 @@ class PlanTab(Tab):
             self.st.set_plan_day(d, x["type"], x["template_id"], js(x["run_plan"]))
         self.refresh()
 
+    def layout_shape(self):
+        """(oszlopok száma, a vezérlők a szöveg alá kerülnek-e) az ablak szélességéből"""
+        cols = 2 if self.width() >= 1350 else 1
+        return cols, self.width() / cols < 700
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if self.shape and self.shape != self.layout_shape():
+            self.refresh()
+
     def refresh(self, keep=False):
+        self.shape = cols, narrow = self.layout_shape()
         while self.grid.count():
             i = self.grid.takeAt(0)
             if i.widget():
@@ -69,7 +79,7 @@ class PlanTab(Tab):
         tn = views.templates(self.st)
         have = {d["date"]: d for d in self.st.week(self.start)}
         days = [have.get(x) or {"date": x, "type": "REST", "template_id": None, "run_plan": None, "status": "", "edited": 0} for x in (add_days(self.start, i) for i in range(7))]
-        opts = [("REST:", "Pihenő")] + [(f"RUN:{k}", views.TYPE_HU[k]) for k in KINDS] + [(f"WORKOUT:{k}", n) for k, n in sorted(tn.items(), key=lambda x: x[1])]
+        opts = [("REST:", "Pihenő")] + [(f"RUN:{k}", n) for k, n in views.run_types() if not conf.is_walk(k)] + [(f"WORKOUT:{k}", n) for k, n in sorted(tn.items(), key=lambda x: x[1])]
         for n, d in enumerate(days):
             rp = js(d["run_plan"]) or {}
             c = CardWidget(self.host)
@@ -88,18 +98,18 @@ class PlanTab(Tab):
             value = f"RUN:{rp.get('kind')}" if d["type"] == "RUN" else f"WORKOUT:{d['template_id']}" if d["type"] == "WORKOUT" else "REST:"
             km = rp.get("distance_km") or 5.0
             if d["type"] == "RUN" and rp.get("kind") != "INTERVAL":  # az intervall távja az ismétlésekből adódik
-                g.addWidget(spin(c, km, 1, 60, 1, 0.5, " km", lambda v, d=d, x=value: self.set_day(d, x, v)), 0, 2, 2, 1)
+                g.addWidget(spin(c, km, 1, 60, 1, 0.5, " km", lambda v, d=d, x=value: self.set_day(d, x, v)), *((2, 0) if narrow else (0, 2, 2, 1)))
             box = combo(c, opts, value, lambda v, d=d, km=km: self.set_day(d, v, km))
             box.setMinimumWidth(190)
-            g.addWidget(box, 0, 3, 2, 1)
+            g.addWidget(box, *((2, 1) if narrow else (0, 3, 2, 1)))
             sw = TransparentToolButton(I.DOWN, c)
             sw.setToolTip("Csere a következő nappal")
             sw.setEnabled(n < 6 and d["status"] != "done" and days[n + 1]["status"] != "done")
             if n < 6:
                 sw.clicked.connect(lambda _=0, a=d, b=days[n + 1]: self.swap(a, b))
-            g.addWidget(sw, 0, 4, 2, 1)
-            self.grid.addWidget(c)
-        self.grid.addStretch(1)
+            g.addWidget(sw, *((0, 2, 2, 1) if narrow else (0, 4, 2, 1)))
+            self.grid.addWidget(c, n % 4 if cols == 2 else n, n // 4 if cols == 2 else 0)
+        self.grid.setRowStretch(7, 1)
 
 
 class TemplateTab(Tab):
@@ -116,15 +126,14 @@ class TemplateTab(Tab):
         self.button("Fel", lambda: self.shift(-1), I.UP)
         self.button("Le", lambda: self.shift(1), I.DOWN)
         self.button("Gyakorlat törlése", self.remove_ex, I.REMOVE)
-        row = QHBoxLayout()
-        self.box.addLayout(row, 1)
+        row = Split(self, 230)
+        self.box.addWidget(row, 1)
         self.list = ListWidget(self)
-        self.list.setFixedWidth(230)
         self.list.currentRowChanged.connect(lambda _: self.items())
         row.addWidget(self.list)
         self.t = table(self, ["Gyakorlat", "Sorozat", "Ism. min.", "Ism. max.", "RIR", "Pihenő (mp)", "Szuperszett", "Megjegyzés"])
         self.t.cellChanged.connect(self.edited)
-        row.addWidget(self.t, 1)
+        row.addWidget(self.t)
         self.ids = []
 
     @property
@@ -226,15 +235,14 @@ class ListWeb(Tab):
         self.q.textChanged.connect(lambda _: self.filter())
         self.bar.addWidget(self.q)
         self.bar.addStretch(1)
-        row = QHBoxLayout()
-        self.box.addLayout(row, 1)
+        row = Split(self, 300)
+        self.box.addWidget(row, 1)
         self.list = ListWidget(self)
-        self.list.setFixedWidth(300)
         self.list.currentRowChanged.connect(lambda _: self.show_one())
         row.addWidget(self.list)
         self.web = Web(self)
         self.web.link.connect(self.link)
-        row.addWidget(self.web, 1)
+        row.addWidget(self.web)
 
     def link(self, x):
         v, _, i = x.partition("/")

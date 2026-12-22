@@ -1,4 +1,5 @@
 """A teljes ablak ablakkezelő nélkül: minden oldal megnyílik, a szerkesztők mentenek, a webes nézetek kirajzolódnak."""
+import json
 import os
 import pathlib
 import time
@@ -187,3 +188,85 @@ def test_hatterfeladat_hibaja_a_felulethez_er(win):
     out = []
     background(lambda: 1 / 0, lambda r, e: out.append(e))
     assert pump(win, lambda: out) and "zero" in out[0]
+
+
+SIZES = [(640, 480), (900, 700), (1280, 800), (1920, 1080), (2560, 1300)]
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_minden_oldal_elfer_minden_meretben(win, size):
+    """Semmi nem lóg ki az ablakból, és a webes nézetben sincs vízszintes görgetés."""
+    win.resize(*size)
+    pump(win, lambda: win.width() == size[0], 2)
+    assert abs(win.width() - size[0]) <= 2, (win.width(), win.minimumSizeHint())
+    bad = []
+    for k, p in win.pages.items():
+        win.show_page(k)
+        for tab in getattr(p, "make", {None: None}):
+            if tab:
+                p.select(tab)
+            for _ in range(5):
+                win.app.processEvents()
+            if p.minimumSizeHint().width() > win.stackedWidget.width() + 2:
+                bad.append((k, tab, p.minimumSizeHint().width(), win.stackedWidget.width()))
+            web = web_of(p)
+            if web:
+                assert pump(win, lambda: web.page().title() == "kész"), (k, tab)
+                t = time.time()
+                pump(win, lambda: time.time() - t > 0.15)
+                over = js_eval(win, web, "JSON.stringify([document.documentElement.scrollWidth - innerWidth, [...document.querySelectorAll('.card')].filter(c => c.scrollWidth > c.clientWidth + 2).map(c => c.innerText.slice(0, 40)).join('|')])")
+                over = json.loads(over)
+                if over[0] > 1 or over[1]:
+                    bad.append((k, tab, over))
+            shot(win, f"{size[0]}_{k}_{tab}" if tab else f"{size[0]}_{k}")
+    win.resize(1320, 860)
+    assert not bad, bad
+
+
+def test_jelentes_ugrik_es_kinyilik(win):
+    """A „Mutasd” kijelöli a szakaszt, a „Több megállapítás” előhozza a többit, a terv egy kattintással átírható."""
+    import demo  # noqa: F401
+    st = win.st
+    win.go(f"run/{win.ids[-1]}", win.pages["home"])
+    web = win.pages["runs"].tab.web
+    assert pump(win, lambda: web.page().title() == "kész" and js_eval(win, web, "!!jump && !!document.querySelector('button.at')"))
+    js_eval(win, web, "document.querySelector('button.at').click(), 1")
+    t = time.time()
+    pump(win, lambda: time.time() - t > 0.6)
+    assert js_eval(win, web, "charts[charts.length - 1] && document.querySelectorAll('.run canvas').length") > 0
+    assert js_eval(win, web, "charts.some(c => (c.getOption().series[0].markArea?.data || []).length > 0)")
+    shot(win, "ugras")
+    n = js_eval(win, web, "document.querySelectorAll('.find:not([hidden])').length")
+    js_eval(win, web, "document.querySelector('button.more')?.click(), 1")
+    assert js_eval(win, web, "document.querySelectorAll('.find:not([hidden])').length") >= n
+    from runnerapp.core.util import add_days
+    from runnerapp.store import local_date
+    d = local_date(st.db.get("runs", win.ids[-1])["start_time"])
+    st.set_plan_day(d, "RUN", None, {"kind": "EASY", "distance_km": 5.0, "pace": [430, 470], "hr": [110, 125]})
+    st.set_plan_day(add_days(d, 1), "RUN", None, {"kind": "INTERVAL", "distance_km": 6.0, "pace": [300, 320], "hr": [170, 185]})
+    if st.fresh_run_report(win.ids[-1])[1]["change"]:
+        win.go(f"apply/{win.ids[-1]}", win.pages["runs"].tab)
+        assert '"INTERVAL"' not in (st.db.rows("plan_days", date=add_days(d, 1))[0]["run_plan"] or "")
+
+
+def test_testreszabas(win):
+    from runnerapp.core import conf
+    p = win.pages["custom"]
+    win.show_page("custom")
+    i = p.what.findData(("v", "pace"))
+    p.what.setCurrentIndex(i)
+    r = next(r for r in range(p.t.rowCount()) if p.t.item(r, 0).data(256) == "even_s")
+    p.t.item(r, 1).setText("9,5")
+    assert conf.v("even_s") == 9.5
+    p.t.item(r, 1).setText("-4")
+    assert conf.v("even_s") == 9.5
+    p.st.set_config("v", "even_s", None)
+    for i in range(p.what.count()):
+        p.what.setCurrentIndex(i)
+        assert p.t.rowCount() > 0, p.what.currentText()
+    p.what.setCurrentIndex(p.what.findData(("l", "meal_slots")))
+    p.t.selectRow(0)
+    first = p.t.item(0, 0).text()
+    p.shift(1)
+    assert p.t.item(1, 0).text() == first
+    p.st.reset_config()

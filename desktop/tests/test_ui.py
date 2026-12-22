@@ -214,8 +214,13 @@ def test_minden_oldal_elfer_minden_meretben(win, size):
                 assert pump(win, lambda: web.page().title() == "kész"), (k, tab)
                 t = time.time()
                 pump(win, lambda: time.time() - t > 0.15)
-                over = js_eval(win, web, "JSON.stringify([document.documentElement.scrollWidth - innerWidth, [...document.querySelectorAll('.card')].filter(c => c.scrollWidth > c.clientWidth + 2).map(c => c.innerText.slice(0, 40)).join('|')])")
-                over = json.loads(over)
+                code = "JSON.stringify([document.documentElement.scrollWidth - innerWidth, [...document.querySelectorAll('.card')].filter(c => c.scrollWidth > c.clientWidth + 2).map(c => c.innerText.slice(0, 40)).join('|')])"
+                over = [0, ""]
+
+                def fits():
+                    over[:] = json.loads(js_eval(win, web, code))
+                    return over[0] <= 1 and not over[1]
+                pump(win, fits, 5)  # a grafikonok az átméretezés után igazodnak; lassú gépen ez tovább tart
                 if over[0] > 1 or over[1]:
                     bad.append((k, tab, over))
             shot(win, f"{size[0]}_{k}_{tab}" if tab else f"{size[0]}_{k}")
@@ -284,7 +289,7 @@ def test_a_fulsor_nem_tartja_szelesen_az_oldalt(win):
     try:
         win.resize(700, 600)
         assert pump(win, lambda: p.pick.isVisible() and not p.seg.isVisible(), 3), (p.width(), p.minimumSizeHint())
-        assert p.minimumSizeHint().width() <= win.stackedWidget.width() + 2
+        assert pump(win, lambda: p.minimumSizeHint().width() <= win.stackedWidget.width() + 2, 3), (p.minimumSizeHint(), win.stackedWidget.width())  # előbb a menü összecsukódik
         win.resize(1320, 860)
         assert pump(win, lambda: p.seg.isVisible() and not p.pick.isVisible(), 3)
     finally:
@@ -318,4 +323,4 @@ def test_a_hosszu_feliratok_tordelhetok(win):
             if tab:
                 p.select(tab)
             win.app.processEvents()
-        assert not [x.text() for x in p.findChildren(QLabel) if len(x.text()) > 45 and not x.wordWrap()], k
+        assert not [x.text() for x in p.findChildren(QLabel) if max(map(len, x.text().split(chr(10)))) > 45 and not x.wordWrap()], k

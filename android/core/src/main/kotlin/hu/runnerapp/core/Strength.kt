@@ -26,7 +26,14 @@ data class ExerciseInput(
 )
 
 @Serializable
-data class WorkoutInput(val exercises: List<ExerciseInput>, val recent: List<MuscleItem> = emptyList(), val maxWeight: Double? = null)
+data class WorkoutInput(
+    val exercises: List<ExerciseInput>, val recent: List<MuscleItem> = emptyList(), val maxWeight: Double? = null, val date: String? = null, val title: String? = null, val past: List<PastWorkout> = emptyList(),
+    val durationS: Double? = null, val unwell: Boolean = false, val weightKg: Double? = null, val runTomorrow: String? = null,
+)
+
+/** Ugyanennek az edzésnek egy korábbi alkalma. */
+@Serializable
+data class PastWorkout(val sets: Int, val volumeKg: Double)
 
 @Serializable
 data class Compare(val exerciseId: String, val name: String, val score: Double, val prev: Double, val pct: Double?)
@@ -38,7 +45,7 @@ data class Suggestion(val exerciseId: String, val name: String, val action: Stri
 data class WorkoutMetrics(val totalSets: Int, val volumeKg: Double, val prs: Int, val load: Double, val muscleSets: Map<String, Double>, val compare: List<Compare>, val suggestions: List<Suggestion>)
 
 @Serializable
-data class WorkoutReport(val metrics: WorkoutMetrics, val findings: List<Finding>)
+data class WorkoutReport(val metrics: WorkoutMetrics, val title: String = "", val numbers: List<Fact> = emptyList(), val findings: List<Finding>)
 
 object Strength {
     val PUSH = listOf("h_push", "v_push")
@@ -110,54 +117,33 @@ object Strength {
         return out
     }
 
-    fun balance(items: List<MuscleItem>, days: Int = 14): List<Finding> {
-        val push = items.filter { it.pattern in PUSH }.sumOf { it.sets }
-        val pull = items.filter { it.pattern in PULL }.sumOf { it.sets }
-        val ham = items.filter { "hamstrings" in it.primary }.sumOf { it.sets }
-        val quad = items.filter { "quads" in it.primary }.sumOf { it.sets }
-        val out = mutableListOf<Finding>()
-        if (push >= 6 && pull < 0.7 * push) out += Finding("W_PULL", "warn", "Kevés a húzó gyakorlat a nyomóhoz képest: tegyél be még evezést vagy húzódzkodást.",
-            "$days nap alatt ${rint(push)} nyomó és ${rint(pull)} húzó sorozat; cél: a húzás legalább a nyomás 70%-a.")
-        if (quad >= 8 && ham < 0.4 * quad) out += Finding("W_HAM", "warn", "Elhanyagolt combhajlító: végezz román felhúzást vagy csúsztatott combhajlítást, futóként ez sérülés ellen is véd.",
-            "$days nap alatt ${rint(quad)} sorozat combfeszítőre és ${rint(ham)} combhajlítóra; cél: legalább 40%.")
-        return out
-    }
+    /** Egyensúly-figyelés az utóbbi hetek sorozataiból. */
+    fun balance(items: List<MuscleItem>): List<Finding> = Rules.run("workout", mapOf("w" to DayFacts.workout(mapOf("recent" to items.map { it.toObj() }), emptyList()))).filter { it.rule == "W_PULL" || it.rule == "W_HAM" }
 
     fun workoutReport(inp: WorkoutInput): WorkoutReport {
-        val fs = mutableListOf<Finding>()
+        val stall = Conf.n("stall_n")
         val compare = mutableListOf<Compare>()
         val suggestions = mutableListOf<Suggestion>()
-        var prs = 0
-        var totalSets = 0
-        var volume = 0.0
-        for (e in inp.exercises) {
+        val ex = inp.exercises.map { e ->
             val cur = stats(e.sets, e.measure)
-            totalSets += cur.sets
-            volume += cur.volumeKg
             val hist = e.history.map { stats(it, e.measure) }
             val unit = when (e.measure) { "time" -> "mp"; "distance" -> "m"; else -> if (e.measure == "weight" && cur.volumeKg > 0) "kg" else "ismétlés" }
-            if (hist.isNotEmpty()) {
-                val prev = hist.last()
-                compare += Compare(e.id, e.name, cur.score, prev.score, if (prev.score > 0) rnd((cur.score - prev.score) / prev.score * 100, 1) else null)
-                val old = hist.maxOf { it.best }
-                if (cur.best > old) {
-                    prs++
-                    fs += Finding("W_PR", "good", "Új rekord: ${e.name}, ${if (unit == "kg") "becsült 1RM" else "legjobb sorozat"} ${num(cur.best)} $unit.", "Eddigi legjobb: ${num(old)} $unit, ${hist.size} korábbi alkalomból.")
-                }
-                val n = hist.size
-                if (n >= 3 && max(cur.score, max(hist[n - 1].score, hist[n - 2].score)) <= hist[n - 3].score) {
-                    fs += Finding("W_STALL", "warn", "${e.name}: 3 alkalom óta nincs fejlődés. Válts egy hétre könnyebbre (40%-kal kevesebb sorozat), vagy cseréld hasonló gyakorlatra.",
-                        "Összteljesítmény: ${num(hist[n - 2].score)} → ${num(hist[n - 1].score)} → ${num(cur.score)} $unit; előtte ${num(hist[n - 3].score)} $unit.")
-                }
-            }
+            val prev = hist.lastOrNull()
+            val old = hist.maxOfOrNull { it.best } ?: 0.0
+            val pct = prev?.takeIf { it.score > 0 }?.let { rnd((cur.score - it.score) / it.score * 100, 1) }
+            if (prev != null) compare += Compare(e.id, e.name, cur.score, prev.score, pct)
+            val tail = hist.takeLast(stall).map { it.score }
             e.item?.let { val p = progression(it, e.sets, e.measure, inp.maxWeight); suggestions += Suggestion(e.id, e.name, p.action, p.weightKg, p.target, p.text, p.why) }
+            mapOf(
+                "name" to e.name, "unit" to unit, "primary" to e.primary, "sets" to cur.sets, "volume_kg" to cur.volumeKg, "planned" to (e.item?.sets ?: 0), "rirs" to e.sets.mapNotNull { it.rir?.toDouble() }, "n" to hist.size, "pct" to pct, "best" to cur.best, "old_best" to old,
+                "pr" to (hist.isNotEmpty() && cur.best > old), "what" to if (unit == "kg") "becsült 1RM" else "legjobb sorozat", "stall" to (tail.size == stall && max(cur.score, tail.drop(1).maxOrNull() ?: cur.score) <= tail[0]), "stall_from" to tail.firstOrNull(),
+                "trail" to (tail.drop(1) + cur.score).joinToString(" → ") { num(it) } + " " + unit,
+            )
         }
-        val better = compare.filter { (it.pct ?: 0.0) > 2 }
-        val worse = compare.filter { (it.pct ?: 0.0) < -5 }
-        if (better.isNotEmpty()) fs += Finding("W_BETTER", "good", "Jobban ment, mint legutóbb: " + better.joinToString(", ") { it.name } + ".", better.joinToString("; ") { "${it.name}: +${num(it.pct!!)}%" })
-        if (worse.isNotEmpty()) fs += Finding("W_WORSE", "info", "Gyengébben ment: " + worse.joinToString(", ") { it.name } + ". Egy alkalom még nem trend; figyelj az alvásra és a pihenőidőre.", worse.joinToString("; ") { "${it.name}: ${num(it.pct!!)}%" })
-        fs += balance(inp.recent)
+        val f = DayFacts.workout(inp.copy(exercises = emptyList()).toObj(), ex)
+        val r = Rules.split(Rules.run("workout", mapOf("w" to f), inp.date?.let(Coach::seedOf) ?: 0))
+        val total = inp.exercises.sumOf { it.sets.size }
         val muscles = muscleSets(inp.exercises.map { MuscleItem(it.pattern, it.primary, it.secondary, it.sets.size.toDouble()) })
-        return WorkoutReport(WorkoutMetrics(totalSets, rnd(volume, 1), prs, rnd(totalSets * 4.0, 1), muscles, compare, suggestions), fs)
+        return WorkoutReport(WorkoutMetrics(total, rnd(f.d("volume")!!, 1), f.list("prs").size, rnd(total * Conf.v("set_load"), 1), muscles, compare, suggestions), r.title, r.numbers, r.findings)
     }
 }

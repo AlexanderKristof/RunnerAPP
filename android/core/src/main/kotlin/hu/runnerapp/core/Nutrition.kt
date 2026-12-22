@@ -43,43 +43,29 @@ object Nutrition {
         return Per100(t[0], t[1], t[2], t[3], t[4], t[5], rnd(g, 1))
     }
 
-    /** Milyen szerepet tölthet be az étel a generált menüben. */
+    /** Milyen szerepet tölthet be az étel a generált menüben: a `food_roles` lista első illő sora dönt. */
     fun role(f: FoodData): String? {
-        val c = f.category
-        val p = f.portionLabel.orEmpty()
-        val kcal = f.kcal ?: 0.0
-        val prot = f.protein ?: 0.0
-        val fat = f.fat ?: 0.0
-        return when {
-            c in setOf("hús", "hal") && prot >= 15 && fat <= 12 -> "main"
-            c == "tejtermék" && prot >= 9 && fat <= 6 -> "dairy"
-            f.name == "Tojás, egész" -> "egg"
-            f.name == "Burgonya, nyers" || f.name == "Édesburgonya, nyers" || (c == "gabona" && "szárazon" in p) -> "garnish"
-            c == "gabona" && fat <= 8 && ("szelet" in p || "darab" in p || "lap" in p || f.name == "Zabpehely") -> "bread"
-            c == "zöldség" && kcal <= 45 && prot < 5 -> "veg"
-            c == "olajos mag" -> "nut"
-            c == "gyümölcs" && kcal <= 100 -> "fruit"
-            f.name in setOf("Olívaolaj", "Napraforgóolaj", "Repceolaj") -> "oil"
-            else -> null
+        fun part(r: Obj, k: String) = r.s(k).orEmpty().split("|").filter { it.isNotEmpty() }
+        for (r in Conf.items("food_roles")) {
+            val cat = part(r, "category")
+            val names = part(r, "names")
+            val por = part(r, "portion")
+            if (cat.isNotEmpty() && f.category !in cat || names.isNotEmpty() && f.name !in names || f.name in part(r, "not_names") || por.isNotEmpty() && por.none { it in f.portionLabel.orEmpty() }) continue
+            if (cat.isEmpty() && names.isEmpty() && por.isEmpty()) continue
+            if ((f.protein ?: 0.0) in r.d("min_protein")!!..r.d("max_protein")!! && (f.fat ?: 0.0) <= r.d("max_fat")!! && (f.kcal ?: 0.0) <= r.d("max_kcal")!!) return r.str("role")
         }
+        return null
     }
 
     private class Part(val roles: String, val grams: Double, val scale: Char?)
     private class Pick(val slot: String, val food: FoodData, val grams: Double, val scale: Char?)
-
-    private val MEALS = linkedMapOf(
-        "breakfast" to listOf(Part("egg|dairy", 165.0, 'p'), Part("bread", 60.0, 'c'), Part("veg", 100.0, null)),
-        "snack1" to listOf(Part("dairy", 200.0, 'p'), Part("fruit", 120.0, null), Part("nut", 20.0, null)),
-        "lunch" to listOf(Part("main", 180.0, 'p'), Part("garnish", 80.0, 'c'), Part("veg", 150.0, null), Part("oil", 10.0, null)),
-        "snack2" to listOf(Part("dairy", 150.0, 'p'), Part("fruit", 120.0, null), Part("bread", 40.0, 'c')),
-        "dinner" to listOf(Part("main", 150.0, 'p'), Part("garnish", 70.0, 'c'), Part("veg", 150.0, null), Part("oil", 10.0, null)),
-    )
 
     /** Napi menü az engedélyezett ételekből ±5% kalória- és fehérjepontossággal. Kedvencek előnyben; fixed: megtartott ételek. */
     fun generateDay(foods: List<FoodData>, kcal: Double, protein: Double, seed: Long, fixed: List<FixedItem> = emptyList()): DayMenu? {
         val pools = foods.filter { (it.allowed ?: 1) != 0 }.sortedBy { it.id }.groupBy { role(it) }
             .mapValues { (_, fs) -> fs.filter { (it.favorite ?: 0) != 0 }.ifEmpty { fs } }
         val byId = foods.associateBy { it.id }
+        val meals = Conf.items("menu").groupBy({ it.s("slot")!! }) { Part(it.s("role")!!, it.d("grams")!!, it.str("scale")?.first()) }
         val mod = 2147483648L
         var x = (seed * 7919 + 17).mod(mod)
         fun next(n: Int): Int { x = (x * 1103515245L + 12345L).mod(mod); return if (n == 0) 0 else ((x / 65536) % n).toInt() }
@@ -87,7 +73,7 @@ object Nutrition {
         for (round in 0 until 300) {
             val picks = mutableListOf<Pick>()
             val used = mutableSetOf<String>()
-            for ((slot, parts) in MEALS) {
+            for ((slot, parts) in meals) {
                 val kept = fixed.filter { it.slot == slot }.mapNotNull { byId[it.foodId] }
                 for (part in parts) {
                     val roles = part.roles.split("|")

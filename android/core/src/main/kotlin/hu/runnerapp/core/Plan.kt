@@ -29,20 +29,14 @@ data class PlanInput(
 @Serializable data class Rescheduled(val days: List<PlanDay>, val moved: List<Moved>, val dropped: List<String>)
 
 object Planner {
-    val GOAL_HU = linkedMapOf("endurance" to "állóképesség", "speed" to "gyorsaság", "race" to "versenytáv", "fat_loss" to "fogyás", "muscle" to "izomtömeg", "strength" to "erő",
-        "fitness" to "általános fittség", "sport" to "sportág-specifikus")
-    private val QUALITY = setOf("speed", "race", "sport")
-    private val INTERVALS = listOf(IntervalSet(6, 400, 90), IntervalSet(5, 1000, 120), IntervalSet(8, 400, 90), IntervalSet(4, 800, 120))
+    fun quality(goal: String) = Conf.find("goals", goal)?.b("quality") == true
 
     private fun counts(mode: String, goal: String, n: Int): Pair<Int, Int> {
         if (mode == "RUN") return min(n, 5) to 0
         if (mode == "STRENGTH") return 0 to min(n, 5)
-        if (n == 1) return if (goal in setOf("endurance", "speed", "race")) 1 to 0 else 0 to 1
-        val r = when (goal) {
-            "strength", "muscle" -> max(1, n / 3)
-            "endurance", "speed", "race", "sport" -> min(n - 1, rint(n * 0.6))
-            else -> n / 2
-        }
+        val share = Conf.goal(goal).d("run_share")!!
+        if (n == 1) return if (share >= 0.6) 1 to 0 else 0 to 1
+        val r = min(n - 1, max(1, if (share > 0.5) rint(n * share) else (n * share).toInt()))
         return r to n - r
     }
 
@@ -55,27 +49,29 @@ object Planner {
         val ratio = h.acwr.nz() ?: 1.0
         val (f, why) = when {
             h.unwell -> 0.5 to "Nem voltál jól: fele mennyiség, csak könnyű futás."
-            ratio > 1.3 -> 0.85 to "A terhelési arány ${num(ratio, 2)}, ezért 15%-kal kevesebb."
+            ratio > Conf.v("acwr_high") -> 0.85 to "A terhelési arány ${num(ratio, 2)}, ezért 15%-kal kevesebb."
             h.completion < 0.5 -> 0.9 to "A múlt heti terv kevesebb mint fele készült el: visszaveszünk, nem pótlunk."
-            h.weekIndex.mod(4) == 3 && past.size >= 3 -> 0.8 to "Minden negyedik hét könnyebb, hogy regenerálódj."
+            h.weekIndex.mod(Conf.n("cutback_every")) == Conf.n("cutback_every") - 1 && past.size >= 3 -> 1 - Conf.v("cutback_pct") / 100 to "Minden ${num(Conf.v("cutback_every"), 0)}. hét könnyebb, hogy regenerálódj."
             h.easyTooHard -> 1.0 to "A könnyű futásaid túl magas pulzuson mentek: most nem emelünk, több Z2 jön."
-            h.improving -> 1.10 to "Jól haladsz: +10%."
-            else -> 1.06 to "Óvatos emelés: +6%."
+            h.improving -> 1 + Conf.v("grow_pct") / 100 to "Jól haladsz: +${num(Conf.v("grow_pct"), 0)}%."
+            else -> 1 + Conf.v("grow_slow_pct") / 100 to "Óvatos emelés: +${num(Conf.v("grow_slow_pct"), 0)}%."
         }
         return rnd(base * f, 1) to why
     }
 
     fun buildRun(kind: String, km: Double, zones: Map<String, List<Int>>, b: List<Int>, wi: Int = 0, strides: Int = 0, goal: String = "", maxKm: Double = 99.0): RunPlan {
-        val z = zones.getValue(mapOf("EASY" to "easy", "LONG" to "long", "TEMPO" to "tempo", "INTERVAL" to "interval", "RECOVERY" to "recovery").getValue(kind))
-        val hr = when (kind) { "TEMPO" -> listOf(b[3] - 5, b[4] - 5); "INTERVAL" -> listOf(b[4] - 5, b[5]); "RECOVERY" -> listOf(b[0], b[1]); else -> listOf(b[1], b[2]) }
+        val z = zones[Conf.runType(kind).s("pace")] ?: zones.getValue("easy")
+        val hr = Profile.hrBand(kind, b)
         val d = max(2.0, rnd(km * 2) / 2)
         return when {
             kind == "INTERVAL" && goal == "sport" -> RunPlan(kind, 5.0, hr, z, IntervalSet(10, 100, 30), strides, "2 km bemelegítés, 10×100 m gyors futás irányváltással, 30 mp pihenő, levezetés")
             kind == "INTERVAL" -> {
-                val s = INTERVALS[wi.mod(4)]
-                val n = min(s.reps, max(3, rint((maxKm - 3) / (s.distanceM / 1000.0 * 1.3))))
-                RunPlan(kind, rnd((3 + n * s.distanceM / 1000.0 * 1.3) * 2) / 2, hr, if (s.distanceM == 400) zones.getValue("rep") else z, s.copy(reps = n), strides,
-                    "2 km bemelegítés, $n×${s.distanceM} m, köztük ${s.restS} mp kocogás, 1–2 km levezetés")
+                val x = Conf.items("intervals").let { it[wi.mod(it.size)] }
+                fun int(k: String) = max(1, x.d(k)!!.toInt())
+                val m = int("distance_m")
+                val rest = int("rest_s")
+                val n = min(int("reps"), max(3, rint((maxKm - 3) / (m / 1000.0 * 1.3)))) // kis heti kilométernél kevesebb ismétlés
+                RunPlan(kind, rnd((3 + n * m / 1000.0 * 1.3) * 2) / 2, hr, if (m <= 400) zones.getValue("rep") else z, IntervalSet(n, m, rest), strides, "2 km bemelegítés, $n×$m m, köztük $rest mp kocogás, 1–2 km levezetés")
             }
             kind == "TEMPO" -> {
                 val core = max(2.0, rnd(d * 0.55 * 2) / 2)
@@ -89,12 +85,12 @@ object Planner {
     private fun runTypes(goal: String, n: Int, h: PlanHistory, total: Double): List<String> {
         if (h.unwell) return List(n) { "EASY" }
         if (n == 0) return emptyList()
-        val calm = h.easyTooHard || (h.acwr.nz() ?: 1.0) > 1.3 || h.weeksKm.none { it > 0 }
+        val calm = h.easyTooHard || (h.acwr.nz() ?: 1.0) > Conf.v("acwr_high") || h.weeksKm.none { it > 0 }
         val wi = h.weekIndex
-        val q = if (calm) null else if (goal in QUALITY) (if (wi.mod(2) == 0 || n >= 4) "INTERVAL" else "TEMPO") else if (wi.mod(2) == 1) "TEMPO" else null
+        val q = if (calm) null else if (quality(goal)) (if (wi.mod(2) == 0 || n >= 4) "INTERVAL" else "TEMPO") else if (wi.mod(2) == 1) "TEMPO" else null
         if (n == 1) return listOf("EASY")
         val out = (listOf(q ?: "EASY") + List(n - 2) { "EASY" } + "LONG").toMutableList()
-        if (n >= 4 && q != null && goal in QUALITY && total >= 25) out[2] = "TEMPO"
+        if (n >= 4 && q != null && quality(goal) && total >= 25) out[2] = "TEMPO"
         return out
     }
 
@@ -131,9 +127,10 @@ object Planner {
             slots[best] = t
             free.remove(best)
         }
-        val codes = if (nStr <= 3) listOf("A", "B") else if (nStr == 4) listOf("UPPER", "LOWER") else listOf("PUSH", "PULL", "LEGS", "UPPER", "LOWER")
+        val split = Conf.items("strength_splits").sortedBy { it.d("max_days") }
+        val codes = (split.firstOrNull { nStr <= it.d("max_days")!! } ?: split.last()).s("codes")!!.split(",").map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("A") }
         val strength = (if (free.size == nStr) free.toList() else spread(free, nStr)).sorted()
-            .mapIndexed { i, d -> d to codes[(i + if (nStr <= 3) h.weekIndex * nStr else 0).mod(codes.size)] }.toMap()
+            .mapIndexed { i, d -> d to codes[(i + if (nStr % codes.size != 0) h.weekIndex * nStr else 0).mod(codes.size)] }.toMap()
         // előbb a minőségi edzések kapnak távot, a maradék oszlik el a hosszú és a könnyű futások között
         val lim = max(5.0, 0.3 * total)
         val runs = listOf("INTERVAL", "TEMPO").filter { it in types }.associateWith { buildRun(it, max(4.0, 0.28 * total), inp.zones, inp.bounds, h.weekIndex, 0, goal, lim) }
@@ -151,7 +148,7 @@ object Planner {
                 t != null -> PlanDay(date, "RUN", runPlan = runs[t] ?: run {
                     var km = min(left * (if (t == "LONG") longF else easyF), if (t == "LONG") cap * 1.5 else cap)
                     if (t == "LONG" && longest > 0) km = min(km, longest * 1.15)
-                    val strides = if (t == "EASY" && goal in QUALITY && !h.unwell && wd != slots.keys.min()) 4 else 0
+                    val strides = if (t == "EASY" && quality(goal) && !h.unwell && wd != slots.keys.min()) 4 else 0
                     buildRun(t, km, inp.zones, inp.bounds, h.weekIndex, strides, goal)
                 })
                 wd in strength -> PlanDay(date, "WORKOUT", strength[wd], inp.templates[strength[wd]])

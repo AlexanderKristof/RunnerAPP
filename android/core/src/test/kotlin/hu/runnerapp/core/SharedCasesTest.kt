@@ -41,7 +41,19 @@ class SharedCasesTest {
 
     private inline fun <reified I, reified O> f(crossinline g: (I) -> O): (JsonElement) -> JsonElement = { CoreJson.encodeToJsonElement(g(CoreJson.decodeFromJsonElement<I>(it))) }
 
-    private val calls = mapOf(
+    private fun withMetrics(e: JsonElement): Obj {
+        val i = e.obj()
+        val p = i.str("points") ?: return i
+        return i + ("metrics" to RunAnalysis.analyze(RunAnalysis.unpack(p), i.nums("bounds")!!.map { it.toInt() }, i.nz("weight_kg") ?: 75.0)!!.toObj())
+    }
+
+    /** Felülírt beállításokkal futtatva. */
+    private fun configured(e: JsonElement, g: (JsonElement) -> JsonElement): JsonElement {
+        Conf.apply(e.obj()["config"] as? Map<String, Any?>)
+        return try { g(e) } finally { Conf.apply() }
+    }
+
+    private val calls = mapOf<String, (JsonElement) -> JsonElement>(
         "targets" to f<TargetInput, Targets> { Profile.targets(it) },
         "hr_bounds" to f<HrIn, List<Int>> { Profile.hrBounds(it.maxHr, it.restingHr) },
         "pace_zones" to f<PaceIn, Map<String, List<Int>>> { Profile.paceZones(Profile.est5k(it.distanceM, it.durationS, it.avgHr, it.maxHr, it.restingHr)) },
@@ -50,14 +62,18 @@ class SharedCasesTest {
         "same_route" to f<Routes, Boolean> { RunAnalysis.sameRoute(RunAnalysis.unpack(it.a), RunAnalysis.unpack(it.b)) },
         "z2_trend" to f<Trend, Double?> { RunAnalysis.z2Trend(it.runs, it.today) },
         "load" to f<LoadIn, Double> { RunAnalysis.load(it.metrics.zonesS, it.metrics.durationS, it.type) },
-        "run_report" to { e: JsonElement ->
-            val i = CoreJson.decodeFromJsonElement<RunReportInput>(e)
-            val m = RunAnalysis.analyze(RunAnalysis.unpack(e.jsonObject["points"]!!.jsonPrimitive.content), i.bounds)!!
-            CoreJson.encodeToJsonElement(Coach.runReport(i.copy(metrics = m)))
+        "run_report" to { e -> configured(e) { CoreJson.encodeToJsonElement(Coach.runReport(withMetrics(it))) } },
+        "run_facts" to { e -> toJson(RunFacts.facts(withMetrics(e)) - "hist") },
+        "rule_engine" to { e ->
+            val f = e.obj().o("facts")!!
+            toJson((e.obj()["exprs"] as List<*>).map { Rules.ev(Rules.parse(it as String), f) } + (e.obj()["templates"] as List<*>).map { Rules.render(it as String, f) })
         },
+        "config" to { e -> configured(toJson(mapOf("config" to e))) { toJson(mapOf("values" to Conf.values(), "lists" to Conf.specLists.keys.associateWith(Conf::items))) } },
+        "food_report" to { e -> CoreJson.encodeToJsonElement(Coach.foodReport(e.obj())) },
+        "food_week" to { e -> CoreJson.encodeToJsonElement(Coach.foodWeek(e.obj())) },
         "acwr" to f<AcwrIn, Acwr> { Coach.acwr(it.loads, it.today) },
-        "daily_advice" to f<AdviceInput, List<Finding>> { Coach.dailyAdvice(it) },
-        "period_report" to f<PeriodInput, PeriodReport> { Coach.periodReport(it) },
+        "daily_advice" to { e -> CoreJson.encodeToJsonElement(Coach.dailyAdvice(e.obj())) },
+        "period_report" to { e -> CoreJson.encodeToJsonElement(Coach.periodReport(e.obj())) },
         "workout_report" to f<WorkoutInput, WorkoutReport> { Strength.workoutReport(it) },
         "progression" to f<ProgIn, Progression> { Strength.progression(it.item, it.last, it.measure, it.maxWeight) },
         "generate_plan" to f<PlanInput, WeekPlan> { Planner.generate(it) },
@@ -81,7 +97,7 @@ class SharedCasesTest {
     }
 
     @Test fun sharedCases() {
-        val files = File(System.getProperty("shared.dir"), "testdata").listFiles { f -> f.extension == "json" }!!.sorted()
+        val files = File(System.getProperty("shared.dir"), "testdata").listFiles { f -> f.extension == "json" && !f.name.startsWith("run_2") }!!.sorted()
         assertEquals(calls.keys, files.map { it.nameWithoutExtension }.toSet())
         val errors = mutableListOf<String>()
         var n = 0
@@ -93,6 +109,26 @@ class SharedCasesTest {
         }
         if (errors.isNotEmpty()) fail(errors.joinToString("\n"))
         assertTrue("legalább 60 eset", n >= 60)
+    }
+
+    /** Az arany teszteset: a várt megállapítások és tények a Kotlin-oldalon is. */
+    @Test fun goldenRun() {
+        val raw = CoreJson.parseToJsonElement(File(System.getProperty("shared.dir"), "testdata/run_2026-12-22.json").readText())
+        val g = raw.obj()
+        val rep = Coach.runReport(g.o("input")!!)
+        for (e in g.list("expected_findings")) {
+            val t = rep.findings.firstOrNull { it.rule == e.s("rule") }?.text ?: throw AssertionError("nincs meg: ${e.s("what")}")
+            for (c in e["contains"] as List<*>) assertTrue("${e.s("what")}: $t", c as String in t)
+        }
+        val f = RunFacts.facts(g.o("input")!!)
+        for ((k, x) in g.o("expected_facts")!!) {
+            val v = Rules.lookup(f, k.split("."))
+            if (x is Double) assertEquals(k, x, (v as Number).toDouble(), 0.6) else assertEquals(k, x, v)
+        }
+        assertEquals(At(2.0, 325.0, 634.0), rep.findings.first { it.rule == "R_START_FAST" }.at)
+        // a tárolt jelentés oda-vissza ugyanaz, a tipizált bemenet pedig ugyanazt adja, mint a nyers
+        assertEquals(rep, CoreJson.decodeFromString(RunReport.serializer(), CoreJson.encodeToString(RunReport.serializer(), rep)))
+        assertEquals(rep, Coach.runReport(CoreJson.decodeFromJsonElement<RunReportInput>(raw.jsonObject.getValue("input"))))
     }
 
     @Test fun packRoundtrip() {

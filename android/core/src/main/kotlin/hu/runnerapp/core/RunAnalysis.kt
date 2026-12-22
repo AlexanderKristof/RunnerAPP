@@ -13,6 +13,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 /** t: mp a rajttól; seg szünet után nő, két szegmens közti időt és távot nem számoljuk. */
@@ -26,13 +28,17 @@ private data class Packed(
 )
 
 @Serializable
-data class Split(val km: Int, val distanceM: Double, val durationS: Double, val avgHr: Double? = null, val avgCadence: Double? = null) {
+data class Split(val km: Int, val distanceM: Double, val durationS: Double, val avgHr: Double? = null, val avgCadence: Double? = null, val standS: Double? = null, val gainM: Double? = null, val lossM: Double? = null) {
     val pace get() = durationS / distanceM * 1000
 }
 
 @Serializable
 data class Segment(val kind: String, val startS: Double, val endS: Double, val distanceM: Double)
 
+@Serializable data class Rep(val n: Int, val startS: Double, val endS: Double, val distanceM: Double, val pace: Double, val avgHr: Double? = null)
+@Serializable data class Pause(val atS: Double, val lenS: Double)
+
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class RunMetrics(
     val distanceM: Double = 0.0, val durationS: Double = 0.0, val movingTimeS: Double = 0.0, val avgPace: Double = 0.0,
@@ -41,6 +47,9 @@ data class RunMetrics(
     val z2Pace: Double? = null, val efficiency: Double? = null, val walkS: Double = 0.0, val standS: Double = 0.0,
     val splits: List<Split> = emptyList(), val bestEfforts: Map<String, Double> = emptyMap(),
     val fastestKm: Int? = null, val slowestKm: Int? = null, val segments: List<Segment> = emptyList(),
+    val elevationLossM: Double? = null, val movingPace: Double? = null, val intervals: List<Rep> = emptyList(), val pauses: List<Pause> = emptyList(),
+    /** A coach által felismert típus; csak a tárolt jelentésben szerepel. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val actualType: String? = null,
 )
 
 @Serializable
@@ -51,9 +60,8 @@ data class RunRecord(val value: Double, val runId: String, val date: String)
 class Series(val at: DoubleArray, val d: DoubleArray, val v: DoubleArray)
 
 object RunAnalysis {
-    const val STAND_MS = 0.5
-    const val WALK_MS = 1000.0 / 540
-    private val EFFORTS = listOf(400, 1000, 3000, 5000, 10000)
+    val STAND_MS get() = Conf.v("stand_kmh") / 3.6
+    val WALK_MS get() = Conf.v("walk_kmh") / 3.6
 
     fun pack(points: List<Point>): String {
         val p = Packed(1, points.map { it.t }, points.map { it.lat }, points.map { it.lon }, points.map { it.alt }, points.map { it.hr }, points.map { it.cad }, points.map { it.seg })
@@ -127,6 +135,7 @@ object RunAnalysis {
     private fun splits(points: List<Point>, s: Series): List<Split> {
         val out = mutableListOf<Split>()
         val total = s.d.last()
+        val stand = STAND_MS
         val c = Cursor()
         var t0 = 0.0
         var k = 0
@@ -134,7 +143,10 @@ object RunAnalysis {
             val end = min((k + 1) * 1000.0, total)
             if (end - k * 1000 < 50 && k > 0) break
             val t1 = interp(s.d, s.at, end, c)
-            out += Split(k + 1, rnd(end - k * 1000, 1), rnd(t1 - t0, 1), rndN(avg(points, s.at, t0, t1) { it.hr }, 1), rndN(avg(points, s.at, t0, t1) { it.cad }, 1))
+            val part = (1 until points.size).filter { t0 < s.at[it] && s.at[it] <= t1 }
+            val alts = part.mapNotNull { points[it].alt }
+            out += Split(k + 1, rnd(end - k * 1000, 1), rnd(t1 - t0, 1), rndN(avg(points, s.at, t0, t1) { it.hr }, 1), rndN(avg(points, s.at, t0, t1) { it.cad }, 1),
+                rnd(part.sumOf { if (s.v[it] < stand) s.at[it] - s.at[it - 1] else 0.0 }, 1), rndN(climb(alts), 1), rndN(climb(alts.map { -it }), 1))
             t0 = t1
             k++
         }
@@ -153,8 +165,8 @@ object RunAnalysis {
         return best
     }
 
-    private fun elevationGain(points: List<Point>): Double? {
-        val alts = points.mapNotNull { it.alt }
+    /** Összes emelkedés; ellentett magasságokkal az összes lejtés. */
+    private fun climb(alts: List<Double>): Double? {
         if (alts.size < 2) return null
         val n = alts.size
         val pre = DoubleArray(n + 1)
@@ -170,23 +182,63 @@ object RunAnalysis {
 
     private class Seg(val kind: String, val start: Double, var end: Double, val d0: Double, var d1: Double)
 
+    /**
+     * Gyors ismétlések automatikus felismerése: a sebességeket két csoportra bontja (gyors/lassú), és a váltakozást keresi.
+     * A séta–futás váltakozást is megtalálja; hogy melyik, azt a futástípus felismerése dönti el.
+     */
+    private fun intervals(points: List<Point>, s: Series): List<Rep> {
+        val stand = STAND_MS
+        val xs = (1 until s.at.size).filter { s.at[it] > s.at[it - 1] && s.v[it] >= stand }.map { s.v[it] to s.at[it] - s.at[it - 1] }
+        if (xs.isEmpty()) return emptyList()
+        var lo = xs.minOf { it.first }
+        var hi = xs.maxOf { it.first }
+        repeat(25) {
+            val mid = (lo + hi) / 2
+            var a = 0.0; var b = 0.0; var wa = 0.0; var wb = 0.0
+            for ((x, w) in xs) if (x < mid) { a += x * w; wa += w } else { b += x * w; wb += w }
+            if (wa == 0.0 || wb == 0.0) return emptyList()
+            lo = a / wa
+            hi = b / wb
+        }
+        if (hi / lo < Conf.v("interval_ratio")) return emptyList()
+        val mid = (lo + hi) / 2
+        val raw = mutableListOf<Seg>()
+        for (i in 1 until s.at.size) {
+            if (s.at[i] <= s.at[i - 1]) continue
+            val kind = if (s.v[i] >= mid) "fast" else "slow"
+            val last = raw.lastOrNull()
+            if (last != null && last.kind == kind) { last.end = s.at[i]; last.d1 = s.d[i] } else raw += Seg(kind, s.at[i - 1], s.at[i], s.d[i - 1], s.d[i])
+        }
+        val reps = merge(raw).filter { it.kind == "fast" && it.end - it.start >= Conf.v("interval_min_s") }
+        if (reps.size < Conf.v("interval_reps")) return emptyList()
+        val lens = reps.map { it.end - it.start }
+        if (sd(lens) > 0.5 * mean(lens)!! || lens.sum() > 0.88 * (reps.last().end - reps[0].start)) return emptyList() // néhány piros lámpa még nem intervall
+        return reps.mapIndexed { k, r -> Rep(k + 1, rnd(r.start, 1), rnd(r.end, 1), rnd(r.d1 - r.d0, 1), rnd((r.end - r.start) / (r.d1 - r.d0) * 1000, 1), rndN(avg(points, s.at, r.start, r.end) { it.hr }, 1)) }
+    }
+
+    /** A 10 mp-nél rövidebb szakaszok az előzőbe olvadnak. */
+    private fun merge(xs: List<Seg>): List<Seg> {
+        val out = mutableListOf<Seg>()
+        for (x in xs) {
+            val last = out.lastOrNull()
+            if (last != null && (x.end - x.start < 10 || last.kind == x.kind)) { last.end = x.end; last.d1 = x.d1 } else out += Seg(x.kind, x.start, x.end, x.d0, x.d1)
+        }
+        return out
+    }
+
     private fun segments(s: Series): List<Segment> {
+        val (stand, walk) = STAND_MS to WALK_MS
         val out = mutableListOf<Seg>()
         for (i in 1 until s.at.size) {
             if (s.at[i] <= s.at[i - 1]) continue
-            val kind = if (s.v[i] < STAND_MS) "stand" else if (s.v[i] < WALK_MS) "walk" else "run"
+            val kind = if (s.v[i] < stand) "stand" else if (s.v[i] < walk) "walk" else "run"
             val last = out.lastOrNull()
             if (last != null && last.kind == kind) { last.end = s.at[i]; last.d1 = s.d[i] } else out += Seg(kind, s.at[i - 1], s.at[i], s.d[i - 1], s.d[i])
         }
-        val merged = mutableListOf<Seg>()
-        for (x in out) {
-            val last = merged.lastOrNull()
-            if (last != null && (x.end - x.start < 10 || last.kind == x.kind)) { last.end = x.end; last.d1 = x.d1 } else merged += Seg(x.kind, x.start, x.end, x.d0, x.d1)
-        }
-        return merged.map { Segment(it.kind, rnd(it.start, 1), rnd(it.end, 1), rnd(it.d1 - it.d0, 1)) }
+        return merge(out).map { Segment(it.kind, rnd(it.start, 1), rnd(it.end, 1), rnd(it.d1 - it.d0, 1)) }
     }
 
-    fun analyze(points: List<Point>, bounds: List<Int>, weightKg: Double = 75.0, steps: Int? = null): RunMetrics? {
+    fun analyze(points: List<Point>, bounds: List<Int>, weightKg: Double = 75.0, steps: Int? = null, kcalFactor: Double = 1.036): RunMetrics? {
         if (points.size < 2) return null
         val s = series(points)
         val dist = s.d.last()
@@ -194,16 +246,18 @@ object RunAnalysis {
         if (dur <= 0 || dist < 10) return null
         var moving = 0.0; var walk = 0.0; var stand = 0.0; var z2t = 0.0; var z2d = 0.0
         val zones = DoubleArray(5)
+        val standMs = STAND_MS
+        val walkMs = WALK_MS
         for (i in 1 until points.size) {
             val q = s.at[i] - s.at[i - 1]
-            if (s.v[i] >= STAND_MS) {
+            if (s.v[i] >= standMs) {
                 moving += q
-                if (s.v[i] < WALK_MS) walk += q
+                if (s.v[i] < walkMs) walk += q
             } else stand += q
             val hr = points[i].hr.nz() ?: continue
             val z = Profile.zoneOf(hr, bounds)
             zones[z - 1] += q
-            if (z == 2 && s.at[i] > 300 && s.v[i] >= WALK_MS) { z2t += q; z2d += s.d[i] - s.d[i - 1] }
+            if (z == 2 && s.at[i] > 300 && s.v[i] >= walkMs) { z2t += q; z2d += s.d[i] - s.d[i - 1] }
         }
         val hrs = points.mapNotNull { it.hr.nz() }
         val avgHr = avg(points, s.at, 0.0, dur) { it.hr }
@@ -222,18 +276,20 @@ object RunAnalysis {
             }
         }
         val sp = splits(points, s)
+        val alts = points.mapNotNull { it.alt }
         val full = sp.filter { it.distanceM >= 999 }
         return RunMetrics(
             distanceM = rnd(dist, 1), durationS = rnd(dur, 1), movingTimeS = rnd(moving, 1), avgPace = rnd(dur / dist * 1000, 1),
             avgHr = rndN(avgHr, 1), maxHr = hrs.maxOrNull(), avgCadence = rndN(avgCad, 1), strideM = nSteps.nz()?.let { rnd(dist / it, 3) },
-            elevationGainM = rndN(elevationGain(points), 1), kcal = rnd(1.036 * weightKg * dist / 1000),
+            elevationGainM = rndN(climb(alts), 1), kcal = rnd(kcalFactor * weightKg * dist / 1000),
             zonesS = if (hrs.isEmpty()) null else zones.map { rnd(it, 1) }, decoupling = rndN(decoupling, 2),
             z2Pace = if (z2t >= 300 && z2d > 0) rnd(z2t / z2d * 1000, 1) else null,
             efficiency = avgHr?.let { rnd(dist / dur * 60 / it, 4) }, walkS = rnd(walk, 1), standS = rnd(stand, 1), splits = sp,
-            bestEfforts = EFFORTS.filter { dist >= it }.associate { it.toString() to rnd(bestEffort(s.at, s.d, it.toDouble())!!, 1) },
+            bestEfforts = Conf.items("race_distances").map { it.d("distance_m")!! }.filter { it > 0 && dist >= it }.sorted().associate { it.toInt().toString() to rnd(bestEffort(s.at, s.d, it)!!, 1) },
             fastestKm = full.minWithOrNull(compareBy({ it.durationS }, { it.km }))?.km,
             slowestKm = full.maxWithOrNull(compareBy({ it.durationS }, { -it.km }))?.km,
-            segments = segments(s),
+            segments = segments(s), elevationLossM = rndN(climb(alts.map { -it }), 1), movingPace = rnd(moving / dist * 1000, 1), intervals = intervals(points, s),
+            pauses = (1 until points.size).filter { (points[it].seg ?: 0) != (points[it - 1].seg ?: 0) }.map { Pause(rnd(s.at[it], 1), rnd(points[it].t - points[it - 1].t, 1)) },
         )
     }
 
@@ -241,12 +297,12 @@ object RunAnalysis {
     fun summaryOnly(distanceM: Double, durationS: Double, movingS: Double?, avgHr: Double?, maxHr: Double?, cadence: Double?, steps: Int?, gain: Double?, kcal: Double?) = RunMetrics(
         distanceM = distanceM, durationS = durationS, movingTimeS = movingS.nz() ?: durationS, avgPace = rnd(durationS / distanceM * 1000, 1), avgHr = avgHr, maxHr = maxHr,
         avgCadence = cadence, strideM = steps?.takeIf { it > 0 }?.let { rnd(distanceM / it, 3) }, elevationGainM = gain, kcal = kcal,
-        efficiency = avgHr.nz()?.let { rnd(distanceM / durationS * 60 / it, 4) },
+        efficiency = avgHr.nz()?.let { rnd(distanceM / durationS * 60 / it, 4) }, movingPace = rnd((movingS.nz() ?: durationS) / distanceM * 1000, 1),
     )
 
     /** Várható tempó egy másik pulzuson: a sebesség a pulzustartalékkal arányos. */
     fun paceAtHr(avgPace: Double, avgHr: Double, hr: Double, restingHr: Double? = null): Double {
-        val rest = restingHr.nz() ?: 60.0
+        val rest = restingHr.nz() ?: Conf.v("default_rest_hr")
         return avgPace * max(1.0, avgHr - rest) / max(1.0, hr - rest)
     }
 
@@ -254,8 +310,9 @@ object RunAnalysis {
         val e = efforts.mapKeys { it.key.toInt() }
         val base = e.filterKeys { it >= 3000 }.ifEmpty { e.filterKeys { it == 1000 } }
         if (base.isEmpty()) return emptyMap()
-        val out = listOf(1000, 5000, 10000, 21097).associateTo(linkedMapOf()) { t -> t.toString() to rnd(base.minOf { (k, v) -> Profile.riegel(v, k.toDouble(), t.toDouble()) }) }
-        e[1000]?.let { out["1000"] = rnd(min(out.getValue("1000"), it)) }
+        val out = Conf.items("race_distances").filter { it.b("predict") && it.d("distance_m")!! > 0 }.map { it.d("distance_m")!! }
+            .associateTo(linkedMapOf()) { t -> t.toInt().toString() to rnd(base.minOf { (k, v) -> Profile.riegel(v, k.toDouble(), t) }) }
+        e[1000]?.let { x -> out["1000"]?.let { out["1000"] = rnd(min(it, x)) } }
         return out
     }
 
@@ -297,8 +354,7 @@ object RunAnalysis {
 
     /** Edzésterhelés: perc × zónaszám; pulzus nélkül a típus szerinti becslés. */
     fun load(zonesS: List<Double>?, durationS: Double, type: String): Double {
-        if (!zonesS.isNullOrEmpty()) return rnd(zonesS.withIndex().sumOf { (i, z) -> z / 60 * (i + 1) }, 1)
-        val f = mapOf("EASY" to 2.0, "LONG" to 2.3, "TEMPO" to 3.5, "INTERVAL" to 3.5, "RACE" to 4.2, "WALK" to 1.0)[type] ?: 2.5
-        return rnd(durationS / 60 * f, 1)
+        if (zonesS != null && zonesS.sum() > 0) return rnd(zonesS.withIndex().sumOf { (i, z) -> z / 60 * (i + 1) }, 1)
+        return rnd(durationS / 60 * Conf.runType(type).d("load")!!, 1)
     }
 }

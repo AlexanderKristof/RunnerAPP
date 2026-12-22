@@ -62,6 +62,21 @@ fun slope(xs: List<Double>, ys: List<Double>): Double? {
 /** A Python „if x” megfelelője: a 0 hiányzó adatnak számít. */
 internal fun Double?.nz(): Double? = this?.takeIf { it != 0.0 }
 
-/** severity: good / info / warn / alert */
+/** Tapasztalati szórás; egy elemnél 0. */
+fun sd(xs: List<Double>): Double {
+    if (xs.size < 2) return 0.0
+    val m = xs.sum() / xs.size
+    return kotlin.math.sqrt(xs.sumOf { (it - m) * (it - m) } / (xs.size - 1))
+}
+
+/** Egy szakasz a futásban: erre ugrik a térkép és a grafikon. */
+@Serializable data class At(val km: Double? = null, val fromS: Double, val toS: Double)
+
+/** severity: good / info / warn / alert; section: good / improve / week / food / next / missing; main: alapból látszik */
 @Serializable
-data class Finding(val rule: String, val severity: String, val text: String, val why: String)
+data class Finding(
+    val rule: String, val severity: String, val text: String, val why: String, val section: String = "improve", val prio: Int = 0, val at: At? = null, val main: Boolean = true, val todo: String? = null,
+)
+
+/** Egy mért szám a jelentés elején. */
+@Serializable data class Fact(val text: String, val why: String = "", val at: At? = null)

@@ -173,7 +173,7 @@ def test_szinkron_frissit_es_a_bezaras_csak_elrejt(win):
     win.pages["runs"].tab.q.setFocus()  # Windowson magától is ide kerül a fókusz
     pump(win, lambda: win.app.focusWidget() is win.pages["runs"].tab.q, 2)
     win.st.db.sync("", {"runs": [row]})
-    assert pump(win, lambda: win.pages["runs"].tab.list.count() == n + 1, 8)
+    assert pump(win, lambda: win.pages["runs"].tab.list.count() == n + 1, 3.5)  # a halasztott frissítés csak 4,7 mp után jönne
     win.close()
     assert not win.isVisible()
     win.bring_up()

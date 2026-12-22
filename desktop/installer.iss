@@ -1,0 +1,57 @@
+; Inno Setup: iscc /DAppVersion=1.0.0 installer.iss  ->  dist/RunnerAPP-Setup-1.0.0.exe
+#ifndef AppVersion
+  #define AppVersion "0.0.0"
+#endif
+[Setup]
+AppId={{7B0B7B52-6E0F-4B0F-9B7E-2C1B5B1F6A10}
+AppName=RunnerAPP
+AppVersion={#AppVersion}
+AppPublisher=RunnerAPP
+DefaultDirName={autopf}\RunnerAPP
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.17763
+OutputDir=dist
+OutputBaseFilename=RunnerAPP-Setup-{#AppVersion}
+SetupIconFile=runnerapp\assets\icon.ico
+UninstallDisplayIcon={app}\RunnerAPP.exe
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+
+[Languages]
+Name: "hu"; MessagesFile: "compiler:Languages\Hungarian.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
+
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\_internal"
+
+[Files]
+Source: "dist\RunnerAPP\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{autoprograms}\RunnerAPP"; Filename: "{app}\RunnerAPP.exe"
+Name: "{autodesktop}\RunnerAPP"; Filename: "{app}\RunnerAPP.exe"; Tasks: desktopicon
+
+[Registry]
+; az appban bekapcsolt automatikus indítás eltávolítása törléskor
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "RunnerAPP"; Flags: uninsdeletevalue dontcreatekey
+
+[Run]
+Filename: "{app}\RunnerAPP.exe"; Description: "{cm:LaunchProgram,RunnerAPP}"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM RunnerAPP.exe"; Flags: runhidden; RunOnceId: "StopApp"
+
+[Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var R: Integer;
+begin
+  { frissítéskor a tálcán futó példányt le kell állítani; az adatbázis ezt biztonságosan kezeli }
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM RunnerAPP.exe', '', SW_HIDE, ewWaitUntilTerminated, R);
+  Result := '';
+end;

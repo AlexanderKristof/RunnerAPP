@@ -74,6 +74,11 @@ def _run(kind, km, zones, bounds, wi, strides=0, goal="", max_km=99.0):
     return d
 
 
+def build_run(kind, km, zones, bounds):
+    """Kézzel beállított futás a terv szerkesztőjéből."""
+    return _run(kind, km, zones, bounds, 0)
+
+
 def _run_types(goal, n, h, total):
     calm = h.get("unwell") or h.get("easy_too_hard") or (h.get("acwr") or 1.0) > 1.3 or not any(k > 0 for k in h["weeks_km"])
     wi = h["week_index"]

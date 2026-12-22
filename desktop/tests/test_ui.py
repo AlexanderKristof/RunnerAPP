@@ -1,0 +1,185 @@
+"""A teljes ablak ablakkezelő nélkül: minden oldal megnyílik, a szerkesztők mentenek, a webes nézetek kirajzolódnak."""
+import os
+import pathlib
+import time
+
+import pytest
+
+os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
+os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu --proxy-server=direct://")
+SHOTS = os.environ.get("RUNNERAPP_SHOTS")
+
+
+@pytest.fixture(scope="module")
+def win(tmp_path_factory):
+    d = tmp_path_factory.mktemp("ui")
+    os.environ["RUNNERAPP_DATA"] = str(d)
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    import demo
+    from runnerapp import config
+    from runnerapp.db import Database
+    from runnerapp.server import ServerThread, create_app
+    from runnerapp.store import Store
+    from runnerapp.ui.common import Web
+    from runnerapp.ui.window import MainWindow
+    st = Store(Database(f"sqlite:///{d / 'u.db'}"))
+    ids = demo.everything(st)
+    ui = ServerThread(create_app(st.db, "", pathlib.Path(__file__).resolve().parents[1] / "runnerapp/web"), "127.0.0.1", 0)
+    ui.start()
+    Web.base = f"http://127.0.0.1:{ui.srv.effective_port}/ui/index.html"
+    cfg = config.load()
+    cfg["theme"] = os.environ.get("RUNNERAPP_TEST_THEME", "light")
+    w = MainWindow(st, cfg)
+    w.app, w.ids = app, ids
+    w.show()
+    yield w
+    w.hide()
+    ui.stop()
+
+
+def pump(w, cond, timeout=20.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        w.app.processEvents()
+        if cond():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def shot(w, name):
+    if SHOTS:
+        t = time.time()
+        pump(w, lambda: time.time() - t > 0.8)
+        w.grab().save(f"{SHOTS}/{name}.png")
+
+
+def web_of(p):
+    t = p.body.currentWidget() if hasattr(p, "body") else getattr(p, "tab", p)
+    return getattr(t, "web", None)
+
+
+def js_eval(w, web, code):
+    out = []
+    web.page().runJavaScript(code, out.append)
+    assert pump(w, lambda: out)
+    return out[0]
+
+
+def test_minden_oldal_es_ful(win):
+    for k, p in win.pages.items():
+        win.show_page(k)
+        for tab in getattr(p, "make", {None: None}):
+            if tab:
+                p.select(tab)
+            web = web_of(p)
+            if web:
+                assert pump(win, lambda: web.page().title() == "kész"), (k, tab)
+                assert js_eval(win, web, "document.querySelectorAll('.card').length") > 0, (k, tab)
+            shot(win, f"{k}_{tab}" if tab else k)
+
+
+def test_hivatkozasok(win):
+    win.show_page("home")
+    win.go(f"run/{win.ids[2]}", win.pages["home"])
+    assert win.current().objectName() == "runs" and win.current().tab.cur == win.ids[2]
+    win.go(f"compare/{win.ids[2]}/{win.ids[5]}", win.pages["runs"].tab)
+    assert win.current().objectName() == "compare" and win.current().a.currentData() == win.ids[2]
+    win.show_page("coach")
+    win.pages["coach"].select("overview")
+    t = win.pages["coach"].body.currentWidget()
+    win.go("period/WEEK", t)
+    assert t.stack[-1][0] == "report" and not t.back.isHidden()
+    t.go_back()
+    assert len(t.stack) == 1
+    win.go("goal/speed", t)
+    assert win.st.snapshot().goal["primary_goal"] == "speed"
+
+
+def test_kattintas_a_webes_nezetben(win):
+    win.show_page("home")
+    web = win.pages["home"].web
+    assert pump(win, lambda: web.page().title() == "kész")
+    js_eval(win, web, "document.querySelector('a[href=\"/go/page/training\"]').click(), 1")
+    assert pump(win, lambda: win.current().objectName() == "training", 5)
+
+
+def test_szerkesztok_mentenek(win):
+    db = win.st.db
+    p = win.pages["training"]
+    p.select("templates")
+    t = p.tab("templates")
+    t.t.item(0, 1).setText("5")
+    rid = t.rows()[0]["id"]
+    assert db.get("template_items", rid)["sets"] == 5
+    t.t.item(0, 1).setText("x")
+    assert db.get("template_items", rid)["sets"] == 5
+    n = len(t.ids)
+    t.copy()
+    assert len(t.ids) == n + 1 and len(t.rows()) > 3
+    first = t.rows()[0]["id"]
+    t.t.selectRow(0)
+    t.shift(1)
+    assert t.rows()[1]["id"] == first
+
+    f = win.pages["food"]
+    f.select("log")
+    t = f.tab("log")
+    t.t.item(0, 2).setText("123,5")
+    assert t.rows()[0]["grams"] == 123.5
+    f.select("foods")
+    t = f.tab("foods")
+    from PySide6.QtCore import Qt
+    i = t.t.item(0, 9)
+    i.setCheckState(Qt.CheckState.Unchecked)
+    assert db.get("foods", i.data(Qt.ItemDataRole.UserRole))["allowed"] == 0
+    f.select("menu")
+    f.tab("menu").generate(1)
+    assert len(f.tab("menu").rows()) > 4
+
+    from runnerapp.core.util import add_days
+    from runnerapp.store import monday
+    p.select("plan")
+    t = p.tab("plan")
+    t.move(7)
+    t.set_day({"date": add_days(monday(), 7)}, "RUN:TEMPO", 6.0)
+    d = win.st.week(add_days(monday(), 7))[0]
+    assert d["type"] == "RUN" and d["edited"] == 1
+
+
+def test_profil_mentes_es_ellenorzes(win):
+    p = win.pages["profile"]
+    p.refresh()
+    p.w["height"].setText("20")
+    p.save()
+    assert win.st.snapshot().profile["height_cm"] == 183
+    p.refresh()
+    assert p.w["height"].text() == "20"  # a nem mentett módosítás megmarad
+    p.w["height"].setText("184,5")
+    p.w["ev_km"].setText("10")
+    p.w["ev_time"].setText("50:00")
+    p.save()
+    s = win.st.snapshot()
+    assert s.profile["height_cm"] == 184.5 and '"time_s"' in s.goal["target_event"]
+
+
+def test_szinkron_frissit_es_a_bezaras_csak_elrejt(win):
+    from runnerapp.db import now_iso
+    win.show_page("runs")
+    n = win.pages["runs"].tab.list.count()
+    row = {**win.st.db.get("runs", win.ids[0]), "id": "uj-futas", "updated_at": now_iso(), "start_time": "2024-05-01T10:00:00.000000Z"}
+    win.setFocus()
+    win.st.db.sync("", {"runs": [row]})
+    assert pump(win, lambda: win.pages["runs"].tab.list.count() == n + 1, 8)
+    win.close()
+    assert not win.isVisible()
+    win.bring_up()
+    assert win.isVisible()
+
+
+def test_hatterfeladat_hibaja_a_felulethez_er(win):
+    from runnerapp.ui.common import background
+    out = []
+    background(lambda: 1 / 0, lambda r, e: out.append(e))
+    assert pump(win, lambda: out) and "zero" in out[0]

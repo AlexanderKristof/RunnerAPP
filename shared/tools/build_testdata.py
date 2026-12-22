@@ -1,0 +1,157 @@
+"""Közös tesztesetek előállítása: python shared/tools/build_testdata.py
+
+A bemenetek szintetikusak és determinisztikusak; az elvárt kimenetet a Python-mag adja, a Kotlin-tesztek
+ezt ellenőrzik. A Python-mag helyességét külön, kézzel számolt értékekkel nézik a desktop/tests tesztjei.
+"""
+import json, math, pathlib, sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "desktop"))
+from runnerapp.core import api, gpx, run  # noqa: E402
+from runnerapp.core.profile import hr_bounds, pace_zones  # noqa: E402
+
+OUT = ROOT / "shared/testdata"
+B = hr_bounds(198)
+B_K = hr_bounds(198, 58)
+
+
+def make(minutes, pace_fn, hr_fn, cad=166, step=5, lat0=47.5, lon0=19.04, radius=600, pause=None, alt=True):
+    """Kör alakú útvonal; pace_fn(perc) mp/km, hr_fn(perc) ütés/perc. Enyhe, ismételhető zajjal."""
+    pts, d, x, seg, t = [], 0.0, 12345, 0, 0.0
+    n = int(minutes * 60 / step)
+    for i in range(n + 1):
+        m = i * step / 60
+        x = (x * 1103515245 + 12345) % 2147483648
+        noise = (x / 2147483648 - 0.5)
+        a = d / radius
+        pts.append({"t": round(t, 1), "lat": round(lat0 + radius * math.sin(a) / 111195 + noise * 6e-6, 6),
+                    "lon": round(lon0 + radius * (1 - math.cos(a)) / (111195 * math.cos(math.radians(lat0))), 6),
+                    "alt": round(110 + 12 * math.sin(a) + noise, 1) if alt else None,
+                    "hr": round(hr_fn(m) + noise * 2) if hr_fn else None, "cad": round(cad + noise * 4) if cad else None, "seg": seg})
+        p = pace_fn(m)
+        d += step / p * 1000 if p else 0
+        t += step
+        if pause and i == pause:
+            seg += 1
+            t += 90
+    return pts
+
+
+RUNS = {
+    "easy_ok": (make(40, lambda m: 415, lambda m: 128 + min(m, 8) + m * 0.05), "EASY"),
+    "easy_too_fast_start": (make(45, lambda m: 365 + m * 1.6, lambda m: 150 + m * 0.45), "EASY"),
+    "tempo": (make(35, lambda m: 400 if m < 8 or m > 29 else 335, lambda m: 135 if m < 8 else 166), "TEMPO"),
+    "interval": (make(38, lambda m: 420 if m < 10 or m > 32 else (290 if int(m) % 4 < 2 else 480), lambda m: 140 if m < 10 else 172 if int(m) % 4 < 2 else 155), "INTERVAL"),
+    "long_drift": (make(80, lambda m: 410 + m * 0.35, lambda m: 134 + m * 0.3, pause=300), "LONG"),
+    "walky": (make(30, lambda m: 430 if int(m) % 5 < 3 else (720 if int(m) % 5 == 3 else 0), lambda m: 148), "EASY"),
+    "no_hr": (make(25, lambda m: 380 - m * 1.2, None, cad=None, alt=False), "EASY"),
+}
+
+
+def cases():
+    P = {k: run.pack(v) for k, (v, _) in RUNS.items()}
+    M = {k: run.analyze(v, B, 90) for k, (v, _) in RUNS.items()}
+    yield "targets", "user", dict(sex="M", age=22, weight_kg=90, height_cm=183, weekly_sessions=3, primary_goal="fat_loss")
+    yield "targets", "female_muscle", dict(sex="F", age=31, weight_kg=61.5, height_cm=168, weekly_sessions=5, primary_goal="muscle")
+    yield "targets", "lean_no_deficit", dict(sex="F", age=25, weight_kg=52, height_cm=168, weekly_sessions=4, primary_goal="fat_loss")
+    yield "hr_bounds", "max_only", dict(max_hr=198)
+    yield "hr_bounds", "karvonen", dict(max_hr=198, resting_hr=58)
+    yield "pace_zones", "hard_5k", dict(distance_m=5000, duration_s=1650, avg_hr=184, max_hr=198)
+    yield "pace_zones", "easy_run", dict(distance_m=6000, duration_s=2460, avg_hr=145, max_hr=198, resting_hr=58)
+    for k in RUNS:
+        yield "analyze", k, dict(points=P[k], bounds=B, weight_kg=90)
+    yield "analyze", "karvonen_steps", dict(points=P["easy_ok"], bounds=B_K, weight_kg=72.5, steps=6700)
+    yield "predict", "mixed", dict(efforts={"400": 98, "1000": 285.4, "3000": 930, "5000": 1610.2})
+    yield "predict", "only_1k", dict(efforts={"400": 98, "1000": 285.4})
+    yield "same_route", "same", dict(a=P["easy_ok"], b=run.pack(make(39.5, lambda m: 412, None)))
+    yield "same_route", "other_place", dict(a=P["easy_ok"], b=run.pack(make(40, lambda m: 415, None, lat0=47.52)))
+    yield "z2_trend", "improving", dict(today="2026-06-28", runs=[dict(date=f"2026-0{5 + (i * 6) // 31}-{(i * 6) % 30 + 1:02d}", z2_pace=430 - i * 3) for i in range(9)])
+    yield "load", "zones", dict(metrics=dict(zones_s=[600, 1500, 300, 0, 0], duration_s=2400), type="EASY")
+    yield "load", "no_hr", dict(metrics=dict(zones_s=None, duration_s=2400), type="TEMPO")
+    slim = lambda m: {k: m[k] for k in ("distance_m", "duration_s", "avg_pace", "avg_hr", "avg_cadence", "stride_m", "z2_pace", "efficiency", "decoupling")}
+    base = slim(M["easy_ok"])
+    hist = [dict(id=f"r{i}", date=f"2026-06-{2 + i * 3:02d}", type="EASY" if i % 3 else "LONG",
+                 metrics={**base, "distance_m": 5000 + i * 300, "z2_pace": 432 - i, "avg_cadence": 160 + i % 2, "efficiency": round(base["efficiency"] * (0.97 + i * 0.002), 4)}) for i in range(8)]
+    loads = [dict(date=f"2026-06-{d:02d}", load=60 + d % 5 * 10) for d in range(1, 27, 2)]
+    ctx = dict(date="2026-06-26", bounds=B, max_hr=198, history=hist, records={"1000": 330.0, "5000": 2070.0}, loads=loads, goal="fat_loss", unwell=False)
+    for k, (_, t) in RUNS.items():
+        yield "run_report", k, {**ctx, "type": t, "points": P[k]}
+    yield "run_report", "high_hr", {**ctx, "type": "EASY", "points": run.pack(make(35, lambda m: 425, lambda m: 163))}
+    yield "run_report", "first_run_unwell", {**ctx, "type": "EASY", "points": P["easy_ok"], "history": [], "records": {}, "loads": loads[-1:], "unwell": True}
+    yield "run_report", "speed_goal_overload", {**ctx, "type": "EASY", "points": P["easy_ok"], "goal": "speed", "loads": loads + [dict(date="2026-06-25", load=300)]}
+    yield "acwr", "normal", dict(loads=loads, today="2026-06-26")
+    yield "acwr", "too_short", dict(loads=loads[-3:], today="2026-06-26")
+    runs = [dict(id=str(i), date=f"2026-06-{d:02d}", type="EASY", distance_m=km * 1000, avg_cadence=155 + i, avg_hr=140, z2_pace=430 - 4 * i) for i, (d, km) in enumerate([(1, 4), (6, 5), (12, 6), (14, 5), (21, 8), (24, 7), (25, 6)])]
+    daily = [dict(date=f"2026-06-{d:02d}", weight_kg=91 - d * 0.06, resting_hr=57 if d < 25 else 66, sleep_min=370 + d, bloat_1_5=4, unwell=0) for d in range(1, 27)]
+    wo = [dict(date=f"2026-06-{d:02d}", sets=20, volume_kg=2500.5 + d) for d in (9, 16, 22, 23, 26)]
+    adv = dict(today="2026-06-26", runs=runs, workouts=wo, daily=daily, loads=loads + [dict(date="2026-06-26", load=250)], log=[])
+    yield "daily_advice", "many", adv
+    yield "daily_advice", "not_repeated", {**adv, "log": [dict(date="2026-06-24", rule_id="A_KM_JUMP"), dict(date="2026-06-10", rule_id="A_CADENCE")]}
+    yield "daily_advice", "quiet", dict(today="2026-06-26", runs=[], workouts=[], daily=[], loads=[], log=[])
+    pr = [dict(date=r["date"], type="EASY", distance_m=r["distance_m"], duration_s=r["distance_m"] * 0.41, zones_s=[300.0, 900.0, 800.0, 200.0, 0.0]) for r in runs]
+    food = [dict(date=f"2026-06-{d:02d}", kcal=2150 + d * 5, protein=130 + d % 4) for d in range(20, 27)]
+    goal = dict(primary_goal="fat_loss", kcal_train=2300, kcal_rest=2100, protein_g=175)
+    rep = dict(date="2026-06-26", days=7, runs=pr, workouts=wo, loads=loads, daily=daily, food=food, goal=goal)
+    yield "period_report", "week", rep
+    yield "period_report", "month", {**rep, "days": 30}
+    yield "period_report", "empty", dict(date="2026-06-26", days=7, runs=[], workouts=[], loads=[], daily=[], food=[], goal=goal)
+    st = lambda *r, w=None: [dict(reps=x, weight_kg=w, duration_s=None, distance_m=None, rir=2) for x in r]
+    item = lambda s, a, b: dict(sets=s, rep_min=a, rep_max=b)
+    ex = [dict(id="sq", name="Goblet guggolás", primary=["quads", "glutes"], secondary=["hamstrings", "abs"], pattern="squat", measure="weight", item=item(3, 15, 20), sets=st(20, 20, 20, w=12.0), history=[st(16, 15, 15, w=12.0), st(18, 17, 16, w=12.0)]),
+          dict(id="pu", name="Húzódzkodás", primary=["lats"], secondary=["biceps"], pattern="v_pull", measure="reps", item=item(3, 3, 10), sets=st(5, 4, 3), history=[st(6, 5, 4), st(5, 5, 4), st(5, 4, 4)]),
+          dict(id="ps", name="Fekvőtámasz", primary=["chest"], secondary=["triceps", "front_delts"], pattern="h_push", measure="reps", item=item(3, 8, 25), sets=st(22, 20, 18), history=[]),
+          dict(id="pl", name="Plank", primary=["abs"], secondary=[], pattern="core", measure="time", item=item(2, 40, 60), sets=[dict(reps=None, weight_kg=None, duration_s=60, distance_m=None, rir=1)] * 2, history=[[dict(reps=None, weight_kg=None, duration_s=50, distance_m=None, rir=1)] * 2])]
+    recent = [dict(pattern="h_push", primary=["chest"], sets=9), dict(pattern="v_pull", primary=["lats"], sets=3), dict(pattern="squat", primary=["quads", "glutes"], sets=10), dict(pattern="hinge", primary=["hamstrings"], sets=2)]
+    yield "workout_report", "mixed", dict(exercises=ex, recent=recent, max_weight=12.0)
+    yield "workout_report", "no_limit", dict(exercises=ex[:1], recent=[])
+    for n, (it, last, me, mw) in {"start": (item(3, 8, 12), [], "weight", None), "up": (item(2, 8, 12), st(12, 12, w=20.0), "weight", None), "down": (item(2, 8, 12), st(6, 5, w=22.5), "weight", None),
+                                  "bw_top": (item(3, 5, 10), st(10, 10, 10), "reps", None), "bw_low": (item(3, 5, 10), st(3, 2, 2), "reps", None), "mid": (item(3, 8, 12), st(11, 10, 9, w=12.0), "weight", 12.0)}.items():
+        yield "progression", n, dict(item=it, last=last, measure=me, max_weight=mw)
+    zones = pace_zones(1700)
+    tpl = {c: f"id-{c}" for c in ("A", "B", "UPPER", "LOWER", "PUSH", "PULL", "LEGS")}
+    H = dict(weeks_km=[12.0, 13.5, 14.0, 15.0], last_run_km=5, longest_km=7.5, completion=1.0, easy_too_hard=False, improving=True, unwell=False, acwr=1.05, week_index=1)
+    g0 = dict(week_start="2026-06-29", mode="BOTH", goal="fat_loss", available_days=[1, 2, 3, 4, 6], minutes=60, zones=zones, bounds=B, templates=tpl, history=H, edited=[])
+    yield "generate_plan", "fat_loss", g0
+    yield "generate_plan", "speed_run_only", {**g0, "mode": "RUN", "goal": "speed", "available_days": [1, 2, 4, 6, 7], "history": {**H, "week_index": 2}}
+    yield "generate_plan", "strength_only", {**g0, "mode": "STRENGTH", "goal": "muscle", "available_days": [1, 2, 3, 4, 5, 6, 7]}
+    yield "generate_plan", "beginner", {**g0, "goal": "endurance", "history": {**H, "weeks_km": [0, 0, 0, 0], "longest_km": 0, "last_run_km": 3, "week_index": 0, "improving": False}}
+    yield "generate_plan", "unwell", {**g0, "goal": "race", "history": {**H, "unwell": True}}
+    yield "generate_plan", "sport_edited", {**g0, "goal": "sport", "history": {**H, "week_index": 4, "improving": False, "easy_too_hard": False}, "edited": [dict(date="2026-06-30", type="REST")]}
+    yield "generate_plan", "cutback", {**g0, "goal": "endurance", "history": {**H, "week_index": 3}}
+    week = api.call("generate_plan", g0)["days"]
+    yield "reschedule", "moves", dict(days=week, today="2026-07-02", done=["2026-06-30"], available=[1, 2, 3, 4, 5, 6, 7])
+    yield "reschedule", "drops", dict(days=week, today="2026-07-05", done=[], available=[1, 2, 3, 4, 6])
+    keep = ("id", "name", "category", "kcal_100g", "protein_100g", "carbs_100g", "fat_100g", "fiber_100g", "salt_100g", "portion_label", "favorite", "allowed")
+    foods = [{k: f[k] for k in keep} for f in json.loads((ROOT / "shared/seed/foods.json").read_text("utf-8"))["foods"]]
+    by = {f["name"]: f for f in foods}
+    items = [dict(food=by[n], grams=g) for n, g in (("Csirkemell filé, nyers", 200.0), ("Fehér rizs, nyers", 80.0), ("Brokkoli", 150.0), ("Olívaolaj", 10.0))]
+    yield "food_total", "e1", dict(items=items)
+    yield "recipe", "e1", dict(items=items)
+    yield "shopping", "twice", dict(items=items + items[:2])
+    names = ("Csirkemell filé, nyers", "Tonhal sós lében, lecsöpögtetve", "Pulykamell filé, nyers", "Tojás, egész", "Skyr natúr", "Túró, zsírszegény", "Cottage cheese light", "Fehér rizs, nyers", "Burgonya, nyers", "Bulgur, nyers",
+             "Pirítós (toast) kenyér", "Zabpehely", "Paradicsom", "Brokkoli", "Paprika, TV", "Banán", "Alma", "Olívaolaj", "Mandula", "Gulyásleves")
+    some = [by[n] for n in names]
+    for sd in (1, 2, 20261222):
+        yield "generate_day", f"seed{sd}", dict(foods=some, kcal=2200, protein=175, seed=sd)
+    yield "generate_day", "fixed", dict(foods=some, kcal=2300, protein=170, seed=5, fixed=[dict(slot="lunch", food_id=by["Pulykamell filé, nyers"]["id"])])
+    yield "generate_day", "impossible", dict(foods=some[:3], kcal=2300, protein=170, seed=5)
+    yield "gpx_parse", "roundtrip", dict(text=gpx.export("2026-06-26T06:00:00.000000Z", RUNS["long_drift"][0][295:310], "Teszt & futás"))
+    yield "gpx_parse", "tcx", dict(text="""<?xml version="1.0"?><TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities><Activity Sport="Running"><Lap><Track>
+<Trackpoint><Time>2026-06-26T06:00:00Z</Time><Position><LatitudeDegrees>47.5</LatitudeDegrees><LongitudeDegrees>19.04</LongitudeDegrees></Position><AltitudeMeters>110.5</AltitudeMeters><HeartRateBpm><Value>131</Value></HeartRateBpm><Cadence>82</Cadence></Trackpoint>
+<Trackpoint><Time>2026-06-26T06:00:05Z</Time><Position><LatitudeDegrees>47.5001</LatitudeDegrees><LongitudeDegrees>19.0401</LongitudeDegrees></Position><HeartRateBpm><Value>133</Value></HeartRateBpm></Trackpoint>
+</Track></Lap></Activity></Activities></TrainingCenterDatabase>""")
+
+
+def main():
+    OUT.mkdir(exist_ok=True)
+    by_fn = {}
+    for fn, name, inp in cases():
+        inp = json.loads(json.dumps(inp))
+        by_fn.setdefault(fn, []).append({"name": name, "input": inp, "expected": json.loads(json.dumps(api.call(fn, inp)))})
+    for fn, cs in by_fn.items():
+        (OUT / f"{fn}.json").write_text("[\n" + ",\n".join(json.dumps(c, ensure_ascii=False) for c in cs) + "\n]\n", "utf-8")
+    print(sum(map(len, by_fn.values())), "eset,", len(by_fn), "függvény")
+
+
+if __name__ == "__main__":
+    main()

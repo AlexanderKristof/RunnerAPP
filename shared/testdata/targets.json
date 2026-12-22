@@ -1,0 +1,5 @@
+[
+{"name": "user", "input": {"sex": "M", "age": 22, "weight_kg": 90, "height_cm": 183, "weekly_sessions": 3, "primary_goal": "fat_loss"}, "expected": {"bmr": 1939, "tdee": 2714, "kcal_train": 2300, "kcal_rest": 2100, "protein_g": 175, "fat_g": 70, "carbs_g": 220}},
+{"name": "female_muscle", "input": {"sex": "F", "age": 31, "weight_kg": 61.5, "height_cm": 168, "weekly_sessions": 5, "primary_goal": "muscle"}, "expected": {"bmr": 1349, "tdee": 2024, "kcal_train": 2300, "kcal_rest": 2100, "protein_g": 115, "fat_g": 50, "carbs_g": 325}},
+{"name": "lean_no_deficit", "input": {"sex": "F", "age": 25, "weight_kg": 52, "height_cm": 168, "weekly_sessions": 4, "primary_goal": "fat_loss"}, "expected": {"bmr": 1284, "tdee": 1926, "kcal_train": 2000, "kcal_rest": 1800, "protein_g": 100, "fat_g": 40, "carbs_g": 285}}
+]

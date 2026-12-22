@@ -1,0 +1,4 @@
+[
+{"name": "hard_5k", "input": {"distance_m": 5000, "duration_s": 1650, "avg_hr": 184, "max_hr": 198}, "expected": {"recovery": [462, 512], "easy": [413, 462], "long": [422, 469], "tempo": [350, 370], "interval": [317, 333], "rep": [297, 314]}},
+{"name": "easy_run", "input": {"distance_m": 6000, "duration_s": 2460, "avg_hr": 145, "max_hr": 198, "resting_hr": 58}, "expected": {"recovery": [425, 471], "easy": [380, 425], "long": [389, 431], "tempo": [322, 340], "interval": [292, 307], "rep": [273, 289]}}
+]

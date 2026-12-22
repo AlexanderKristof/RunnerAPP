@@ -1,0 +1,4 @@
+[
+{"name": "normal", "input": {"loads": [{"date": "2026-06-01", "load": 70}, {"date": "2026-06-03", "load": 90}, {"date": "2026-06-05", "load": 60}, {"date": "2026-06-07", "load": 80}, {"date": "2026-06-09", "load": 100}, {"date": "2026-06-11", "load": 70}, {"date": "2026-06-13", "load": 90}, {"date": "2026-06-15", "load": 60}, {"date": "2026-06-17", "load": 80}, {"date": "2026-06-19", "load": 100}, {"date": "2026-06-21", "load": 70}, {"date": "2026-06-23", "load": 90}, {"date": "2026-06-25", "load": 60}], "today": "2026-06-26"}, "expected": {"acute": 220.0, "chronic": 255.0, "ratio": 0.86}},
+{"name": "too_short", "input": {"loads": [{"date": "2026-06-21", "load": 70}, {"date": "2026-06-23", "load": 90}, {"date": "2026-06-25", "load": 60}], "today": "2026-06-26"}, "expected": {"acute": 220.0, "chronic": 55.0, "ratio": null}}
+]

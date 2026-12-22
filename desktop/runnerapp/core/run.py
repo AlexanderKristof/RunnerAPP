@@ -1,0 +1,283 @@
+"""Futás elemzése pontokból.
+
+Pont: {"t": mp a rajttól, "lat", "lon", "alt"?, "hr"?, "cad"?, "seg"?}. A `seg` szünet után nő:
+két különböző szegmens közti időt és távot nem számoljuk.
+"""
+import base64
+import gzip
+import json
+import math
+
+from .profile import riegel, zone_of
+from .util import mean, rnd, slope
+
+STAND_MS = 0.5
+WALK_MS = 1000 / 540  # 9:00/km-nél lassabb = séta
+EFFORTS = (400, 1000, 3000, 5000, 10000)
+COLS = ("t", "lat", "lon", "alt", "hr", "cad", "seg")
+
+
+def pack(points):
+    """Pontok -> base64(gzip(oszlopos JSON)) – ez megy a run_points.data mezőbe."""
+    d = {"v": 1, **{c: [p.get(c) for p in points] for c in COLS}}
+    return base64.b64encode(gzip.compress(json.dumps(d, separators=(",", ":")).encode(), mtime=0)).decode()
+
+
+def unpack(data):
+    d = json.loads(gzip.decompress(base64.b64decode(data)))
+    cols = [c for c in COLS if c in d]
+    return [dict(zip(cols, v)) for v in zip(*[d[c] for c in cols])]
+
+
+def haversine(la1, lo1, la2, lo2):
+    r = math.pi / 180
+    a = math.sin((la2 - la1) * r / 2) ** 2 + math.cos(la1 * r) * math.cos(la2 * r) * math.sin((lo2 - lo1) * r / 2) ** 2
+    return 2 * 6371000 * math.asin(min(1.0, math.sqrt(a)))
+
+
+def series(points):
+    """Aktív idő és megtett táv minden pontnál, plusz ±10 mp-es ablakkal simított sebesség."""
+    at, d = [0.0], [0.0]
+    for a, b in zip(points, points[1:]):
+        same = (a.get("seg") or 0) == (b.get("seg") or 0)
+        at.append(at[-1] + (max(0.0, b["t"] - a["t"]) if same else 0.0))
+        d.append(d[-1] + (haversine(a["lat"], a["lon"], b["lat"], b["lon"]) if same else 0.0))
+    v, lo, hi, n = [], 0, 0, len(points)
+    for i in range(n):
+        while at[i] - at[lo] > 10:
+            lo += 1
+        while hi + 1 < n and at[hi + 1] - at[i] <= 10:
+            hi += 1
+        span = at[hi] - at[lo]
+        v.append((d[hi] - d[lo]) / span if span > 0 else 0.0)
+    return at, d, v
+
+
+def _interp(xs, ys, x, i=1):
+    """ys értéke x-nél a növekvő xs mentén; i: innen keres."""
+    i = max(1, i)
+    while i < len(xs) - 1 and xs[i] < x:
+        i += 1
+    span = xs[i] - xs[i - 1]
+    f = (x - xs[i - 1]) / span if span > 0 else 0.0
+    return ys[i - 1] + f * (ys[i] - ys[i - 1]), i
+
+
+def _avg(points, at, key, t0, t1):
+    """Idővel súlyozott átlag a [t0, t1] aktív időszakban."""
+    s = w = 0.0
+    for i in range(1, len(points)):
+        x = points[i].get(key)
+        if x and at[i] > t0 and at[i - 1] < t1:
+            q = min(at[i], t1) - max(at[i - 1], t0)
+            s += x * q
+            w += q
+    return s / w if w > 0 else None
+
+
+def splits(points, at, d):
+    out, total, i, t0, k = [], d[-1], 1, 0.0, 0
+    while k * 1000 < total:
+        end = min((k + 1) * 1000.0, total)
+        if end - k * 1000 < 50 and k > 0:
+            break
+        t1, i = _interp(d, at, end, i)
+        out.append({"km": k + 1, "distance_m": rnd(end - k * 1000, 1), "duration_s": rnd(t1 - t0, 1),
+                    "avg_hr": rnd(_avg(points, at, "hr", t0, t1), 1), "avg_cadence": rnd(_avg(points, at, "cad", t0, t1), 1)})
+        t0 = t1
+        k += 1
+    return out
+
+
+def split_pace(s):
+    return s["duration_s"] / s["distance_m"] * 1000
+
+
+def best_effort(at, d, dist):
+    """A leggyorsabb `dist` méteres szakasz ideje, vagy None."""
+    if d[-1] < dist:
+        return None
+    best, j = None, 1
+    for i in range(len(d)):
+        if d[i] + dist > d[-1]:
+            break
+        t, j = _interp(d, at, d[i] + dist, j)
+        if best is None or t - at[i] < best:
+            best = t - at[i]
+    return best
+
+
+def elevation_gain(points):
+    alts = [p["alt"] for p in points if p.get("alt") is not None]
+    if len(alts) < 2:
+        return None
+    n, pre = len(alts), [0.0]
+    for a in alts:
+        pre.append(pre[-1] + a)
+    sm = [(pre[min(n, i + 8)] - pre[max(0, i - 7)]) / (min(n, i + 8) - max(0, i - 7)) for i in range(n)]
+    gain, ref = 0.0, sm[0]
+    for a in sm:  # 2 m-es hiszterézis a GPS-magasság zaja ellen
+        if a > ref + 2:
+            gain += a - ref
+            ref = a
+        elif a < ref - 2:
+            ref = a
+    return gain
+
+
+def segments(at, d, v):
+    """Futás / séta / állás szakaszok; a 10 mp-nél rövidebbek az előzőbe olvadnak."""
+    out = []
+    for i in range(1, len(at)):
+        if at[i] <= at[i - 1]:
+            continue
+        kind = "stand" if v[i] < STAND_MS else "walk" if v[i] < WALK_MS else "run"
+        if out and out[-1]["kind"] == kind:
+            out[-1]["end_s"], out[-1]["d1"] = at[i], d[i]
+        else:
+            out.append({"kind": kind, "start_s": at[i - 1], "end_s": at[i], "d0": d[i - 1], "d1": d[i]})
+    merged = []
+    for s in out:
+        if merged and (s["end_s"] - s["start_s"] < 10 or merged[-1]["kind"] == s["kind"]):
+            merged[-1]["end_s"], merged[-1]["d1"] = s["end_s"], s["d1"]
+        else:
+            merged.append(dict(s))
+    return [{"kind": s["kind"], "start_s": rnd(s["start_s"], 1), "end_s": rnd(s["end_s"], 1),
+             "distance_m": rnd(s["d1"] - s["d0"], 1)} for s in merged]
+
+
+def analyze(points, bounds, weight_kg=75.0, steps=None):
+    """Minden mutató egy futásról. bounds: a hat pulzuszóna-határ."""
+    if len(points) < 2:
+        return None
+    at, d, v = series(points)
+    dist, dur = d[-1], at[-1]
+    if dur <= 0 or dist < 10:
+        return None
+    n = len(points)
+    moving = walk = stand = z2_t = z2_d = 0.0
+    zones = [0.0] * 5
+    for i in range(1, n):
+        q = at[i] - at[i - 1]
+        if v[i] >= STAND_MS:
+            moving += q
+            if v[i] < WALK_MS:
+                walk += q
+        else:
+            stand += q
+        hr = points[i].get("hr")
+        if hr:
+            z = zone_of(hr, bounds)
+            zones[z - 1] += q
+            if z == 2 and at[i] > 300 and v[i] >= WALK_MS:
+                z2_t += q
+                z2_d += d[i] - d[i - 1]
+    hrs = [p["hr"] for p in points if p.get("hr")]
+    avg_hr, avg_cad = _avg(points, at, "hr", 0, dur), _avg(points, at, "cad", 0, dur)
+    n_steps = steps or (avg_cad * moving / 60 if avg_cad else None)
+    decoupling = None
+    if hrs and dur >= 1200:
+        half = dur / 2
+        dh, _ = _interp(at, d, half)
+        h1, h2 = _avg(points, at, "hr", 0, half), _avg(points, at, "hr", half, dur)
+        if h1 and h2:
+            e1, e2 = dh / half / h1, (dist - dh) / (dur - half) / h2
+            decoupling = (e1 - e2) / e1 * 100 if e1 > 0 else None
+    sp = splits(points, at, d)
+    full = [s for s in sp if s["distance_m"] >= 999]
+    fast = min(full, key=lambda s: (s["duration_s"], s["km"]), default=None)
+    slow = max(full, key=lambda s: (s["duration_s"], -s["km"]), default=None)
+    be = {str(e): rnd(best_effort(at, d, e), 1) for e in EFFORTS if d[-1] >= e}
+    return {
+        "distance_m": rnd(dist, 1), "duration_s": rnd(dur, 1), "moving_time_s": rnd(moving, 1),
+        "avg_pace": rnd(dur / dist * 1000, 1), "avg_hr": rnd(avg_hr, 1), "max_hr": max(hrs) if hrs else None,
+        "avg_cadence": rnd(avg_cad, 1), "stride_m": rnd(dist / n_steps, 3) if n_steps else None,
+        "elevation_gain_m": rnd(elevation_gain(points), 1), "kcal": rnd(1.036 * weight_kg * dist / 1000),
+        "zones_s": [rnd(z, 1) for z in zones] if hrs else None,
+        "decoupling": rnd(decoupling, 2), "z2_pace": rnd(z2_t / z2_d * 1000, 1) if z2_t >= 300 and z2_d > 0 else None,
+        "efficiency": rnd(dist / dur * 60 / avg_hr, 4) if avg_hr else None,  # m/perc szívverésenként
+        "walk_s": rnd(walk, 1), "stand_s": rnd(stand, 1), "splits": sp, "best_efforts": be,
+        "fastest_km": fast["km"] if fast else None, "slowest_km": slow["km"] if slow else None,
+        "segments": segments(at, d, v),
+    }
+
+
+def summary_only(run, bounds=None):
+    """Mutatók pont nélküli (kézi, vagy útvonal nélkül importált) futáshoz."""
+    dist, dur = run["distance_m"], run["duration_s"]
+    return {"distance_m": dist, "duration_s": dur, "moving_time_s": run.get("moving_time_s") or dur,
+            "avg_pace": rnd(dur / dist * 1000, 1), "avg_hr": run.get("avg_hr"), "max_hr": run.get("max_hr"),
+            "avg_cadence": run.get("avg_cadence"), "stride_m": rnd(dist / run["steps"], 3) if run.get("steps") else None,
+            "elevation_gain_m": run.get("elevation_gain_m"), "kcal": run.get("kcal"), "zones_s": None, "decoupling": None, "z2_pace": None,
+            "efficiency": rnd(dist / dur * 60 / run["avg_hr"], 4) if run.get("avg_hr") else None, "walk_s": 0.0, "stand_s": 0.0,
+            "splits": [], "best_efforts": {}, "fastest_km": None, "slowest_km": None, "segments": []}
+
+
+def pace_at_hr(avg_pace, avg_hr, hr, resting_hr=None):
+    """Várható tempó egy másik pulzuson: a sebesség a pulzustartalékkal arányos."""
+    rest = resting_hr or 60
+    return avg_pace * max(1.0, avg_hr - rest) / max(1.0, hr - rest)
+
+
+def predict(efforts):
+    """Becsült versenyidők a legjobb szakaszokból: {táv: mp}. A 3 km feletti szakasz az irányadó."""
+    e = {int(k): v for k, v in efforts.items()}
+    base = {k: v for k, v in e.items() if k >= 3000} or {k: v for k, v in e.items() if k == 1000}
+    if not base:
+        return {}
+    out = {str(t): rnd(min(riegel(v, k, t) for k, v in base.items())) for t in (1000, 5000, 10000, 21097)}
+    if 1000 in e:
+        out["1000"] = rnd(min(out["1000"], e[1000]))
+    return out
+
+
+def records(runs):
+    """runs: [{id, start_time, metrics}] -> rekordok távonként és a leghosszabb futás."""
+    out = {}
+    for r in runs:
+        m = r["metrics"]
+        for k, v in m["best_efforts"].items():
+            if k not in out or v < out[k]["value"]:
+                out[k] = {"value": v, "run_id": r["id"], "date": r["start_time"][:10]}
+        if "longest" not in out or m["distance_m"] > out["longest"]["value"]:
+            out["longest"] = {"value": m["distance_m"], "run_id": r["id"], "date": r["start_time"][:10]}
+    return out
+
+
+def z2_trend(runs, today, weeks=8):
+    """Z2-tempó változása mp/km hetente (negatív = gyorsulsz). runs: [{date, z2_pace}]"""
+    from .util import days_between
+    pts = [(days_between(r["date"], today), r["z2_pace"]) for r in runs if r.get("z2_pace")]
+    pts = [(-a / 7, p) for a, p in pts if 0 <= a <= weeks * 7]
+    if len(pts) < 3:
+        return None
+    return rnd(slope([x for x, _ in pts], [y for _, y in pts]), 2)
+
+
+def resample(points, n=50):
+    _, d, _ = series(points)
+    out, i = [], 1
+    for k in range(n):
+        x = d[-1] * k / (n - 1)
+        la, i = _interp(d, [p["lat"] for p in points], x, i)
+        lo, _ = _interp(d, [p["lon"] for p in points], x, i)
+        out.append((la, lo))
+    return out, d[-1]
+
+
+def same_route(a, b):
+    """Azonos útvonal: hossz ±10%, és a megfelelő pontok átlagosan 60 m-en belül."""
+    if len(a) < 2 or len(b) < 2:
+        return False
+    (pa, da), (pb, db_) = resample(a), resample(b)
+    if min(da, db_) <= 0 or abs(da - db_) > 0.1 * max(da, db_):
+        return False
+    return mean([haversine(x[0], x[1], y[0], y[1]) for x, y in zip(pa, pb)]) <= 60
+
+
+def load(metrics, run_type):
+    """Edzésterhelés: perc × zónaszám; pulzus nélkül a típus szerinti becslés."""
+    if metrics.get("zones_s"):
+        return rnd(sum(z / 60 * (i + 1) for i, z in enumerate(metrics["zones_s"])), 1)
+    f = {"EASY": 2, "LONG": 2.3, "TEMPO": 3.5, "INTERVAL": 3.5, "RACE": 4.2}.get(run_type, 2.5)
+    return rnd(metrics["duration_s"] / 60 * f, 1)

@@ -1,0 +1,4 @@
+[
+{"name": "max_only", "input": {"max_hr": 198}, "expected": [105, 125, 145, 162, 180, 198]},
+{"name": "karvonen", "input": {"max_hr": 198, "resting_hr": 58}, "expected": [128, 142, 156, 170, 184, 198]}
+]

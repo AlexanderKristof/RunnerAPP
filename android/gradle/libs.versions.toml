@@ -1,0 +1,42 @@
+[versions]
+agp = "9.5.3"
+kotlin = "2.4.21"
+ksp = "2.3.16"
+composeBom = "2026.12.00"
+room = "2.8.5"
+serialization = "1.13.0"
+
+[libraries]
+serialization = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
+compose-ui = { module = "androidx.compose.ui:ui" }
+compose-material3 = { module = "androidx.compose.material3:material3" }
+compose-icons = { module = "androidx.compose.material:material-icons-extended" }
+compose-test = { module = "androidx.compose.ui:ui-test-junit4" }
+compose-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
+core-ktx = "androidx.core:core-ktx:1.20.0"
+activity-compose = "androidx.activity:activity-compose:1.13.1"
+navigation-compose = "androidx.navigation:navigation-compose:2.10.2"
+lifecycle-compose = "androidx.lifecycle:lifecycle-runtime-compose:2.11.1"
+room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
+room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
+room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+work = "androidx.work:work-runtime-ktx:2.12.0"
+health-connect = "androidx.health.connect:connect-client:1.1.0"
+play-location = "com.google.android.gms:play-services-location:21.4.0"
+code-scanner = "com.google.android.gms:play-services-code-scanner:16.1.0"
+maplibre = "org.maplibre.gl:android-sdk:13.8.1"
+retrofit = "com.squareup.retrofit2:retrofit:3.0.0"
+retrofit-serialization = "com.squareup.retrofit2:converter-kotlinx-serialization:3.0.0"
+junit = "junit:junit:4.13.2"
+robolectric = "org.robolectric:robolectric:4.18.1"
+roborazzi = "io.github.takahirom.roborazzi:roborazzi:1.82.0"
+roborazzi-compose = "io.github.takahirom.roborazzi:roborazzi-compose:1.82.0"
+mockwebserver = "com.squareup.okhttp3:mockwebserver:4.12.0"
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }

@@ -12,7 +12,7 @@ from qfluentwidgets import (Action, FluentIcon as I, FluentWindow, InfoBar, Info
 from .. import config, update, views
 from ..core.util import num
 from ..store import Store, local_date, today
-from .common import Form, Page, Tabs, WebPage, WebTab, background, combo, confirm, dbl, info, line
+from .common import Form, Page, Tabs, WebPage, WebTab, background, combo, confirm, dbl, info, line, settle
 from .custom import CustomPage
 from .food import FoodPage
 from .profile import ProfilePage, SettingsPage
@@ -152,6 +152,9 @@ class Bus(QObject):
 
 
 class MainWindow(FluentWindow):
+    def setMicaEffectEnabled(self, isEnabled):
+        """Az áttetsző Windows 11-háttér helyett mindig tömör színt rajzolunk: sötét rendszeren a világos téma alatt fekete maradna."""
+
     def __init__(self, st: Store, cfg: dict, server_error=""):
         super().__init__()
         self.st, self.cfg, self.server_error, self.last_sync, self.told = st, cfg, server_error, "", False
@@ -213,7 +216,7 @@ class MainWindow(FluentWindow):
         x = PushButton("Frissítés most", b)
         x.clicked.connect(lambda: (b.close(), self.run_update()))
         b.addWidget(x)
-        b.show()  # csak a gombbal együtt mérve kerül jó helyre
+        settle(b).show()  # csak a gombbal együtt mérve kerül jó helyre
 
     def run_update(self):
         if self.busy or not self.new:

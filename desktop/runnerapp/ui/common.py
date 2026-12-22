@@ -1,12 +1,12 @@
 """Közös felületelemek: webes nézet, táblázat, ablakok, háttérfeladat."""
 import json
 
-from PySide6.QtCore import QLocale, QObject, QPoint, QRect, QRunnable, QSize, Qt, QThreadPool, QUrl, Signal
+from PySide6.QtCore import QLocale, QObject, QPoint, QRect, QRunnable, QSize, Qt, QThreadPool, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWebEngineCore import QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QAbstractItemView, QGridLayout, QHBoxLayout, QHeaderView, QLayout, QSplitter, QTableWidgetItem, QVBoxLayout, QWidget, QWidgetItem
-from qfluentwidgets import (BodyLabel, CaptionLabel, ComboBox, CompactDoubleSpinBox, FluentIcon, InfoBar, InfoBarPosition, LineEdit, ListWidget, MessageBox, MessageBoxBase, PrimaryPushButton, PushButton, SearchLineEdit,
+from qfluentwidgets import (BodyLabel, CaptionLabel, ComboBox, CompactDoubleSpinBox, FluentIcon, InfoBar, InfoBarManager, InfoBarPosition, LineEdit, ListWidget, MessageBox, MessageBoxBase, PrimaryPushButton, PushButton, SearchLineEdit,
                             SegmentedWidget, SubtitleLabel, TableWidget, TitleLabel, TransparentToolButton, isDarkTheme)
 from PySide6.QtWidgets import QStackedWidget
 
@@ -34,7 +34,18 @@ def seconds(s: str):
 
 def info(w, text, ok=True):
     f = InfoBar.success if ok else InfoBar.error
-    f("", text, duration=3500 if ok else 7000, position=InfoBarPosition.BOTTOM_RIGHT, parent=w.window())
+    settle(f("", text, duration=3500 if ok else 7000, position=InfoBarPosition.BOTTOM_RIGHT, parent=w.window()))
+
+
+def settle(bar):
+    """Ha egy másik értesítés épp eltűnik, a könyvtár animációja az ablakon kívül hagyhatja az újat: a végén a helyére tesszük."""
+    def place():
+        m = InfoBarManager.make(bar.position)
+        if bar in m.infoBars.get(bar.parent(), []):
+            bar.move(m._pos(bar))
+    for ms in (450, 900):
+        QTimer.singleShot(ms, bar, place)
+    return bar
 
 
 def confirm(w, title, text, yes="Törlés") -> bool:

@@ -26,7 +26,7 @@ A telefon a PC nélkül is teljesen használható. A PC-re akkor van szükség, 
 
 ### 1. Android-app
 
-1. A GitHubon: **Actions → Android APK → a legutóbbi zöld futás → Artifacts → RunnerAPP-debug-apk**. Csomagold ki a zipet, és nyisd meg az `.apk` fájlt a telefonon. (Kiadás után a **Releases** alatt is ott az aláírt APK.)
+1. A telefonon nyisd meg a **[Releases](https://github.com/AlexanderKristof/RunnerAPP/releases/latest)** oldalt, töltsd le a `RunnerAPP-v….apk` fájlt, és nyisd meg.
 2. A telefon rákérdez az ismeretlen forrásra: engedélyezd annak az appnak, amelyikből megnyitottad.
 3. Az első indításkor a varázsló végigvezet a profilon és a célokon.
 4. Futás előtt engedélyezd a **helymeghatározást** és az **értesítéseket**.
@@ -58,8 +58,8 @@ A szerver a gép összes hálózatán figyel az 5000-es porton, de token nélkü
 ### 5. Frissítés
 
 1. Először a PC-t frissítsd: **Beállítások → Verzió és frissítés**. A program naponta kétszer magától is megnézi a GitHubon, van-e új kiadás (kikapcsolható), és gombnyomásra letölti, ellenőrzi és telepíti a mostani mappájába. A régi PC-program nem ismeri a testreszabás adatait, azzal az új telefonos app szinkronja hibát ad.
-2. A telefonon a régi appból még egyszer szinkronizálj.
-3. Az **Actions** alól letöltött próba-APK-k aláírása minden készítésnél más, ezért a telefon csak a régi app eltávolítása után engedi telepíteni az újat. Az első képernyőn a **Már használtam: visszaállítás a PC-ről** mindent visszatölt. Ha nem akarsz mindig eltávolítani, készíts aláírt kiadást (lásd lejjebb), az a régire is rátelepíthető.
+2. A telefonos app is magától frissül: Wi-Fin letölti az új kiadást, és akkor telepíti, amikor nem használod (futás és edzés közben soha). Az első alkalommal az Android engedélyt kér rá. Kézzel: **Beállítások → Verzió és frissítés**.
+3. Az **Actions** alól letöltött próba-APK más aláírású és nem frissül magától. Ha ilyenről váltasz a kiadott appra, előbb szinkronizálj a PC-vel, és csak utána távolítsd el; az első képernyőn a **Már használtam: visszaállítás a PC-ről** mindent visszatölt.
 
 A régi futásjelentések az első indításkor újraszámolódnak.
 
@@ -90,10 +90,10 @@ A repóban a **Settings → Secrets and variables → Actions** alatt vedd fel e
 |---|---|
 | `KEYSTORE_BASE64` | a `release.jks` base64-ben: `base64 -w0 release.jks` (Windowson: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("release.jks"))`) |
 | `KEYSTORE_PASSWORD` | a tároló jelszava |
-| `KEY_ALIAS` | `runnerapp` |
-| `KEY_PASSWORD` | a kulcs jelszava |
+| `KEY_ALIAS` | elhagyható, ha `runnerapp` |
+| `KEY_PASSWORD` | elhagyható, ha ugyanaz, mint a tárolóé |
 
-A verziószám a `shared/version.txt` fájlban van, a telefonos és a Windows-program is ezt mutatja. Új kiadáshoz írd át, majd töltsd fel az ugyanilyen számú taget (pl. `v1.0.1`): elkészül a Windows-telepítő és az aláírt APK, és a Release-hez csatolódnak. A Windows-telepítőhöz nem kell kulcs; kulcs nélkül csak az APK marad ki. A debug és a kiadott APK aláírása különbözik, ezért az egyikről a másikra váltás előtt az appot el kell távolítani (előtte szinkronizálj a PC-vel).
+A verziószám a `shared/version.txt` fájlban van, a telefonos és a Windows-program is ezt mutatja. Új kiadáshoz írd át, majd töltsd fel az ugyanilyen számú taget (pl. `v1.0.1`): elkészül a Windows-telepítő és az aláírt APK, és a Release-hez csatolódnak. A Windows-telepítőhöz nem kell kulcs; kulcs nélkül csak az APK marad ki. A debug és a kiadott APK aláírása különbözik, ezért az egyikről a másikra váltás előtt az appot el kell távolítani (előtte szinkronizálj a PC-vel). A kulcsot őrizd meg: ha elvész, a telefon az új kiadást csak eltávolítás után engedi telepíteni. Ha a kulcsot a kiadás után adod meg, az **Actions → Android APK → Run workflow** a tagre indítva pótolja az APK-t.
 
 ## Fejlesztés
 

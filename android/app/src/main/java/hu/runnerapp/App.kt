@@ -12,6 +12,7 @@ open class App : Application() {
     lateinit var repo: Repo; private set
     lateinit var sync: SyncClient; private set
     lateinit var recorder: hu.runnerapp.track.Recorder; private set
+    val updater by lazy { Updater(this) }
     val health by lazy { hu.runnerapp.health.Health(this, repo) { recorder.flow.value.state != hu.runnerapp.track.RecState.IDLE || recorder.interrupted } }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -28,6 +29,7 @@ open class App : Application() {
         if (background) {
             SyncWorker.schedule(this)
             hu.runnerapp.health.HrWorker.hourly(this)
+            if (updater.enabled) { UpdateWorker.schedule(this); scope.launch { if (settings.value.autoUpdate) updater.find(true) } }
             scope.launch {
                 repo.seed()
                 launch { repo.dao.overrides().collect { repo.applyConfig(it) } }

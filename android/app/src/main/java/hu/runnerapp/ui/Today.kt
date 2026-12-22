@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun TodayScreen() {
     val app = app(); val repo = app.repo; val nav = LocalNav.current; val scope = rememberCoroutineScope(); val snack = LocalSnack.current; val d = LocalData.current
-    var menu by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }; val updater = app.updater; val upd by updater.state.collectAsStateWithLifecycle()
     val s = rememberSnapshot(); val t = today()
     val plan by remember(t) { repo.dao.planDays(t, addDays(t, 1)) }.collectAsStateWithLifecycle(emptyList()); val templates by repo.dao.templates().collectAsStateWithLifecycle(emptyList())
     val logs by remember(t) { repo.dao.foodLogs(t) }.collectAsStateWithLifecycle(emptyList()); val look = rememberLookup(); val target = targetFor(t)
@@ -26,6 +26,7 @@ fun TodayScreen() {
     }) {
         if (s == null) return@Screen
         val p = plan.firstOrNull { it.date == t }
+        if (upd.found != null) item { Tile(title = "Új verzió: ${upd.found!!.version}") { UpdateButton(upd, updater) } }
         item {
             Tile(color = MaterialTheme.colorScheme.primaryContainer) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {

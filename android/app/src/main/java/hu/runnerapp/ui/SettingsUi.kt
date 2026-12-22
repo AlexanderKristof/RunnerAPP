@@ -65,6 +65,27 @@ fun SettingsScreen() {
         }
         item { val nav = LocalNav.current; Tile(title = "Testreszabás", onClick = { nav.navigate("custom") }) { Muted("Futástípusok, étkezések, célok, zónák, távok és a Coach minden határértéke.") } }
         item { Tile(title = "Megjelenés") { ChipRow(listOf("auto" to "Rendszer szerint", "light" to "Világos", "dark" to "Sötét"), { p.theme == it }) { v -> app.settings.update { it.copy(theme = v) } } } }
-        item { Tile(title = "Névjegy") { Text("RunnerAPP ${hu.runnerapp.BuildConfig.VERSION_NAME} (${hu.runnerapp.BuildConfig.VERSION_CODE})"); Muted(DISCLAIMER); Muted("Térképadatok: © OpenStreetMap közreműködői (ODbL). Termékadatok: Open Food Facts (ODbL).") } }
+        item { UpdateTile() }
+        item { Tile(title = "Névjegy") { Muted(DISCLAIMER); Muted("Térképadatok: © OpenStreetMap közreműködői (ODbL). Termékadatok: Open Food Facts (ODbL).") } }
     }
+}
+
+@Composable
+fun UpdateTile() {
+    val app = app(); val u = app.updater
+    val s by u.state.collectAsStateWithLifecycle(); val p by app.settings.flow.collectAsStateWithLifecycle()
+    Tile(title = "Verzió és frissítés") {
+        Text("RunnerAPP ${hu.runnerapp.BuildConfig.VERSION_NAME}")
+        if (!u.enabled) { Muted("Próbaváltozat, nem frissül magától. A kiadott változatot a GitHub Releases oldaláról telepítheted."); return@Tile }
+        SwitchRow("Automatikus frissítés", "Wi-Fin letölti, és akkor telepíti, amikor nem használod az appot", p.autoUpdate) { v -> app.settings.update { it.copy(autoUpdate = v) } }
+        UpdateButton(s, u)
+    }
+}
+
+/** Az app hatókörében fut, hogy a képernyő elhagyása ne szakítsa meg a letöltést. */
+@Composable
+fun UpdateButton(s: hu.runnerapp.data.UpdateState, u: hu.runnerapp.data.Updater) {
+    val app = app()
+    BigButton(s.busy.ifEmpty { s.found?.let { "Frissítés erre: ${it.version}" } ?: "Frissítés keresése" }, enabled = s.busy.isEmpty(), tonal = s.found == null) { app.scope.launch { if (s.found != null) u.run() else u.find() } }
+    if (s.msg.isNotEmpty()) Muted(s.msg)
 }

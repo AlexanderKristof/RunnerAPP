@@ -350,3 +350,37 @@ def test_verzio_es_frissites_a_feluleten(win, monkeypatch):
     finally:
         win.new = None
         p.show_update()
+
+
+def test_tomor_hatter_mindket_temaban(win):
+    """Áttetsző háttérrel a világos téma feketén jelent meg sötét Windowson."""
+    from qfluentwidgets import Theme, setTheme
+    try:
+        for theme, light in ((Theme.DARK, False), (Theme.LIGHT, True)):
+            setTheme(theme)
+            assert pump(win, lambda: win.backgroundColor.alpha() == 255 and (win.backgroundColor.lightness() > 200) == light, 4), win.backgroundColor.name()
+            c = win.grab().toImage().pixelColor(20, win.height() // 2 + 60)
+            assert c.alpha() == 255 and (c.lightness() > 200) == light, c.name()
+        assert not win.isMicaEffectEnabled()
+    finally:
+        setTheme(Theme.LIGHT)
+
+
+def test_ertesites_az_ablakban_marad(win):
+    """Eltűnő értesítés közben megjelenő új: a könyvtár az ablakon kívül hagyta."""
+    from qfluentwidgets import InfoBar
+    from runnerapp.ui.common import info
+    old = set(win.findChildren(InfoBar))
+    try:
+        for t in ("egy", "kettő"):
+            info(win, t, False)
+            pump(win, lambda: False, 0.4)
+        next(b for b in win.findChildren(InfoBar) if b not in old and b.content == "egy").close()
+        pump(win, lambda: False, 0.05)
+        info(win, "három", False)
+        new = next(b for b in win.findChildren(InfoBar) if b.content == "három")
+        assert pump(win, lambda: win.rect().contains(new.geometry()), 3), new.geometry()
+    finally:
+        for b in win.findChildren(InfoBar):
+            if b not in old:
+                b.close()

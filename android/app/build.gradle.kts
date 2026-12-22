@@ -21,8 +21,8 @@ android {
         if (!store.isNullOrEmpty()) create("release") {
             storeFile = file(store)
             storePassword = System.getenv("KEYSTORE_PASSWORD")
-            keyAlias = System.getenv("KEY_ALIAS")
-            keyPassword = System.getenv("KEY_PASSWORD")
+            keyAlias = System.getenv("KEY_ALIAS").orEmpty().ifEmpty { "runnerapp" }
+            keyPassword = System.getenv("KEY_PASSWORD").orEmpty().ifEmpty { System.getenv("KEYSTORE_PASSWORD") }
         }
     }
     buildTypes {

@@ -9,7 +9,7 @@ data class Prefs(
     val onboarded: Boolean = false, val serverUrl: String = "", val token: String = "", val since: String = "", val lastSync: String = "", val lastSyncError: String = "",
     val voice: Boolean = true, val autoPause: Boolean = true,
     /** Tempófigyelmeztetés tartománya mp/km-ben; 0 = kikapcsolva. */ val paceFast: Int = 0, val paceSlow: Int = 0,
-    val theme: String = "auto", val seedVersion: Int = 0, val hcToken: String = "",
+    val theme: String = "auto", val seedVersion: Int = 0, val hcToken: String = "", val autoUpdate: Boolean = true,
 )
 
 /** Csak ezen a telefonon élő beállítások (nem szinkronizálódnak). */
@@ -28,7 +28,7 @@ class Settings(ctx: Context) {
         Prefs(
             sp.getBoolean("onboarded", false), sp.getString("serverUrl", "")!!, sp.getString("token", "")!!, sp.getString("since", "")!!, sp.getString("lastSync", "")!!, sp.getString("lastSyncError", "")!!,
             sp.getBoolean("voice", true), sp.getBoolean("autoPause", true), sp.getInt("paceFast", 0), sp.getInt("paceSlow", 0),
-            sp.getString("theme", "auto")!!, sp.getInt("seedVersion", 0), sp.getString("hcToken", "")!!,
+            sp.getString("theme", "auto")!!, sp.getInt("seedVersion", 0), sp.getString("hcToken", "")!!, sp.getBoolean("autoUpdate", true),
         )
     }
 
@@ -38,7 +38,7 @@ class Settings(ctx: Context) {
             putBoolean("onboarded", p.onboarded); putString("serverUrl", p.serverUrl); putString("token", p.token); putString("since", p.since)
             putString("lastSync", p.lastSync); putString("lastSyncError", p.lastSyncError); remove("aiKey"); remove("aiModel")
             putBoolean("voice", p.voice); putBoolean("autoPause", p.autoPause); putInt("paceFast", p.paceFast); putInt("paceSlow", p.paceSlow)
-            putString("theme", p.theme); putInt("seedVersion", p.seedVersion); putString("hcToken", p.hcToken)
+            putString("theme", p.theme); putInt("seedVersion", p.seedVersion); putString("hcToken", p.hcToken); putBoolean("autoUpdate", p.autoUpdate)
         }
         state.value = p
     }

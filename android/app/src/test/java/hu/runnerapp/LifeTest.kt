@@ -6,6 +6,7 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import hu.runnerapp.core.*
 import hu.runnerapp.data.*
 import hu.runnerapp.ui.Root
+import hu.runnerapp.ui.huDate
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -204,6 +205,35 @@ class LifeTest {
         val items = repo.dao.templateItems(days.getValue(addDays(t, 2)).template_id!!).first(); assertEquals(2, items.size)
         assertEquals("Saját csodagyakorlat", repo.dao.exercises().first().first { it.id == items.maxBy { x -> x.position }.exercise_id }.name)
         assertEquals(1, repo.dao.plannedMeals(t, t).first().size); assertEquals(8000, repo.dao.daily().first().first { it.date == t }.steps)
+    }
+
+    @Test fun `heti naptar es sablonok`() {
+        val t = today(); lateinit var tpl: WorkoutTemplate
+        fun day() = runBlocking { repo.dao.planDays(t, t).first().first() }
+        runBlocking {
+            tpl = repo.dao.templates().first().first { it.name == "Otthoni teljes test B" }
+            repo.setPlanDay(PlanDay(t, "RUN", templateId = tpl.id, runPlan = RunPlan("EASY", 4.0, listOf(125, 145), listOf(390, 410), note = "Délelőtt. 25 perc séta ebéd után")))
+        }
+        rule.setContent { Root("plan") }; wait("6:30–6:50 /km"); wait("Könnyű futás + Otthoni teljes test B"); wait("•  25 perc séta ebéd után"); shot("heti_naptar")
+        val other = if (LocalDate.now().dayOfWeek == DayOfWeek.MONDAY) addDays(t, 1) else addDays(t, -1)
+        rule.onNodeWithContentDescription(huDate(other, true), substring = true).performClick()
+        rule.waitUntil("a másik nap részletei", 10000) { rule.onAllNodesWithText("6:30–6:50 /km").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithContentDescription(huDate(t, true) + ", ma", substring = true).performClick(); wait("6:30–6:50 /km")
+        rule.onNodeWithText("Módosítás").performClick(); wait("Edzés a futás mellé"); rule.waitForIdle(); shot("nap_szerkeszto")
+        rule.onNodeWithText("6:30–6:50").performTextReplacement("gyors"); wait("A tempót így írd be")
+        rule.onNodeWithText("gyors").performTextReplacement("6:40-7:00")
+        rule.onNodeWithText("Mentés").performScrollTo().performClick()
+        rule.waitUntil("mentve", 10000) { parse<RunPlan>(day().run_plan)!!.pace == listOf(400, 420) }
+        assertEquals(tpl.id, day().template_id); assertTrue(parse<RunPlan>(day().run_plan)!!.note.startsWith("Délelőtt"))
+        // a futás melletti edzés nem teszi késszé a futást, és más napot sem pipál ki
+        val done = runBlocking { val id = repo.startWorkout(tpl.id); repo.finishWorkout(id); repo.dao.planDays(monday(), addDays(monday(), 6)).first().count { it.status == "done" && it.type == "WORKOUT" } }
+        assertEquals(0, done); assertEquals("", day().status)
+    }
+
+    @Test @Config(qualifiers = "w411dp-h2600dp") fun `sablonok csoportositva`() {
+        runBlocking { val x = repo.dao.templates().first().first { it.name == "Otthoni teljes test B" }; repo.setPlanDay(PlanDay(today(), "WORKOUT", templateId = x.id)) }
+        rule.setContent { Root("train") }; wait("A heti tervedben"); wait("További sablonok"); assertTrue(rule.onAllNodesWithText("Lábnap – comb, far, vádli").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText("További sablonok", substring = true).performClick(); wait("Lábnap – comb, far, vádli"); rule.waitForIdle(); shot("sablonok")
     }
 
     @Test fun `ertesitesek egyszer szolnak`() = runBlocking {

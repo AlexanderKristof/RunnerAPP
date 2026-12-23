@@ -26,6 +26,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 fun nowIso(): String = ISO_UTC.format(Instant.now())
 fun today(): String = LocalDate.now().toString()
@@ -152,6 +153,9 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
         for (f in listOf("exercises.json", "foods.json", "templates.json")) {
             val o = CoreJson.parseToJsonElement(ctx.assets.open(f).use(InputStream::readBytes).decodeToString()).jsonObject
             for ((t, rows) in o) db.writeRows(t, rows.jsonArray.map { it as JsonObject }, seed = true)
+            // a régi, semmitmondó gyári nevek cseréje; amit átneveztél, az marad
+            o["workout_templates"]?.jsonArray?.forEach { r -> fun x(k: String) = (r as JsonObject).getValue(k).jsonPrimitive.content
+                db.openHelper.writableDatabase.execSQL("UPDATE workout_templates SET name=?, note=? WHERE id=? AND name IN ('A edzés','B edzés','Push','Pull','Legs','Felsőtest','Alsótest')", arrayOf(x("name"), x("note"), x("id"))) }
         }
         settings.update { it.copy(seedVersion = SEED_VERSION) }
     }
@@ -260,7 +264,8 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
     /** A Coach javaslatának átvezetése a heti tervbe; visszaadja a megváltozott napot. */
     suspend fun applyChange(runId: String): String? {
         val c = buildReport(runId, snapshot())?.report?.change ?: return null
-        setPlanDay(PlanDay(c.date, c.toType.takeIf { it == "REST" } ?: "RUN", runPlan = c.runPlan))
+        val extra = dao.planDays(c.date, c.date).first().firstOrNull()?.takeIf { it.type == "RUN" && c.toType != "REST" }?.template_id  // a futás melletti edzés marad
+        setPlanDay(PlanDay(c.date, c.toType.takeIf { it == "REST" } ?: "RUN", templateId = extra, runPlan = c.runPlan))
         return c.date
     }
 
@@ -344,6 +349,8 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
     /** A tervből a megfelelő típusú nap lesz kész: a mai, vagy ha ma más volt a terv, a legközelebbi hasonló a héten (hogy ne duplázódjon). */
     private suspend fun markPlanDone(date: String, type: String, templateId: String? = null) {
         val ws = monday(date)
+        // a futás melletti edzés: a napot a futás teszi késszé, másik nap edzését pedig nem pipálja ki
+        if (type == "WORKOUT" && templateId != null && dao.planDays(date, date).first().any { it.type == "RUN" && it.template_id == templateId }) return
         dao.planDays(ws, addDays(ws, 6)).first().filter { it.type == type && it.status != "done" && kotlin.math.abs(daysBetween(it.date, date)) <= 2 }
             .minWithOrNull(compareBy({ it.date != date }, { templateId != null && it.template_id != templateId }, { kotlin.math.abs(daysBetween(it.date, date)) }))?.let { save(it.copy(status = "done")) }
     }
@@ -388,6 +395,12 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
     suspend fun setPlanDay(day: PlanDay, edited: Boolean = true) {
         val old = dao.planDays(day.date, day.date).first().firstOrNull()
         save(day.row(old, if (edited) 1 else 0))
+    }
+
+    /** Kézi módosítás a naptárban; az elvégzett nap kész marad. */
+    suspend fun editPlanDay(day: PlanDay) {
+        val old = dao.planDays(day.date, day.date).first().firstOrNull()
+        save(day.row(old, 1).copy(status = if (old?.status == "done" && old.type == day.type) "done" else ""))
     }
 
     internal fun PlanDay.row(old: PlanRow?, edited: Int) = PlanRow(uid("plan_day", date), date, type, templateId, runPlan?.let { CoreJson.encodeToString(it) }, "", edited, updated_at = old?.updated_at.orEmpty())
@@ -470,7 +483,7 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
         return fs
     }
 
-    companion object { const val SEED_VERSION = 1 }
+    companion object { const val SEED_VERSION = 2 }
 }
 
 fun WorkoutSet.core() = SetData(reps, weight_kg, duration_s, distance_m, rir)

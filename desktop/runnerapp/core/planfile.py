@@ -89,21 +89,49 @@ def _col(h, *names, but=()):
     return next((i for i, x in enumerate(h) if any(n in x for n in names) and not any(b in x for b in but)), None)
 
 
-def _training(title, detail):
-    """Egy nap edzése a szövegéből: (típus, futás, sablonkód, legfeljebb hány sorozat)"""
+def _code(texts, codes):
+    """Melyik edzésre utal a szöveg: „A edzés”, „edzés: A”, az edzéslap kódja, vagy ha csak egy edzés van, akkor az."""
+    for s in texts:
+        m = re.search("(?<![A-Za-zÀ-ž0-9])([A-Z])[ -]edzés", s) or re.search("[Ee]dzés:? ?[(]?([A-Z])(?![A-Za-zÀ-ž0-9])", s)
+        if m:
+            return m.group(1)
+    plain = lambda s: " " + re.sub("[^a-z0-9]+", " ", fold(s)).strip() + " "
+    for s in texts:
+        for c in codes:
+            if len(c) > 1 and plain(c) in plain(s):
+                return c
+    return codes[0] if len(codes) == 1 else None
+
+
+def pace_in(text):
+    """A szövegben megadott tempósáv mp/km-ben, pl. „6:30–6:50/km”."""
+    p = re.search(r"([0-9]{1,2}):([0-9]{2}) ?- ?([0-9]{1,2}):([0-9]{2})", fold(text))
+    g = [int(x) for x in p.groups()] if p else None
+    return sorted([g[0] * 60 + g[1], g[2] * 60 + g[3]]) if g else None
+
+
+def usual(paces):
+    """A leggyakoribb tempósáv; egyenlőségnél a korábbi."""
+    return max(paces, key=paces.count) if paces else None
+
+
+def _training(title, detail, codes):
+    """Egy nap edzése a szövegéből: (típus, futás, sablonkód, legfeljebb hány sorozat). Futás mellett is lehet edzés; "" = van, de nem derül ki, melyik."""
     t, d = fold(title), fold(detail)
+    n = re.search(r"([0-9]+) ?sorozat", d)
+    most = int(n.group(1)) if n else None
     if "futas" in t:
         kind = "INTERVAL" if "szakasz" in t or "interv" in t else "TEMPO" if "tempo" in t else "LONG" if "hosszu" in t else "RECOVERY" if "regener" in t else "EASY"
         km = re.search(r"([0-9]+(?:\.[0-9]+)?) ?km", t)
-        p = re.search(r"([0-9]{1,2}):([0-9]{2}) ?- ?([0-9]{1,2}):([0-9]{2})", d)
         h = re.search(r"pulzus[^0-9]{0,12}([0-9]{2,3})(?: ?- ?([0-9]{2,3}))?(?![0-9]| alatt)", d)
         st = re.search(r"([0-9]+) ?x ?[0-9]+ ?mp[^.;]*gyorsit", d)
-        g = [int(x) for x in p.groups()] if p else None
-        return "RUN", {"kind": kind, "km": float(km.group(1)) if km else None, "pace": sorted([g[0] * 60 + g[1], g[2] * 60 + g[3]]) if g else None,
-                       "hr_min": int(h.group(1)) if h and h.group(2) else None, "hr_max": int(h.group(2) or h.group(1)) if h else None, "strides": int(st.group(1)) if st else 0}, None, None
+        too = "nincs edzes" not in d and re.search("edzes(?! utan| elott)|sulyzo", f"{t}. {d}")
+        code = (_code((title, detail), codes) or "") if too and codes else None
+        return "RUN", {"kind": kind, "km": float(km.group(1)) if km else None, "pace": pace_in(detail),
+                       "hr_min": int(h.group(1)) if h and h.group(2) else None, "hr_max": int(h.group(2) or h.group(1)) if h else None, "strides": int(st.group(1)) if st else 0}, code, most if code else None
     if "edzes" in t or "sulyzo" in t or "erosit" in t:
-        c, n = re.match(r"([a-z]) edzes", t), re.search(r"([0-9]+) ?sorozat", d)
-        return "WORKOUT", None, c.group(1).upper() if c else None, int(n.group(1)) if n else None
+        c = re.match(r"([a-z]) edzes", t)
+        return "WORKOUT", None, c.group(1).upper() if c else _code((title, detail), codes), most
     return ("REST" if not t or "piheno" in t or "seta" in t else None), None, None, None
 
 
@@ -142,7 +170,10 @@ def parse(sheets):
         d = _date(g(date))
         if not d or any(x["date"] == d for x in days):
             continue
-        typ, rn, code, most = _training(g(train), g(detail))
+        typ, rn, code, most = _training(g(train), g(detail), [w["code"] for w in workouts])
+        if code == "":
+            code = None
+            problems.append(f"{d}: nem derült ki, melyik edzés tartozik a futás mellé.")
         if typ is None:
             problems.append(f"{d}: nem ismertem fel az edzést: {g(train)}")
         eat = []
@@ -156,6 +187,9 @@ def parse(sheets):
         w, s, b = _num(g(weight)), _num(g(steps)), re.match(r"[1-5]", fold(g(bloat)))
         days.append({"date": d, "type": typ, "title": g(train), "text": ". ".join(x for x in (g(detail), g(move)) if x), "run": rn, "workout": code, "max_sets": most, "meals": eat, "done": fold(g(done)) in ("x", "igen", "kesz", "1", "true"),
                      "steps": int(s) if s is not None and 0 <= s < 200000 else None, "weight": w if w is not None and 30 <= w <= 300 else None, "bloat": int(b.group()) if b else None, "note": g(note)})
+    for d in days:  # ahol nincs tempó, ott a terv többi hasonló futásáé érvényes, nem a program becslése
+        if d["run"] and not d["run"]["pace"] and d["run"]["kind"] != "INTERVAL":
+            d["run"]["pace"] = usual([x["run"]["pace"] for x in days if x["run"] and x["run"]["kind"] == d["run"]["kind"] and x["run"]["pace"] and pace_in(x["text"])])
     if not days:
         problems.append("Nem találtam dátummal kitöltött napot.")
     return {"days": days, "meals": meals, "workouts": workouts, "problems": problems}
@@ -173,7 +207,8 @@ def summary(i):
     n = lambda k: sum(d["type"] == k for d in use)
     out = []
     if use:
-        out.append(f"{len(use)} nap terve {hu_date(use[0]['date'])} – {hu_date(max(d['date'] for d in use))} között: {n('RUN')} futás, {n('WORKOUT')} edzés, {n('REST')} pihenőnap.")
+        both = sum(d["type"] == "RUN" and bool(d["workout"]) for d in use)
+        out.append(f"{len(use)} nap terve {hu_date(use[0]['date'])} – {hu_date(max(d['date'] for d in use))} között: {n('RUN')} futás{f' (ebből {both} edzéssel együtt)' if both else ''}, {n('WORKOUT')} edzés, {n('REST')} pihenőnap.")
     if skip := sum(d["type"] is not None for d in p["days"]) - len(use):
         out.append(f"{skip} elmúlt nap kimarad, mert nincs késznek jelölve.")
     if eat := sum(d["date"] >= t and bool(d["meals"]) for d in p["days"]):

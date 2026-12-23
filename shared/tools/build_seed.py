@@ -84,29 +84,29 @@ def build_foods():
 
 # (slug, sorozat, min, max, RIR, pihenő mp, megjegyzés) – időre mérteknél min/max másodperc
 T = {
-    "A": ("A edzés", "Otthoni full body A", [
+    "A": ("Otthoni teljes test A", "Az egész tested egy edzésben, otthoni eszközökkel", [
         ("goblet-squat", 3, 15, 20, 2, 90, ""), ("pull-up", 3, 3, 10, 2, 120, "max − 2 ismétlés"),
         ("push-up", 3, 8, 25, 2, 90, "max − 2 ismétlés"), ("db-one-arm-row", 2, 12, 15, 2, 75, "karonként"),
         ("db-single-leg-rdl", 2, 10, 10, 2, 75, "lábanként"), ("db-one-arm-press", 2, 10, 12, 2, 75, "karonként"),
         ("band-pull-apart", 2, 15, 20, 2, 45, ""), ("plank", 2, 40, 60, 1, 45, "másodperc")]),
-    "B": ("B edzés", "Otthoni full body B", [
+    "B": ("Otthoni teljes test B", "Az A edzés párja, más gyakorlatokkal", [
         ("bulgarian-split-squat", 3, 10, 12, 2, 90, "lábanként"), ("dip", 3, 3, 15, 2, 120, "max − 2 ismétlés"),
         ("chin-up", 3, 3, 10, 2, 120, "max − 2 ismétlés"), ("single-leg-glute-bridge", 3, 12, 12, 2, 60, "lábanként"),
         ("sliding-leg-curl", 2, 8, 10, 2, 75, ""), ("db-one-arm-lateral-raise", 2, 10, 12, 2, 60, "karonként"),
         ("band-face-pull", 2, 15, 20, 2, 45, ""), ("hanging-knee-raise", 2, 10, 15, 2, 60, "")]),
-    "PUSH": ("Push", "Nyomó nap (push/pull/legs)", [
+    "PUSH": ("Tolónap – mell, váll, tricepsz", "Tolós gyakorlatok (push)", [
         ("push-up", 3, 10, 25, 2, 90, ""), ("dip", 3, 5, 15, 2, 120, ""), ("db-shoulder-press", 3, 8, 12, 2, 90, ""),
         ("db-floor-press", 3, 10, 15, 2, 90, ""), ("db-lateral-raise", 3, 12, 15, 2, 60, ""), ("overhead-triceps", 2, 10, 15, 2, 60, "")]),
-    "PULL": ("Pull", "Húzó nap (push/pull/legs)", [
+    "PULL": ("Húzónap – hát, bicepsz", "Húzós gyakorlatok (pull)", [
         ("pull-up", 4, 3, 10, 2, 120, ""), ("db-one-arm-row", 3, 10, 15, 2, 75, "karonként"), ("inverted-row", 3, 8, 15, 2, 90, ""),
         ("band-face-pull", 3, 15, 20, 2, 45, ""), ("db-curl", 3, 10, 12, 2, 60, ""), ("dead-hang", 2, 30, 45, 1, 60, "másodperc")]),
-    "LEGS": ("Legs", "Láb nap (push/pull/legs)", [
+    "LEGS": ("Lábnap – comb, far, vádli", "Csak láb (legs)", [
         ("goblet-squat", 4, 12, 20, 2, 90, ""), ("db-rdl", 3, 10, 15, 2, 90, ""), ("db-bulgarian-split-squat", 3, 8, 12, 2, 90, "lábanként"),
         ("sliding-leg-curl", 3, 8, 12, 2, 75, ""), ("single-leg-calf-raise", 3, 12, 20, 2, 45, "lábanként"), ("side-plank", 2, 30, 45, 1, 45, "másodperc, oldalanként")]),
-    "UPPER": ("Felsőtest", "Felsőtest / alsótest bontás", [
+    "UPPER": ("Felsőtest – mell, hát, váll, kar", "Az alsótest edzés párja", [
         ("pull-up", 3, 3, 10, 2, 120, ""), ("push-up", 3, 10, 25, 2, 90, ""), ("db-one-arm-row", 3, 10, 15, 2, 75, "karonként"),
         ("db-shoulder-press", 3, 8, 12, 2, 90, ""), ("band-pull-apart", 2, 15, 20, 2, 45, ""), ("db-curl", 2, 10, 12, 2, 60, ""), ("overhead-triceps", 2, 10, 15, 2, 60, "")]),
-    "LOWER": ("Alsótest", "Felsőtest / alsótest bontás", [
+    "LOWER": ("Alsótest – comb, far, has", "A felsőtest edzés párja", [
         ("db-bulgarian-split-squat", 3, 8, 12, 2, 90, "lábanként"), ("db-rdl", 3, 10, 15, 2, 90, ""), ("goblet-squat", 3, 15, 20, 2, 90, ""),
         ("single-leg-glute-bridge", 3, 12, 15, 2, 60, "lábanként"), ("standing-calf-raise", 3, 15, 25, 2, 45, ""), ("hanging-knee-raise", 3, 10, 15, 2, 60, "")]),
 }

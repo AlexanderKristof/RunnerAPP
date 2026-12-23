@@ -123,6 +123,12 @@ class Snapshot:
         return out
 
 
+def plan_name(code, most):
+    """Az Excel-tervből beolvasott edzés neve; most: a csökkentett sorozatszám vagy 0."""
+    code = code if len(code) == 1 else code.capitalize()
+    return f"{code} edzés" + (f" – könnyített ({most} sorozat)" if most else " – teljes")
+
+
 class Store:
     def __init__(self, db: Database):
         self.db = db
@@ -288,7 +294,8 @@ class Store:
         ch = self.build_run_report(run_id)[2]["change"]
         if not ch:
             return None
-        self.set_plan_day(ch["date"], "REST" if ch["to_type"] == "REST" else "RUN", None, ch["run_plan"])
+        old = next(iter(self.db.rows("plan_days", date=ch["date"])), {})  # a futás melletti edzés marad
+        self.set_plan_day(ch["date"], "REST" if ch["to_type"] == "REST" else "RUN", old["template_id"] if old.get("type") == "RUN" else None, ch["run_plan"])
         return ch["date"]
 
     def workout_report(self, sid: str) -> dict | None:
@@ -473,7 +480,45 @@ class Store:
         return {c: by.get(c) or uid("template", c) for c in codes if c in by or self.db.get("workout_templates", uid("template", c))}
 
     def set_plan_day(self, date, type_, template_id=None, run_plan=None, edited=True) -> None:
-        self.db.put("plan_days", {"id": uid("plan_day", date), "date": date, "type": type_, "template_id": template_id if type_ == "WORKOUT" else None, "run_plan": dumps(run_plan) if type_ == "RUN" and run_plan else None, "status": "", "edited": int(edited)})
+        self.db.put("plan_days", {"id": uid("plan_day", date), "date": date, "type": type_, "template_id": template_id if type_ != "REST" else None, "run_plan": dumps(run_plan) if type_ == "RUN" and run_plan else None, "status": "", "edited": int(edited)})
+
+    def edit_plan_day(self, date, type_, template_id=None, run_plan=None) -> None:
+        """Kézi módosítás a naptárban; az elvégzett nap kész marad."""
+        d = next(iter(self.db.rows("plan_days", date=date)), {})
+        self.set_plan_day(date, type_, template_id, run_plan)
+        if d.get("status") == "done" and type_ == d["type"]:
+            self.db.put("plan_days", {"id": uid("plan_day", date), "status": "done"})
+
+    def tidy_plan(self) -> int:
+        """Egyszeri javítás az 1.2.2-höz: az Excel-terv tempó nélküli napjai a terv saját tempóját kapják a becsült helyett, és érthetőbb a beolvasott edzések neve."""
+        if self.setting("s:tidy") or not self.snapshot().goal:
+            return 0
+        n = 0
+        for t in self.db.rows("workout_templates", note="Excel-tervből"):
+            m = re.fullmatch(r"(.+) edzés \(terv(?:, (\d+) sorozat)?\)", t["name"])
+            if m:
+                self.db.put("workout_templates", {"id": t["id"], "name": plan_name(m[1], int(m[2] or 0))})
+                n += 1
+        runs = [(d, js(d["run_plan"]) or {}) for d in self.db.rows("plan_days", "date") if d["type"] == "RUN"]
+        zones = profile.pace_zones(self.snapshot().est_5k())
+        for d, r in runs:
+            k = r.get("kind")
+            if d["date"] >= today() and d["status"] != "done" and d["edited"] and r.get("note") and k and k != "INTERVAL" and not planfile.pace_in(r["note"]):
+                near = [p for x, y in runs if y.get("kind") == k and abs(days_between(x["date"], d["date"])) <= 10 and (p := planfile.pace_in(y.get("note") or ""))]
+                new = planfile.usual(near) or zones[conf.run_type(k)["pace"]]
+                if new != r.get("pace"):
+                    self.db.put("plan_days", {"id": d["id"], "run_plan": dumps({**r, "pace": new})})
+                    n += 1
+        self.set_setting("s:tidy", 1)
+        return n
+
+    def template_days(self) -> dict:
+        """Melyik edzéssablon melyik napokon van a tervben, ettől a héttől: {sablon: [dátum]}"""
+        out = {}
+        for d in self.db.rows("plan_days", "date"):
+            if d["date"] >= monday() and d["type"] != "REST" and d["template_id"]:
+                out.setdefault(d["template_id"], []).append(d["date"])
+        return out
 
     def import_plan(self, p: dict) -> None:
         """Beolvasott terv mentése. Ugyanaz a fájl újra beolvasva frissít, nem kettőz; az elvégzett napok maradnak."""
@@ -491,7 +536,7 @@ class Store:
             if (code, most) in tpl:
                 return tpl[code, most]
             tid = tpl[code, most] = uid("planfile", f"workout:{code}:{most}")
-            self.db.put("workout_templates", {"id": tid, "name": f"{code} edzés (terv{f', {most} sorozat' if most else ''})", "note": "Excel-tervből"})
+            self.db.put("workout_templates", {"id": tid, "name": plan_name(code, most), "note": "Excel-tervből"})
             for old in self.db.rows("template_items", template_id=tid):
                 self.db.delete("template_items", old["id"])
             for n, x in enumerate(items):
@@ -510,7 +555,7 @@ class Store:
             if d["run"]:
                 r = d["run"]
                 rp = planfile.run_plan(r, plan.build_run(r["kind"], r["km"] or 5.0, profile.pace_zones(s.est_5k()), s.bounds), d["text"])
-            self.set_plan_day(d["date"], d["type"], template(d["workout"], d["max_sets"]) if d["type"] == "WORKOUT" else None, rp)
+            self.set_plan_day(d["date"], d["type"], template(d["workout"], d["max_sets"]) if d["type"] == "WORKOUT" or d["workout"] else None, rp)
             if d["done"]:
                 self.db.put("plan_days", {"id": uid("plan_day", d["date"]), "status": "done"})
 

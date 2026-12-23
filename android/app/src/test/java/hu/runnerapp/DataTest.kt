@@ -32,7 +32,7 @@ class DataTest {
         repo.seed()
         assertTrue(repo.dao.exercises().first().size >= 150)
         assertTrue(repo.dao.foods().first().size >= 300)
-        assertEquals(uid("template", "A"), repo.dao.templates().first().first { it.name == "A edzés" }.id)
+        assertEquals(uid("template", "A"), repo.dao.templates().first().first { it.name == "Otthoni teljes test A" }.id)
         assertEquals(0, SYNC_TABLES.sumOf { repo.db.dirtyRows(it, 500).size })
     }
 

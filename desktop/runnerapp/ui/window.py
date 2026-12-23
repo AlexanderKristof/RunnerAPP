@@ -274,7 +274,7 @@ class MainWindow(FluentWindow):
 
     def upgrade(self):
         """A régebbi változat jelentéseinek újraszámolása a háttérben."""
-        background(self.st.upgrade_reports, lambda n, e: n and self.soft_refresh())
+        background(lambda: self.st.tidy_plan() + self.st.upgrade_reports(), lambda n, e: n and self.soft_refresh())
 
     def current(self) -> Page:
         return self.stackedWidget.currentWidget()

@@ -123,50 +123,50 @@
    "id": "32a707c4-7fed-5648-9f29-08e23e750071",
    "updated_at": "2025-01-01T00:00:00.000000Z",
    "deleted": 0,
-   "name": "A edzés",
-   "note": "Otthoni full body A"
+   "name": "Otthoni teljes test A",
+   "note": "Az egész tested egy edzésben, otthoni eszközökkel"
   },
   {
    "id": "3b8c81ef-d356-533b-80ac-2455fbf4dc06",
    "updated_at": "2025-01-01T00:00:00.000000Z",
    "deleted": 0,
-   "name": "B edzés",
-   "note": "Otthoni full body B"
+   "name": "Otthoni teljes test B",
+   "note": "Az A edzés párja, más gyakorlatokkal"
   },
   {
    "id": "0476c796-6d75-518f-a90e-b24253a0c52f",
    "updated_at": "2025-01-01T00:00:00.000000Z",
    "deleted": 0,
-   "name": "Push",
-   "note": "Nyomó nap (push/pull/legs)"
+   "name": "Tolónap – mell, váll, tricepsz",
+   "note": "Tolós gyakorlatok (push)"
   },
   {
    "id": "8958a2ee-fa41-564e-96d9-b91c9ec8615e",
    "updated_at": "2025-01-01T00:00:00.000000Z",
    "deleted": 0,
-   "name": "Pull",
-   "note": "Húzó nap (push/pull/legs)"
+   "name": "Húzónap – hát, bicepsz",
+   "note": "Húzós gyakorlatok (pull)"
   },
   {
    "id": "7bc4b2cd-88e9-5ee4-b17f-28db23b18835",
    "updated_at": "2025-01-01T00:00:00.000000Z",
    "deleted": 0,
-   "name": "Legs",
-   "note": "Láb nap (push/pull/legs)"
+   "name": "Lábnap – comb, far, vádli",
+   "note": "Csak láb (legs)"
   },
   {
    "id": "d4f96111-74be-5179-91d9-7a98f77fe237",
    "updated_at": "2025-01-01T00:00:00.000000Z",
    "deleted": 0,
-   "name": "Felsőtest",
-   "note": "Felsőtest / alsótest bontás"
+   "name": "Felsőtest – mell, hát, váll, kar",
+   "note": "Az alsótest edzés párja"
   },
   {
    "id": "091b6781-5956-5990-bcd1-10ed90685661",
    "updated_at": "2025-01-01T00:00:00.000000Z",
    "deleted": 0,
-   "name": "Alsótest",
-   "note": "Felsőtest / alsótest bontás"
+   "name": "Alsótest – comb, far, has",
+   "note": "A felsőtest edzés párja"
   }
  ],
  "template_items": [

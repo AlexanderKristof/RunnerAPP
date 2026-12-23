@@ -41,6 +41,8 @@ def normalize_time(s: str) -> str:
 def load_schema() -> dict:
     return json.loads((shared_dir() / "schema.json").read_text("utf-8"))["tables"]
 
+OLD_NAMES = ("A edzés", "B edzés", "Push", "Pull", "Legs", "Felsőtest", "Alsótest")  # az 1.2.1-ig
+
 
 class Database:
     def __init__(self, url: str, seed: bool = True):
@@ -108,6 +110,10 @@ class Database:
                 for table, rows in json.loads((d / f).read_text("utf-8")).items():
                     if rows:
                         c.execute(sa.dialects.sqlite.insert(self.t[table]).on_conflict_do_nothing(), [{**r, "synced_at": ""} for r in rows])
+                    if table == "workout_templates":  # a régi, semmitmondó gyári nevek cseréje; amit átneveztél, az marad
+                        t = self.t[table]
+                        for r in rows:
+                            c.execute(t.update().where(t.c.id == r["id"], t.c.name.in_(OLD_NAMES)).values(name=r["name"], note=r["note"]))
 
     # --- időbélyeg ---
     def _tick(self) -> str:

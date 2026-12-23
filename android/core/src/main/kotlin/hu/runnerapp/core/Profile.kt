@@ -62,7 +62,8 @@ object Profile {
         val hr = avgHr.nz()
         if (hr != null && hr < 0.9 * maxHr) {
             val rest = restingHr.nz() ?: Conf.v("default_rest_hr")
-            val scale = min(1.35, max(1.0, (0.93 * maxHr - rest) / max(1.0, hr - rest)))
+            // a tempó lassabban nő, mint a pulzus: így egy valóban könnyű futás tempója a könnyű sávba esik
+            val scale = min(1.3, max(1.0, (0.93 * maxHr - rest) / max(1.0, hr - rest)).pow(0.6))
             return 5000 / (distanceM / durationS * scale)
         }
         return riegel(durationS, distanceM, 5000.0)

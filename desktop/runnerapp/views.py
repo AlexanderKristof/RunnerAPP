@@ -65,7 +65,8 @@ def plan_text(d, templates):
             bits.append(f"{pace(rp['pace'][0])}–{pace(rp['pace'][1])} /km")
         if rp.get("hr"):
             bits.append(f"{rint(rp['hr'][0])}–{rint(rp['hr'][1])} bpm")
-        return t, " · ".join(bits), rp.get("note") or ""
+        too = templates.get(d.get("template_id"))  # futás mellé tervezett edzés
+        return t + (f" + {too.split(' – ')[0]}" if too else ""), " · ".join(bits), rp.get("note") or ""
     if d["type"] == "WORKOUT":
         return templates.get(d["template_id"], "Edzés"), "", ""
     return "Pihenőnap", "", ""

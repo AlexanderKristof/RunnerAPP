@@ -44,3 +44,8 @@ def button(b):
         out.append("".join(f"{name}{s}{{background:{bg};color:{fg};border:1px solid {bd};border-radius:8px}}" for s, bg, fg, bd in css))
     setCustomStyleSheet(b, *out)
     return b
+
+
+def muted() -> str:
+    """Halvány felirat színe a mostani témában."""
+    return "#9094ad" if isDarkTheme() else "#6b6f85"

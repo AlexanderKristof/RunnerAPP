@@ -193,6 +193,12 @@ def cases():
     yield "plan_file", "full", dict(sheets=book)
     for t in ("2027-01-10", "2027-01-16", "2027-02-01"):
         yield "plan_summary", t, dict(data=api.call("plan_file", dict(sheets=book)), today=t)
+    both = [dict(name="Terv", rows=[head, ["46400", "", "Futás 4 km + otthoni A edzés", "Futás: 4 km Z2: 6:30–6:50/km. Otthoni edzés: 2 sorozat/gyakorlat", "20 perc séta"], ["46401", "", "Futás 4 km", "Délelőtt, Z2; a végén 4×20 mp laza gyorsítás"],
+                 ["46402", "", "Futás 4 km", "4 km Z2: 6:30–6:50/km. Otthoni edzés: B, 3 sorozat"], ["46403", "", "Futás 4 km", "6:45–7:00/km, nincs edzés"], ["46404", "", "Futás 5 km", "Este otthoni edzés"], ["46405", "", "Hosszú futás 8 km", "Séta edzés után"], ["46406", "", "Otthoni edzés", "Edzés (B)"]]), book[2]]
+    one = [dict(name="Terv", rows=[head, ["46400", "", "Futás 4 km", "Otthoni edzés: 2 sorozat"], ["46401", "", "Futás és otthoni edzés", ""]]), dict(name="Edzesek", rows=[["Edzés", "Gyakorlat", "Sorozat"], ["Otthoni", "Guggolás", "3×8"]])]
+    for n, b in (("run_and_workout", both), ("one_workout", one)):
+        yield "plan_file", n, dict(sheets=b)
+        yield "plan_summary", n, dict(data=api.call("plan_file", dict(sheets=b)), today="2027-01-10")
     yield "plan_file", "no_plan", dict(sheets=book[1:])
     yield "plan_file", "empty", dict(sheets=[])
     exs = [dict(id=e["id"], name=e["name"], name_en=e["name_en"]) for e in json.loads((ROOT / "shared/seed/exercises.json").read_text("utf-8"))["exercises"]]

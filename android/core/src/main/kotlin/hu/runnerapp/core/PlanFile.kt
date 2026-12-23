@@ -107,18 +107,33 @@ object PlanFile {
 
     private class Training(val type: String?, val run: FileRun? = null, val code: String? = null, val sets: Int? = null)
 
-    /** Egy nap edzése a szövegéből. */
-    private fun training(title: String, detail: String): Training {
-        val t = fold(title); val d = fold(detail)
+    /** Melyik edzésre utal a szöveg: „A edzés”, „edzés: A”, az edzéslap kódja, vagy ha csak egy edzés van, akkor az. */
+    private fun code(texts: List<String>, codes: List<String>): String? {
+        for (s in texts) (Regex("(?<![A-Za-zÀ-ž0-9])([A-Z])[ -]edzés").find(s) ?: Regex("[Ee]dzés:? ?[(]?([A-Z])(?![A-Za-zÀ-ž0-9])").find(s))?.let { return it.groupValues[1] }
+        fun plain(s: String) = " " + fold(s).replace(Regex("[^a-z0-9]+"), " ").trim() + " "
+        for (s in texts) codes.firstOrNull { it.length > 1 && plain(it) in plain(s) }?.let { return it }
+        return codes.singleOrNull()
+    }
+
+    /** A szövegben megadott tempósáv mp/km-ben, pl. „6:30–6:50/km”. */
+    fun paceIn(text: String): List<Int>? = Regex("([0-9]{1,2}):([0-9]{2}) ?- ?([0-9]{1,2}):([0-9]{2})").find(fold(text))?.groupValues?.drop(1)?.map { it.toInt() }?.let { listOf(it[0] * 60 + it[1], it[2] * 60 + it[3]).sorted() }
+
+    /** A leggyakoribb tempósáv; egyenlőségnél a korábbi. */
+    fun usual(paces: List<List<Int>>): List<Int>? = paces.maxByOrNull { p -> paces.count { it == p } }
+
+    /** Egy nap edzése a szövegéből. Futás mellett is lehet edzés; "" = van, de nem derül ki, melyik. */
+    private fun training(title: String, detail: String, codes: List<String>): Training {
+        val t = fold(title); val d = fold(detail); val most = Regex("([0-9]+) ?sorozat").find(d)?.groupValues?.get(1)?.toInt()
         if ("futas" in t) {
             val kind = when { "szakasz" in t || "interv" in t -> "INTERVAL"; "tempo" in t -> "TEMPO"; "hosszu" in t -> "LONG"; "regener" in t -> "RECOVERY"; else -> "EASY" }
-            val p = Regex("([0-9]{1,2}):([0-9]{2}) ?- ?([0-9]{1,2}):([0-9]{2})").find(d)?.groupValues?.drop(1)?.map { it.toInt() }
+            val too = "nincs edzes" !in d && Regex("edzes(?! utan| elott)|sulyzo").containsMatchIn("$t. $d")
+            val code = if (too && codes.isNotEmpty()) code(listOf(title, detail), codes).orEmpty() else null
             val h = Regex("pulzus[^0-9]{0,12}([0-9]{2,3})(?: ?- ?([0-9]{2,3}))?(?![0-9]| alatt)").find(d)?.groupValues
-            return Training("RUN", FileRun(kind, Regex("([0-9]+(?:\\.[0-9]+)?) ?km").find(t)?.groupValues?.get(1)?.toDouble(), p?.let { listOf(it[0] * 60 + it[1], it[2] * 60 + it[3]).sorted() },
-                h?.takeIf { it[2].isNotEmpty() }?.get(1)?.toInt(), h?.let { it[2].ifEmpty { it[1] }.toInt() }, Regex("([0-9]+) ?x ?[0-9]+ ?mp[^.;]*gyorsit").find(d)?.groupValues?.get(1)?.toInt() ?: 0))
+            return Training("RUN", FileRun(kind, Regex("([0-9]+(?:\\.[0-9]+)?) ?km").find(t)?.groupValues?.get(1)?.toDouble(), paceIn(detail),
+                h?.takeIf { it[2].isNotEmpty() }?.get(1)?.toInt(), h?.let { it[2].ifEmpty { it[1] }.toInt() }, Regex("([0-9]+) ?x ?[0-9]+ ?mp[^.;]*gyorsit").find(d)?.groupValues?.get(1)?.toInt() ?: 0), code, most.takeIf { !code.isNullOrEmpty() })
         }
         if ("edzes" in t || "sulyzo" in t || "erosit" in t)
-            return Training("WORKOUT", null, Regex("^([a-z]) edzes").find(t)?.groupValues?.get(1)?.uppercase(), Regex("([0-9]+) ?sorozat").find(d)?.groupValues?.get(1)?.toInt())
+            return Training("WORKOUT", null, Regex("^([a-z]) edzes").find(t)?.groupValues?.get(1)?.uppercase() ?: code(listOf(title, detail), codes), most)
         return Training(if (t.isEmpty() || "piheno" in t || "seta" in t) "REST" else null)
     }
 
@@ -153,7 +168,8 @@ object PlanFile {
         for (r in rows) {
             val d = date(r.at(date)) ?: continue
             if (days.any { it.date == d }) continue
-            val t = training(r.at(train), r.at(detail))
+            val t = training(r.at(train), r.at(detail), workouts.map { it.code })
+            if (t.code == "") problems += "$d: nem derült ki, melyik edzés tartozik a futás mellé."
             if (t.type == null) problems += "$d: nem ismertem fel az edzést: ${r.at(train)}"
             val eat = ArrayList<EatMark>()
             for ((i, slot) in slots) {
@@ -161,11 +177,13 @@ object PlanFile {
                 for (c in if (cell.lowercase() in known) listOf(cell) else cell.split(Regex("[,;]| \\+ ")).map { it.trim() }.filter { it.isNotEmpty() })
                     known[c.lowercase()]?.let { eat += EatMark(slot, it) } ?: run { problems += "$d: ismeretlen étkezéskód: $c" }
             }
-            days += FileDay(d, t.type, r.at(train), listOf(r.at(detail), r.at(move)).filter { it.isNotEmpty() }.joinToString(". "), t.run, t.code, t.sets, eat, fold(r.at(done)) in setOf("x", "igen", "kesz", "1", "true"),
+            days += FileDay(d, t.type, r.at(train), listOf(r.at(detail), r.at(move)).filter { it.isNotEmpty() }.joinToString(". "), t.run, t.code?.ifEmpty { null }, t.sets, eat, fold(r.at(done)) in setOf("x", "igen", "kesz", "1", "true"),
                 number(r.at(steps))?.takeIf { it >= 0 && it < 200000 }?.toInt(), number(r.at(weight))?.takeIf { it in 30.0..300.0 }, Regex("^[1-5]").find(fold(r.at(bloat)))?.value?.toInt(), r.at(note))
         }
         if (days.isEmpty()) problems += "Nem találtam dátummal kitöltött napot."
-        return PlanFileData(days, meals, workouts, problems)
+        // ahol nincs tempó, ott a terv többi hasonló futásáé érvényes, nem a program becslése
+        val full = days.map { x -> if (x.run == null || x.run.pace != null || x.run.kind == "INTERVAL") x else x.copy(run = x.run.copy(pace = usual(days.filter { it.run?.kind == x.run.kind && paceIn(it.text) != null }.mapNotNull { it.run?.pace }))) }
+        return PlanFileData(full, meals, workouts, problems)
     }
 
     /** Átvehető nap: a mai és a későbbi, a múltból csak az, amit elvégzettnek jelöltek. */
@@ -175,7 +193,8 @@ object PlanFile {
     fun summary(p: PlanFileData, today: String): List<String> = buildList {
         val use = p.days.filter { usable(it, today) }
         fun n(k: String) = use.count { it.type == k }
-        if (use.isNotEmpty()) add("${use.size} nap terve ${Life.huDate(use[0].date)} – ${Life.huDate(use.maxOf { it.date })} között: ${n("RUN")} futás, ${n("WORKOUT")} edzés, ${n("REST")} pihenőnap.")
+        val both = use.count { it.type == "RUN" && it.workout != null }
+        if (use.isNotEmpty()) add("${use.size} nap terve ${Life.huDate(use[0].date)} – ${Life.huDate(use.maxOf { it.date })} között: ${n("RUN")} futás${if (both > 0) " (ebből $both edzéssel együtt)" else ""}, ${n("WORKOUT")} edzés, ${n("REST")} pihenőnap.")
         (p.days.count { it.type != null } - use.size).takeIf { it > 0 }?.let { add("$it elmúlt nap kimarad, mert nincs késznek jelölve.") }
         p.days.count { it.date >= today && it.meals.isNotEmpty() }.takeIf { it > 0 }?.let { add("$it nap étrendje, ${p.meals.size} ételkóddal.") }
         if (p.workouts.isNotEmpty()) add("Edzések: " + p.workouts.joinToString(", ") { "${it.code} (${it.items.size} gyakorlat)" } + ".")

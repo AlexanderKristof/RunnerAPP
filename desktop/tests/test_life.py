@@ -69,7 +69,7 @@ def test_excel_terv_bekerul(db):
         tpl = st.db.get("workout_templates", d[t]["template_id"])
         items = st.db.rows("template_items", "position", template_id=tpl["id"])
         names = [st.db.get("exercises", i["exercise_id"])["name"] for i in items]
-        assert tpl["name"] == "A edzés (terv, 2 sorozat)" and [i["sets"] for i in items] == [2, 2, 2] and names[1:] == ["Plank", "Sárkányrepülés"] and "Fekvenyomás" in names[0]
+        assert tpl["name"] == "A edzés – könnyített (2 sorozat)" and [i["sets"] for i in items] == [2, 2, 2] and names[1:] == ["Plank", "Sárkányrepülés"] and "Fekvenyomás" in names[0]
         rp = js(d[add_days(t, 1)]["run_plan"])
         assert rp["distance_km"] == 5 and rp["pace"] == [390, 410] and rp["hr"] == [130, 145] and d[add_days(t, 1)]["edited"]
         foods = {f["id"]: f for f in st.db.rows("foods")}
@@ -181,3 +181,31 @@ def test_adatbazis_sorszama(db):
     demo.onboard(st)
     demo.runs(st, 3)
     assert st.db.sync("", {})["db"] == st.db.serial > 0
+
+
+def test_futas_es_edzes_egy_napon_es_egyszeri_javitas(db):
+    st, t = seeded(db), today()
+    day = lambda n: (dt.date.fromisoformat(add_days(t, n)) - dt.date(1899, 12, 30)).days
+    lift = ("Edzesek", [["Edzés", "Gyakorlat", "Sorozat"], ["A", "Fekvenyomás", "3×8"], ["B", "Plank", "3×40 mp"]])
+    st.import_plan(planfile.parse(planfile.read(xlsx([("Terv", [HEAD, [day(0), "", "Futás 4 km", "4 km Z2: 6:30–6:50/km. Otthoni edzés: B, 2 sorozat"], [day(1), "", "Futás 4 km", "Délelőtt, Z2"]]), lift]))))
+    a, b = (st.db.rows("plan_days", date=add_days(t, n))[0] for n in (0, 1))
+    assert st.db.get("workout_templates", a["template_id"])["name"] == "B edzés – könnyített (2 sorozat)" and js(b["run_plan"])["pace"] == [390, 410]
+    assert st.template_days()[a["template_id"]] == [t]
+    assert views.plan_text(a, views.templates(st))[0] == "Könnyű futás + B edzés"
+    # az 1.2.1-ben beolvasott terv: becsült tempó és nehezen érthető név
+    st.db.put("plan_days", {"id": b["id"], "run_plan": json.dumps({**js(b["run_plan"]), "pace": [328, 368]})})
+    st.db.put("workout_templates", {"id": a["template_id"], "name": "B edzés (terv, 2 sorozat)"})
+    assert st.tidy_plan() == 2 and st.tidy_plan() == 0
+    assert js(st.db.get("plan_days", b["id"])["run_plan"])["pace"] == [390, 410] and st.db.get("workout_templates", a["template_id"])["name"] == "B edzés – könnyített (2 sorozat)"
+    st.db.put("plan_days", {"id": a["id"], "status": "done"})
+    st.edit_plan_day(t, "RUN", None, js(a["run_plan"]))
+    assert st.db.get("plan_days", a["id"])["status"] == "done"
+
+
+def test_regi_gyari_nevek_cserelodnek(db):
+    from runnerapp.db import uid
+    a, b = uid("template", "A"), uid("template", "PUSH")
+    db.put("workout_templates", {"id": a, "name": "A edzés"})
+    db.put("workout_templates", {"id": b, "name": "Saját nyomós"})
+    db.seed()
+    assert db.get("workout_templates", a)["name"] == "Otthoni teljes test A" and db.get("workout_templates", b)["name"] == "Saját nyomós"

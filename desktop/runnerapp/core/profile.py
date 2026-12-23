@@ -66,7 +66,8 @@ def est_5k(distance_m, duration_s, avg_hr, max_hr, resting_hr=None):
     """5 km-es idő becslése egy futásból; könnyű futásnál a pulzustartalékkal felskálázva."""
     if avg_hr and avg_hr < 0.9 * max_hr:
         rest = resting_hr or conf.v("default_rest_hr")
-        scale = min(1.35, max(1.0, (0.93 * max_hr - rest) / max(1.0, avg_hr - rest)))
+        # a tempó lassabban nő, mint a pulzus: így egy valóban könnyű futás tempója a könnyű sávba esik
+        scale = min(1.3, max(1.0, (0.93 * max_hr - rest) / max(1.0, avg_hr - rest)) ** 0.6)
         return 5000 / (distance_m / duration_s * scale)
     return riegel(duration_s, distance_m, 5000)
 

@@ -88,7 +88,9 @@ A régi futásjelentések az első indításkor újraszámolódnak.
 
 ### Terv Excelből
 
-A **Heti terv** oldalon (PC-n az **Excel-terv** gomb, telefonon a feltöltés ikon) `.xlsx` fájl olvasható be. Mentés előtt látod, mit talált. Felismeri a napokra bontott futásokat és edzéseket, az edzések gyakorlatait, a kódolt étkezéseket kalóriával és fehérjével, valamint a napi lépést, súlyt és megjegyzést. A már elvégzett napokat és a rögzített adataidat nem írja felül. Az elmúlt, késznek nem jelölt napokat kihagyja.
+A **Heti terv** naptárában csak a lényeg látszik, a mai nap mindig ki van jelölve. Egy napra kattintva jönnek a részletek, a **Módosítás** gombbal pedig a táv, a tempó, a pulzus, a megjegyzés és a futás melletti edzés is átírható. A sablonok közül elöl vannak azok, amelyek a heti tervedben szerepelnek.
+
+A **Heti terv** oldalon (PC-n az **Excel-terv** gomb, telefonon a feltöltés ikon) `.xlsx` fájl olvasható be. Mentés előtt látod, mit talált. Felismeri a napokra bontott futásokat és edzéseket, az edzések gyakorlatait, a kódolt étkezéseket kalóriával és fehérjével, valamint a napi lépést, súlyt és megjegyzést. A már elvégzett napokat és a rögzített adataidat nem írja felül. Az elmúlt, késznek nem jelölt napokat kihagyja. Ha egy napon futás és edzés is van (például „Futás 4 km … Otthoni edzés: A, 2 sorozat”), mindkettő bekerül. Ahol nincs megadva tempó, ott a terv többi hasonló futásáé érvényes. A beolvasott napok később is átírhatók.
 
 ## Performance Coach
 

@@ -134,7 +134,7 @@ suspend fun Repo.importPlan(p: PlanFileData) = db.withTransaction {
         val most = sets?.takeIf { it < items.maxOf { x -> x.sets } } ?: 0
         return tpl.getOrPut(code to most) {
             val id = uid("planfile", "workout:$code:$most")
-            save(WorkoutTemplate(id, "$code edzés (terv${if (most > 0) ", $most sorozat" else ""})", "Excel-tervből", updated_at = dao.template(id).first()?.updated_at.orEmpty()))
+            save(WorkoutTemplate(id, (if (code.length == 1) code else code.lowercase().replaceFirstChar { it.uppercase() }) + " edzés – " + if (most > 0) "könnyített ($most sorozat)" else "teljes", "Excel-tervből", updated_at = dao.template(id).first()?.updated_at.orEmpty()))
             val old = dao.templateItems(id).first()
             old.forEach { stamps[it.id] = it.updated_at }
             delete(*old.drop(items.size).toTypedArray())
@@ -153,7 +153,7 @@ suspend fun Repo.importPlan(p: PlanFileData) = db.withTransaction {
     for (d in p.days) {
         if (!PlanFile.usable(d, t) || have[d.date]?.status == "done") continue
         val run = d.run?.let { r -> PlanFile.runPlan(r, Planner.buildRun(r.kind, r.km ?: 5.0, Profile.paceZones(s.est5k()), s.bounds), d.text) }
-        save(PlanDay(d.date, d.type!!, null, if (d.type == "WORKOUT") template(d.workout, d.maxSets) else null, run).row(have[d.date], 1).copy(status = if (d.done) "done" else ""))
+        save(PlanDay(d.date, d.type!!, null, if (d.type == "WORKOUT" || d.workout != null) template(d.workout, d.maxSets) else null, run).row(have[d.date], 1).copy(status = if (d.done) "done" else ""))
     }
 
     // az ismert kód hozzávalókra bontva kerül be, a tervben írt kalóriára igazítva; az ismeretlen egy adagként

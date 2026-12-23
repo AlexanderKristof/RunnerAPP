@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -34,17 +35,26 @@ fun TrainScreen() {
     val sets by repo.dao.allSets().collectAsStateWithLifecycle(emptyList())
     val exercises by repo.dao.exercises().collectAsStateWithLifecycle(emptyList())
     val open = sessions.firstOrNull { it.end_time.isNullOrEmpty() && daysBetween(it.date, today()) <= 1 }
+    val plan by remember { repo.dao.planDays(monday(), addDays(monday(), 60)) }.collectAsStateWithLifecycle(emptyList())
+    var more by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val d = LocalData.current
     Screen("Edzés", false, actions = { TextButton({ nav.navigate("library") }) { Text("Gyakorlatok") } }) {
         if (open != null) item { Tile(title = "Folyamatban lévő edzés", color = MaterialTheme.colorScheme.primaryContainer) { Text(templates.firstOrNull { it.id == open.template_id }?.name ?: "Szabad edzés"); BigButton("Folytatás", icon = Icons.Rounded.PlayArrow) { nav.navigate("workout/${open.id}") } } }
         else {
-            val t = day.firstOrNull()?.takeIf { it.type == "WORKOUT" && it.status != "done" }?.let { p -> templates.firstOrNull { it.id == p.template_id } }
+            val t = day.firstOrNull()?.takeIf { p -> if (p.type == "RUN") sessions.none { it.date == p.date && it.template_id == p.template_id && !it.end_time.isNullOrEmpty() } else p.type == "WORKOUT" && p.status != "done" }?.let { p -> templates.firstOrNull { it.id == p.template_id } }
             if (t != null) item { Tile(title = "Ma: ${t.name}", color = MaterialTheme.colorScheme.primaryContainer) { Text(t.note); BigButton("Edzés indítása", icon = Icons.Rounded.PlayArrow) { scope.launch { nav.navigate("workout/${repo.startWorkout(t.id)}") } } } }
         }
         item { WeekPlanCard() }
         item {
             Tile(title = "Sablonok", trailing = { TextButton({ scope.launch { val x = WorkoutTemplate(name = "Új edzés"); repo.save(x); nav.navigate("template/${x.id}") } }) { Text("Új sablon") } }) {
-                templates.forEach { t -> ListRow(t.name, t.note, onClick = { nav.navigate("template/${t.id}") }, trailing = { FilledTonalIconButton({ scope.launch { nav.navigate("workout/${repo.startWorkout(t.id)}") } }, enabled = open == null) { Icon(Icons.Rounded.PlayArrow, "${t.name} indítása") } }) }
+                val used = remember(plan) { plan.filter { it.type != "REST" && it.template_id != null }.groupBy({ it.template_id!! }, { it.date }) }
+                val (now, rest) = templates.partition { it.id in used }
+                @Composable fun row(t: WorkoutTemplate, sub: String) = ListRow(t.name, sub, onClick = { nav.navigate("template/${t.id}") }, trailing = { FilledTonalIconButton({ scope.launch { nav.navigate("workout/${repo.startWorkout(t.id)}") } }, enabled = open == null) { Icon(Icons.Rounded.PlayArrow, "${t.name} indítása") } })
+                Text("A heti tervedben", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+                if (now.isEmpty()) Muted("Most nincs benne edzés.")
+                now.sortedBy { used.getValue(it.id).first() }.forEach { t -> row(t, used.getValue(t.id).joinToString(", ") { if (it == today()) "ma" else huDate(it) }) }
+                if (rest.isNotEmpty()) TextButton({ more = !more }) { Text(if (more) "További sablonok elrejtése" else "További sablonok (${rest.size})") }
+                if (more) Column(Modifier.alpha(0.7f)) { rest.forEach { t -> row(t, t.note) } }
                 if (open == null) TextButton({ scope.launch { nav.navigate("workout/${repo.startWorkout(null)}") } }) { Text("Szabad edzés sablon nélkül") }
             }
         }
@@ -102,7 +112,7 @@ fun TemplateScreen(id: String) {
                 Tile(onClick = { edit = if (edit == it2.id) null else it2.id }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         PoseThumb(e); Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) { Text(e?.name ?: "Törölt gyakorlat", style = MaterialTheme.typography.titleMedium); Muted("${it2.goalText(e)} · RIR ${it2.rir} · pihenő ${it2.rest_s} mp" + if (it2.note.isNotEmpty()) "\n${it2.note}" else "") }
+                        Column(Modifier.weight(1f)) { Text(e?.name ?: "Törölt gyakorlat", style = MaterialTheme.typography.titleMedium); Muted("${it2.goalText(e)} · ${it2.rir} ismétlés maradjon benned · pihenő ${it2.rest_s} mp" + if (it2.note.isNotEmpty()) "\n${it2.note}" else "") }
                     }
                     if (edit == it2.id) {
                         fun save(x: TemplateItem) { scope.launch { repo.save(x) } }
@@ -113,11 +123,11 @@ fun TemplateScreen(id: String) {
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             var a by remember { mutableStateOf("${it2.rir}") }; var b by remember { mutableStateOf("${it2.rest_s}") }
-                            NumField(a, "RIR", Modifier.weight(1f)) { a = it; it.toIntOrNull()?.let { v -> save(it2.copy(rir = v)) } }; NumField(b, "Pihenő", Modifier.weight(1f), "mp") { b = it; it.toIntOrNull()?.let { v -> save(it2.copy(rest_s = v)) } }
+                            NumField(a, "Tartalék", Modifier.weight(1f)) { a = it; it.toIntOrNull()?.let { v -> save(it2.copy(rir = v)) } }; NumField(b, "Pihenő", Modifier.weight(1f), "mp") { b = it; it.toIntOrNull()?.let { v -> save(it2.copy(rest_s = v)) } }
                         }
                         var n by remember { mutableStateOf(it2.note) }
                         TextIn(n, "Megjegyzés") { n = it; save(it2.copy(note = it)) }
-                        if (i > 0) SwitchRow("Szuperszett az előzővel", checked = linked) { on ->
+                        if (i > 0) SwitchRow("Párban az előzővel, pihenő nélkül", checked = linked) { on ->
                             scope.launch {
                                 val prev = items[i - 1]
                                 if (on) { val g = prev.superset_group ?: prev.id; repo.save(prev.copy(superset_group = g), it2.copy(superset_group = g)) } else repo.save(it2.copy(superset_group = null))

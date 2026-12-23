@@ -142,13 +142,48 @@ def test_szerkesztok_mentenek(win):
     assert len(f.tab("menu").rows()) > 4
 
     from runnerapp.core.util import add_days
-    from runnerapp.store import monday
+    from runnerapp.store import monday, today
     p.select("plan")
     t = p.tab("plan")
     t.move(7)
     t.set_day({"date": add_days(monday(), 7)}, "RUN:TEMPO", 6.0)
     d = win.st.week(add_days(monday(), 7))[0]
     assert d["type"] == "RUN" and d["edited"] == 1
+    # a naptárban a mai nap van kijelölve; kattintásra a nap részletei nyílnak meg, és minden átírható
+    win.show_page("training")
+    win.st.set_setting("s:tidy", 1)  # az induláskori javítás ne fusson a teszt közben
+    t.go_today()
+    tid = win.st.db.rows("workout_templates", "name")[0]["id"]
+    t.set_day({"date": today()}, "RUN:EASY", 4.0, [390, 410], [125, 145], "Délelőtt. Séta ebéd után", tid)
+    d = win.st.db.rows("plan_days", date=today())[0]
+    assert len(t.tiles) == 7 and t.asked == today() and tid in win.st.template_days()
+    shot(win, "heti-naptar")
+    w = t.editor(d)
+    w.v["pace"].setText("gyors")
+    assert not w.validate()
+    w.v["pace"].setText("6:40–7:00")
+    assert w.validate()
+    t.save_edit(d, w)
+    w.show()
+    shot(win, "nap-szerkeszto")
+    w.hide()
+    d = win.st.db.rows("plan_days", date=today())[0]
+    assert '"pace":[400,420]' in d["run_plan"] and "Séta" in d["run_plan"] and d["template_id"] == tid
+    other = next(x for x in t.tiles if x != today())
+    t.tiles[other].clicked.emit()
+    assert pump(win, lambda: t.sel == other, 5)
+    t.asked = "2020-01-01"  # éjfél után újra az aktuális nap a kijelölt
+    t.refresh()
+    assert t.sel is None and today() in t.tiles
+    p.select("templates")
+    q = p.tab("templates")
+    q.refresh(sel=tid)
+    assert q.cur == tid and q.ids[0] is None and "A tervben" in q.sub.text()
+    shot(win, "sablonok-uj")
+    win.resize(700, 700)
+    p.select("plan")
+    shot(win, "heti-naptar-keskeny")
+    win.resize(1320, 860)
 
 
 def test_profil_mentes_es_ellenorzes(win):

@@ -207,6 +207,22 @@ class LifeTest {
         assertEquals(1, repo.dao.plannedMeals(t, t).first().size); assertEquals(8000, repo.dao.daily().first().first { it.date == t }.steps)
     }
 
+    @Test @Config(qualifiers = "w411dp-h1900dp") fun `alvas oldal`() {
+        val z = java.time.ZoneOffset.ofHours(1); val a = LocalDate.now().minusDays(1).atTime(23, 10).toInstant(z)
+        fun st(from: Long, to: Long, k: Int) = androidx.health.connect.client.records.SleepSessionRecord.Stage(a.plusSeconds(from * 60), a.plusSeconds(to * 60), k)
+        val rec = androidx.health.connect.client.records.SleepSessionRecord(a, z, a.plusSeconds(470 * 60), z, androidx.health.connect.client.records.metadata.Metadata.manualEntry(), null, null,
+            listOf(st(0, 12, 1), st(12, 107, 4), st(107, 167, 5), st(167, 237, 4), st(237, 282, 6), st(282, 290, 1), st(290, 370, 4), st(370, 410, 5), st(410, 465, 6), st(465, 470, 1)))
+        val d = hu.runnerapp.health.Health.sleepData(rec, java.time.ZoneId.of("Europe/Budapest"))
+        assertEquals("23:10", d.start.takeLast(5)); assertEquals("07:00", d.end.takeLast(5)); assertEquals(470, d.minutes); assertEquals(listOf("awake", "light", "deep"), d.stages.take(3).map { it.s })
+        runBlocking {
+            for (i in 0..5) repo.editDaily(addDays(today(), -i)) { it.copy(sleep_min = 445 - i * 9, sleep = CoreJson.encodeToString(SleepData.serializer(), d)) }
+            repo.editDaily(addDays(today(), -6)) { it.copy(sleep_min = 420) }
+        }
+        rule.setContent { Root("sleep") }; wait("Nagyon jó · 100 pont a 100-ból"); wait("Mély"); wait("átlagos pont"); wait("Health Connect nem érhető el"); rule.waitForIdle(); shot("alvas")
+        repeat(6) { rule.onNodeWithContentDescription("Előző éjszaka").performClick() }; wait("Csak az alvás hossza ismert")
+        rule.onNodeWithContentDescription("Előző éjszaka").performClick(); wait("Erről az éjszakáról nincs adat")
+    }
+
     @Test fun `heti naptar es sablonok`() {
         val t = today(); lateinit var tpl: WorkoutTemplate
         fun day() = runBlocking { repo.dao.planDays(t, t).first().first() }

@@ -11,6 +11,7 @@ Saját, egyfelhasználós edzés-, futás- és étrendalkalmazás Performance Co
 | GPX/TCX import, GPX export | ✓ | ✓ |
 | Edzésnaplózás pihenőórával | ✓ | megtekintés |
 | Heti terv, sablonszerkesztő, gyakorlattár | ✓ | ✓ |
+| Alvás: szakaszok, minőség, kéthetes áttekintés | ✓ | ✓ |
 | Étrendnapló, ételek, receptek, menü, bevásárlólista | ✓ | ✓ |
 | Vonalkód-olvasás | ✓ | kézzel beírva |
 | Kezdőlap heti / 30 napos összegzéssel, rekordokkal, cipőkkel | ✓ | ✓ |
@@ -44,6 +45,7 @@ A telefon a PC nélkül is teljesen használható. A PC-re akkor van szükség, 
 1. A telefonon a **Samsung Health → Beállítások → Health Connect** alatt engedélyezd az adatok megosztását (pulzus, edzés, lépések, alvás, testsúly).
 2. A RunnerAPP-ban a **Futás** képernyő menüjében válaszd az **Az óra adatai** pontot, és add meg az engedélyeket. A korábbi futásaid és sétáid is átjönnek, utána óránként és minden megnyitáskor magától frissül.
 3. Futáskor és sétánál indítsd el az edzést az órán is. A futás után az app megkeresi az azonos időszak pulzusát, és hozzárendeli. A Samsung Health néha csak percekkel vagy órákkal később adja át az adatot, ezért az app többször is próbálkozik.
+4. Az alvás az **Alvás** oldalon látszik (telefonon a **Ma** képernyőről nyílik, PC-n a bal oldali menüben van): lefekvés, ébredés, ébren töltött, REM, könnyű és mély szakaszok, és egy 100-as pontszám a hosszból, a nyugalomból és a mély szakaszokból. Ez a program saját pontja, nem a Samsung Healthé. Ha hiányzik egy éjszaka, az oldal alján látod, hol akadt el.
 
 ### 3. Windows-app
 

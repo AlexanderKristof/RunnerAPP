@@ -143,6 +143,19 @@ class TrendsPage(Tabs):
         super().__init__(win, "trends", [("trends", "Trendek és rekordok", lambda: WebTab(self, "trends")), ("heatmap", "Hőtérkép", lambda: WebTab(self, "heatmap"))])
 
 
+class SleepPage(WebPage):
+    title, icon, view = "Alvás", I.QUIET_HOURS, "sleep"
+
+    def __init__(self, win):
+        super().__init__(win, "sleep")
+        self.day = today()
+
+    def refresh(self, keep=False):
+        if self.day != today():  # új nap: az új éjszaka jön
+            self.day, self.stack = today(), [("sleep",)]
+        super().refresh(keep)
+
+
 class CoachPage(Tabs):
     title, icon = "Coach", I.ROBOT
 
@@ -187,7 +200,7 @@ class MainWindow(FluentWindow):
         self.apply_theme()
         self.moved = QTimer(self, singleShot=True, interval=800)
         self.moved.timeout.connect(self.keep_place)
-        self.pages = {p.objectName(): p for p in (HomePage(self), RunsPage(self, "runs", RunList), ComparePage(self), TrendsPage(self), TrainingPage(self), FoodPage(self), CoachPage(self), ProfilePage(self), CustomPage(self), SettingsPage(self))}
+        self.pages = {p.objectName(): p for p in (HomePage(self), RunsPage(self, "runs", RunList), ComparePage(self), TrendsPage(self), TrainingPage(self), FoodPage(self), SleepPage(self), CoachPage(self), ProfilePage(self), CustomPage(self), SettingsPage(self))}
         for k, p in self.pages.items():
             self.addSubInterface(p, p.icon, p.title, NavigationItemPosition.BOTTOM if k in ("profile", "custom", "settings") else NavigationItemPosition.SCROLL)  # alacsony ablaknál a lista görgethető
         self.navigationInterface.setExpandWidth(230)
@@ -303,6 +316,8 @@ class MainWindow(FluentWindow):
             d = self.st.apply_change(a[0])
             info(self, f"Átírtam a tervet: {views.hu(d)}" if d else "A terv már rendben van.")
             src.refresh(True)
+        elif k == "sleep":
+            src.reset("sleep", a[0])
         elif k == "range":
             src.stack[-1] = (src.stack[-1][0], int(a[0]))
             src.refresh(True)

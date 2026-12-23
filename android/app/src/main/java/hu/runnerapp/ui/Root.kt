@@ -104,6 +104,7 @@ private fun Main(start: String, goto: MutableState<String?>) {
                 composable("menu") { MenuScreen() }
                 composable("food_stats") { FoodStatsScreen() }
                 composable("daily") { DailyScreen() }
+                composable("sleep") { SleepScreen() }
                 composable("shoes") { ShoesScreen() }
                 composable("breaks") { BreaksScreen() }
                 composable("health") { HealthScreen() }

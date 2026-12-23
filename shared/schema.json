@@ -19,7 +19,7 @@
     "meal_template_items": {"meal_template_id": "text", "food_id": "text", "grams": "real"},
     "food_logs": {"date": "text", "slot": "text", "food_id": "text", "recipe_id": "text", "grams": "real"},
     "planned_meals": {"date": "text", "slot": "text", "food_id": "text", "grams": "real"},
-    "daily": {"date": "text", "weight_kg": "real", "steps": "int", "sleep_min": "int", "resting_hr": "real", "bloat_1_5": "int", "unwell": "int", "note": "text"},
+    "daily": {"date": "text", "weight_kg": "real", "steps": "int", "sleep_min": "int", "sleep": "text", "resting_hr": "real", "bloat_1_5": "int", "unwell": "int", "note": "text"},
     "profile": {"sex": "text", "birth_year": "int", "height_cm": "real", "body_fat_pct": "real", "sport_history": "text", "years_training": "real", "weekly_sessions": "int", "resting_hr": "real", "max_hr": "int", "max_hr_measured": "int", "last_run": "text", "injuries": "text", "available_days": "text", "minutes_per_day": "int"},
     "goals": {"valid_from": "text", "mode": "text", "primary_goal": "text", "secondary_goals": "text", "target_event": "text", "kcal_train": "int", "kcal_rest": "int", "protein_g": "int", "carbs_g": "int", "fat_g": "int", "hr_zones": "text", "pace_zones": "text", "manual_targets": "int"},
     "generated_plans": {"week_start": "text", "goal_snapshot": "text", "days": "text", "version": "int"},

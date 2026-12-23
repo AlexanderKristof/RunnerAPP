@@ -53,7 +53,7 @@ abstract class SizesBase {
         Demo.onboard(testApp); Demo.runs(testApp); Demo.workouts(testApp, 4); Demo.daily(testApp); testApp.repo.generateWeek()
     }
 
-    protected val routes = listOf("train" to "Sablonok", "runs" to "Heti kilométerek", "coach" to "Terhelési arány", "food" to "Reggeli", "plan" to "Heti terv", "daily" to "Reggeli súly", "goals" to "Elsődleges cél", "custom" to "Határértékek", "settings" to "Testreszabás", "profile" to "Személyes adatok", "trends" to "Trendek", "menu" to "Bevásárlólista", "food_stats" to "Étrend-statisztika")
+    protected val routes = listOf("train" to "Sablonok", "runs" to "Heti kilométerek", "coach" to "Terhelési arány", "food" to "Reggeli", "plan" to "Heti terv", "sleep" to "Az utolsó két hét", "daily" to "Reggeli súly", "goals" to "Elsődleges cél", "custom" to "Határértékek", "settings" to "Testreszabás", "profile" to "Személyes adatok", "trends" to "Trendek", "menu" to "Bevásárlólista", "food_stats" to "Étrend-statisztika")
 
     protected fun everyScreen(name: String, rail: Boolean, twoPane: Boolean) {
         full(); start(); reach("Holnap:"); shot("${name}_today")

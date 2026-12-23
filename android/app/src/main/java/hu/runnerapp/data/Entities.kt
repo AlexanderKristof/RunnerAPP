@@ -230,6 +230,7 @@ data class Daily(
     val weight_kg: Double? = null,
     val steps: Int? = null,
     val sleep_min: Int? = null,
+    val sleep: String? = null,
     val resting_hr: Double? = null,
     val bloat_1_5: Int? = null,
     val unwell: Int = 0,

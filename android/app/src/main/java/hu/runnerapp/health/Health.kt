@@ -18,8 +18,9 @@ import java.time.ZoneId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.encodeToString
 
-class HealthResult(val matched: Int = 0, val imported: Int = 0, val text: String)
+class HealthResult(val matched: Int = 0, val imported: Int = 0, val text: String, val days: Int = 0)
 
 /** Health Connect: a Fit3 adatai a Samsung Healthen át ide érkeznek. */
 class Health(private val ctx: Context, private val repo: Repo, private val recording: () -> Boolean = { false }) {
@@ -55,7 +56,7 @@ class Health(private val ctx: Context, private val repo: Repo, private val recor
     private suspend fun body(a: Instant, b: Instant): Body {
         fun t(i: Instant) = Duration.between(a, i).toMillis() / 1000.0
         val g = granted()
-        val hr = read<HeartRateRecord>(a.minusSeconds(120), b.plusSeconds(120)).flatMap { it.samples }.map { Sample(t(it.time), it.beatsPerMinute.toDouble()) }.sortedBy { it.t }
+        val hr = if (HR !in g) emptyList() else read<HeartRateRecord>(a.minusSeconds(120), b.plusSeconds(120)).flatMap { it.samples }.map { Sample(t(it.time), it.beatsPerMinute.toDouble()) }.sortedBy { it.t }
         if (STEPS !in g) return Body(hr, emptyList(), null)
         var cad = read<StepsCadenceRecord>(a, b).flatMap { it.samples }.map { Sample(t(it.time), it.rate) }.sortedBy { it.t }
         if (cad.size < 5) {
@@ -125,21 +126,25 @@ class Health(private val ctx: Context, private val repo: Repo, private val recor
         if (pts.size >= 2) { repo.save(RunPoint(uid("points", run.id), run.id, RunAnalysis.pack(pts))); repo.processRun(run.id) }
     }
 
-    /** Lépésszám, alvás és nyugalmi pulzus naponta. */
-    suspend fun importDaily(days: Long = 14) = lock.withLock {
-        val g = granted()
+    /** Lépésszám, alvás és nyugalmi pulzus naponta; visszaadja, hány nap változott. */
+    suspend fun importDaily(days: Long = 14): Int = lock.withLock {
+        val g = granted(); var n = 0
         val have = repo.dao.daily().first().associateBy { it.date }
         for (i in 0 until days) {
             val d = LocalDate.now().minusDays(i)
             val a = d.atStartOfDay(zone).toInstant(); val b = minOf(d.plusDays(1).atStartOfDay(zone).toInstant(), Instant.now())
             val steps = if (STEPS in g) client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), TimeRangeFilter.between(a, b)))[StepsRecord.COUNT_TOTAL]?.toInt() else null
             // az éjszakát az ébredés napjához számoljuk
-            val sleep = if (SLEEP in g) read<SleepSessionRecord>(a.minus(Duration.ofHours(12)), b).filter { it.endTime > a && it.endTime <= b }.groupBy { it.metadata.dataOrigin.packageName }.let { m -> (m[SAMSUNG] ?: m.values.firstOrNull()).orEmpty().sumOf { s -> asleep(s) } }.toInt().takeIf { it > 0 } else null
+            val sleep = if (SLEEP in g) read<SleepSessionRecord>(a.minus(Duration.ofHours(12)), b).filter { it.endTime > a && it.endTime <= b }.groupBy { it.metadata.dataOrigin.packageName }.let { m -> (m[SAMSUNG] ?: m.values.firstOrNull()).orEmpty() }.takeIf { it.isNotEmpty() } else null
+            val min = sleep?.sumOf { asleep(it) }?.toInt()?.takeIf { it > 0 }; val night = min?.let { CoreJson.encodeToString(sleepData(sleep.maxBy { asleep(it) }, zone)) }
             val rest = if (REST in g) read<RestingHeartRateRecord>(a, b).lastOrNull()?.beatsPerMinute?.toDouble() else null
             val old = have[d.toString()]
-            if ((steps != null && steps > (old?.steps ?: 0)) || (sleep != null && sleep != old?.sleep_min) || (rest != null && rest != old?.resting_hr))
-                repo.editDaily(d.toString()) { it.copy(steps = listOfNotNull(steps, it.steps).maxOrNull(), sleep_min = sleep ?: it.sleep_min, resting_hr = rest ?: it.resting_hr) }
+            if ((steps != null && steps > (old?.steps ?: 0)) || (min != null && (min != old?.sleep_min || night != old.sleep)) || (rest != null && rest != old?.resting_hr)) {
+                repo.editDaily(d.toString()) { it.copy(steps = listOfNotNull(steps, it.steps).maxOrNull(), sleep_min = min ?: it.sleep_min, sleep = night ?: it.sleep, resting_hr = rest ?: it.resting_hr) }
+                n++
+            }
         }
+        n
     }
 
     private fun asleep(s: SleepSessionRecord): Long {
@@ -148,12 +153,18 @@ class Health(private val ctx: Context, private val repo: Repo, private val recor
         return total - awake
     }
 
+    /** Hol tart az alvás útja: "none" (nincs Health Connect), "perm" (itt nincs engedély), "empty" (a Samsung Health nem adott át), vagy az utolsó éjszaka napja. */
+    suspend fun sleepState(): String = runCatching {
+        if (status() != "ok") "none" else if (SLEEP !in granted()) "perm"
+        else read<SleepSessionRecord>(Instant.now().minus(Duration.ofDays(29)), Instant.now()).maxOfOrNull { it.endTime }?.let { it.atZone(zone).toLocalDate().toString() } ?: "empty"
+    }.getOrDefault("none")
+
     /** Minden egyben; hibánál (pl. visszavont engedély) érthető üzenettel. */
     suspend fun refresh(days: Long = 90): HealthResult = try {
         if (status() != "ok" || granted().isEmpty()) HealthResult(text = "Nincs engedély a Health Connect olvasásához.") else {
-            val m = matchRecent(); val n = importRuns(days)
-            importDaily(minOf(days, 14))
-            HealthResult(m, n, listOfNotNull(if (m > 0) "$m edzéshez megjött a pulzus" else null, if (n > 0) "$n futás vagy séta átvéve" else null).joinToString(", ").ifEmpty { "Nincs új adat" } + ".")
+            // elöl a napi adatok: ha egy futás olvasása hibázik, az alvás és a lépés akkor is megjön
+            val k = importDaily(minOf(days, 14)); val m = matchRecent(); val n = importRuns(days)
+            HealthResult(m, n, listOfNotNull(if (k > 0) "$k nap lépés-, alvás- vagy pulzusadata frissült" else null, if (m > 0) "$m edzéshez megjött a pulzus" else null, if (n > 0) "$n futás vagy séta átvéve" else null).joinToString(", ").ifEmpty { "Nincs új adat" } + ".", k)
         }
     } catch (e: Exception) {
         if (e is kotlinx.coroutines.CancellationException) throw e
@@ -161,6 +172,19 @@ class Health(private val ctx: Context, private val repo: Repo, private val recor
     }
 
     companion object {
+        private val LOCAL = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
+
+        /** Egy alvás a saját alakunkban: helyi idő, szakaszok percben a lefekvéstől. */
+        fun sleepData(s: SleepSessionRecord, zone: ZoneId): SleepData {
+            fun at(t: Instant) = Duration.between(s.startTime, t).toMinutes().toInt()
+            fun local(t: Instant, o: java.time.ZoneOffset?) = LOCAL.format(t.atZone(o ?: zone))
+            val st = s.stages.sortedBy { it.startTime }.map { x -> SleepStage(at(x.startTime), at(x.endTime), when (x.stage) {
+                SleepSessionRecord.STAGE_TYPE_DEEP -> "deep"; SleepSessionRecord.STAGE_TYPE_REM -> "rem"; SleepSessionRecord.STAGE_TYPE_LIGHT -> "light"
+                SleepSessionRecord.STAGE_TYPE_AWAKE, SleepSessionRecord.STAGE_TYPE_OUT_OF_BED, SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED -> "awake"; else -> "sleep"
+            }) }.filter { it.b > it.a }
+            return SleepData(local(s.startTime, s.startZoneOffset), local(s.endTime, s.endZoneOffset), at(s.endTime), st)
+        }
+
         /** Az óra edzéstípusából a sajátunk; null, amit nem veszünk át. */
         fun runType(t: Int): String? = when (t) {
             ExerciseSessionRecord.EXERCISE_TYPE_RUNNING, ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> "EASY"

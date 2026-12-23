@@ -26,7 +26,7 @@ fun TodayScreen() {
         SyncChip()
         Box { // a menü a gombjához igazodik
             IconButton({ menu = true }) { Icon(Icons.Rounded.Person, "Profil és beállítások") }
-            DropdownMenu(menu, { menu = false }) { listOf("daily" to "Napi adatok", "profile" to "Profil", "goals" to "Célok", "shoes" to "Cipőid", "breaks" to "Szünetek és ünnepek", "settings" to "Beállítások").forEach { (r, l) -> DropdownMenuItem({ Text(l) }, { menu = false; nav.navigate(r) }) } }
+            DropdownMenu(menu, { menu = false }) { listOf("daily" to "Napi adatok", "sleep" to "Alvás", "profile" to "Profil", "goals" to "Célok", "shoes" to "Cipőid", "breaks" to "Szünetek és ünnepek", "settings" to "Beállítások").forEach { (r, l) -> DropdownMenuItem({ Text(l) }, { menu = false; nav.navigate(r) }) } }
         }
     }) {
         if (s == null) return@Screen
@@ -63,6 +63,7 @@ fun TodayScreen() {
                 Muted(if (missing.isEmpty()) "Minden étkezés naplózva." else "Még nincs naplózva: ${missing.joinToString(", ") { it.second.lowercase() }}.")
             }
         } }
+        item { SleepTile(s) }
         item { IdeasTile() }
         item {
             val day = s.daily.firstOrNull { it.date == t }; var w by remember(day?.weight_kg) { mutableStateOf(day?.weight_kg?.let { num(it) } ?: "") }
@@ -121,6 +122,6 @@ fun DailyScreen() {
         item { WeightTile(list.mapNotNull { r -> r.weight_kg?.takeIf { it > 0 }?.let { r.date to it } }, goal) }
         val days = (13 downTo 0).map { addDays(today(), -it) }; val by = list.associateBy { it.date }
         if (days.any { by[it]?.steps != null }) item { Tile(title = "Lépések") { BarChart(days.map { huDate(it) to (by[it]?.steps ?: 0).toDouble() }, fmt = { num(it, 0) }) } }
-        if (days.any { by[it]?.sleep_min != null }) item { Tile(title = "Alvás") { BarChart(days.map { huDate(it) to (by[it]?.sleep_min ?: 0) / 60.0 }, fmt = { "${num(it)} ó" }, color = c.aqua) } }
+        if (days.any { by[it]?.sleep_min != null }) item { Tile(title = "Alvás", trailing = { TextButton({ nav.navigate("sleep") }) { Text("Részletek") } }) { BarChart(days.map { huDate(it) to (by[it]?.sleep_min ?: 0) / 60.0 }, fmt = { "${num(it)} ó" }, color = c.aqua) } }
     }
 }

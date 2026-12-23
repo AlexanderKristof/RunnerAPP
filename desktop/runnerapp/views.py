@@ -1,7 +1,7 @@
 """Nézetek adatai a webes megjelenítőnek (web/app.js): kártyák listája, Qt nélkül, tesztelhetően."""
 import datetime as dt
 
-from .core import coach, conf, life, nutrition, profile, run, strength
+from .core import coach, conf, life, nutrition, profile, run, sleep as zz, strength
 from .core.util import add_days, clock, day, days_between, mean, num, pace, rint, slope
 from .db import uid  # noqa: F401 (a window.py innen éri el)
 from .store import Snapshot, Store, js, local_date, monday, parse_time, today
@@ -150,6 +150,50 @@ def moving_average(xs, n=7):
     return [[d, mean([v for e, v in xs if 0 <= days_between(e, d) < n])] for d, _ in xs]
 
 
+# --- alvás ---
+STAGES = (("awake", "Ébren", "orange"), ("rem", "REM", "aqua"), ("light", "Könnyű", "blue"), ("deep", "Mély", "purple"))
+
+
+def nights(st: Store) -> dict:
+    return {d["date"]: {"date": d["date"], "sleep_min": d["sleep_min"], "sleep": js(d["sleep"])} for d in st.db.rows("daily", "date") if d["sleep_min"]}
+
+
+def sleep_card(st: Store) -> dict:
+    n = zz.night(nights(st).get(today(), {}))
+    body = [text(zz.hm(n["minutes"]), cls="big"), text(" · ".join(x for x in (n["label"] and f"{n['label']} · {n['score']} pont", n["start"] and f"{n['start']}–{n['end']}") if x) or "Kézzel megadva.")] if n["minutes"] else [muted("A ma éjszakáról még nincs adat.")]
+    return card("Alvás", *body, actions(["Részletek", "page/sleep"]), w=6)
+
+
+def sleep_page(st: Store, date=None) -> list:
+    """Egy éjszaka szakaszai és minősége, alatta a két hét."""
+    by, t = nights(st), today()
+    date = date or t
+    n, z = zz.night(by.get(date, {})), (by.get(date) or {}).get("sleep")
+    move = actions(["← Előző", f"sleep/{add_days(date, -1)}"], date < t and ["Következő →", f"sleep/{add_days(date, 1)}"])
+    title = "Az elmúlt éjszaka" if date == t else cap(rel(date))
+    if not n["minutes"]:
+        out = [card(title, text("Erről az éjszakáról nincs adat.", cls="big"), text("Az alvás az óráról a telefonon át érkezik: Samsung Health → Health Connect → RunnerAPP → szinkron."),
+                    muted("Ha hiányzik, a telefonon a RunnerAPP Alvás oldala megmutatja, hol akad el."), move)]
+    else:
+        out = [card(title, text(zz.hm(n["minutes"]), cls="big"), text(n["label"] and f"{n['label']} · {n['score']} pont a 100-ból"),
+                    stats(n["start"] and [n["start"], "lefekvés"], n["end"] and [n["end"], "ébredés"], n["wakes"] is not None and [str(n["wakes"]), "hosszabb ébredés"], n["nap"] and [zz.hm(n["nap"]), "napközbeni alvás"]),
+                    {"kind": "sleep", "start": n["start"], "end": n["end"], "total": max(1, z["minutes"]), "lanes": [{"name": name, "color": c, "right": f"{zz.hm(n[k])} · {rint(n[k] * 100 / max(1, n['in_bed']))}%" if n[k] is not None else "",
+                     "xs": [[x["a"], x["b"]] for x in z["stages"] if x["s"] == k or (k == "light" and x["s"] == "sleep")]} for k, name, c in STAGES]} if z and n["awake"] is not None else None,
+                    muted("Csak az alvás hossza ismert, ezért minőséget nem számolok." if not z else "Az óra ehhez az éjszakához nem adott alvásszakaszokat." if n["deep"] is None else ""), move)]
+        if n["score"] is not None:
+            out.append(card("Miből áll össze a pont?", *[p for x in n["parts"] for p in ({"kind": "bars", "items": [{"label": x["name"], "value": x["points"], "goal": x["max"], "unit": "pont", "color": "blue"}]}, muted(x["text"]))],
+                            muted("Ez a RunnerAPP saját pontja, eltérhet a Samsung Health pontszámától. Az óra a szakaszokat becsli."), w=6))
+    s = zz.summary({"date": t, "days": list(by.values())})
+    days = [add_days(t, -i) for i in range(13, -1, -1)]
+    out.append(card("Az utolsó két hét", bars("Alvás hossza órában", [[hu(d), (by.get(d) or {"sleep_min": 0})["sleep_min"] / 60] for d in days], color="aqua") if s["nights"] else None,
+                    stats(s["avg"] and [zz.hm(s["avg"]), "átlag"], s["score"] is not None and [str(s["score"]), "átlagos pont"], s["bed"] and [s["bed"], "lefekvés"], s["wake"] and [s["wake"], "ébredés"]), text(*[x["text"] for x in s["tips"]]), w=6 if n["score"] is not None else 12))
+    last = [d for d in reversed(by) if d <= t][:14]
+    if last:
+        rs = [(d, zz.night(by[d])) for d in last]
+        out.append(card("Éjszakák", rows([{"title": f"{cap(rel(d))} · {zz.hm(x['minutes'])}", "sub": f"{x['start']}–{x['end']}" if x["start"] else "kézzel megadva", "right": f"{x['score']} pont" if x["score"] is not None else None, "link": f"sleep/{d}"} for d, x in rs])))
+    return out
+
+
 # --- oldalak ---
 RANGES = ((7, "Ez a hét"), (30, "Utóbbi 30 nap"))
 SLOT = lambda code: next((x["name"] for x in conf.items("meal_slots") if x["code"] == code), "Egyéb")
@@ -279,6 +323,7 @@ def home(st: Store, days=7) -> list:
     look = st.food_lookup()
     tot = nutrition.total([i for x in st.db.rows("food_logs", date=t) if (i := look(x))])
     out.append(card("Mai étkezés", macros_bars(tot, st.kcal_target(t, s.goal), s.goal), finds(st.food_report(t)), actions(["Étrend", "page/food"]), w=6))
+    out.append(sleep_card(st))
     out.append(idea_card(st))
     adv = st.advice()
     out.append(card("Napi tanács", finds(adv) if adv else muted("Ma nincs külön teendő, haladj a terv szerint."), w=6))
@@ -596,4 +641,4 @@ def _food_stats(st: Store, n: int) -> list:
     return out + [weight_card(s)]
 
 
-PAGES = {"home": home, "trends": trends, "heatmap": heatmap, "food_stats": food_stats, "run": run_page, "compare": compare, "coach": coach_page, "report": report_page, "workout": workout_page, "exercise": exercise_page}
+PAGES = {"home": home, "trends": trends, "sleep": sleep_page, "heatmap": heatmap, "food_stats": food_stats, "run": run_page, "compare": compare, "coach": coach_page, "report": report_page, "workout": workout_page, "exercise": exercise_page}

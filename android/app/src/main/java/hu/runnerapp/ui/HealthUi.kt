@@ -72,6 +72,8 @@ fun HealthScreen() {
                 if (granted != null && missing.isNotEmpty()) BigButton("Engedélyek megadása") { ask.launch(need) }
                 if (!granted.isNullOrEmpty()) BigButton(if (busy) "Olvasás…" else "Frissítés most", icon = Icons.Rounded.Sync, enabled = !busy, tonal = missing.isNotEmpty()) { busy = true; app.scope.launch { msg = app.health.refresh().text; busy = false } }
                 msg?.let { Text(it) }
+                val sleep by produceState<String?>(null, granted, msg) { value = app.health.sleepState() }
+                sleep?.let { Text(sleepRoute(it)) }
                 Muted("Amit az app maga rögzített, azt nem vesszük át még egyszer.")
             }
         }

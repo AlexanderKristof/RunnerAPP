@@ -3,6 +3,7 @@
 A bemenetek szintetikusak és determinisztikusak; az elvárt kimenetet a Python-mag adja, a Kotlin-tesztek
 ezt ellenőrzik. A Python-mag helyességét külön, kézzel számolt értékekkel nézik a desktop/tests tesztjei.
 """
+import datetime as dt
 import json, math, pathlib, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -169,6 +170,24 @@ def cases():
     sr = lambda d, km, p, w=False: dict(date=d, distance_m=km * 1000, duration_s=km * p, walk=w)
     yield "shoe", "new", dict(name="Pegasus", start_km=0, runs=[])
     yield "shoe", "milestone", dict(name="Pegasus", start_km=80, runs=[sr("2026-12-01", 8.2, 372), sr("2026-12-05", 5, 340), sr("2026-12-07", 3, 700, True), sr("2026-12-20", 6.1, 365)])
+    def zz(start, minutes, *st):
+        a, xs = 0, []
+        for n, k in st:
+            xs.append(dict(a=a, b=a + n, s=k))
+            a += n
+        end = dt.datetime.fromisoformat(start) + dt.timedelta(minutes=minutes)
+        return dict(start=start, end=end.isoformat(timespec="minutes"), minutes=minutes, stages=xs)
+    good = zz("2026-12-21T23:10", 470, (12, "awake"), (95, "light"), (60, "deep"), (70, "light"), (45, "rem"), (8, "awake"), (80, "light"), (40, "deep"), (55, "rem"), (5, "awake"))
+    rough = zz("2026-12-22T01:35", 330, (40, "awake"), (120, "light"), (35, "awake"), (20, "deep"), (4, "awake"), (100, "light"), (11, "rem"))
+    plain = zz("2026-12-20T22:58", 400, (380, "sleep"), (20, "awake"))
+    for n, m, x in (("good", 445, good), ("rough", 251, rough), ("no_phases", 380, plain), ("nap", 480, good), ("no_stages", 400, zz("2026-12-20T22:58", 400)), ("by_hand", 420, None), ("nothing", None, None), ("all_awake", 5, zz("2026-12-20T22:58", 30, (30, "awake")))):
+        yield "sleep_night", n, dict(sleep_min=m, sleep=x)
+    dd = lambda n, m, x: dict(date=f"2026-12-{22 - n:02d}", sleep_min=m, sleep=x)
+    yield "sleep_summary", "mixed", dict(date="2026-12-22", days=[dd(0, 445, good), dd(1, 251, rough), dd(2, 380, plain), dd(3, 430, None), dd(4, None, None), dd(20, 100, None)])
+    yield "sleep_summary", "steady", dict(date="2026-12-22", days=[dd(n, 445 + n, good) for n in range(6)])
+    yield "sleep_summary", "rough", dict(date="2026-12-22", days=[dd(n, 251, rough) for n in range(4)])
+    yield "sleep_summary", "few", dict(date="2026-12-22", days=[dd(0, 430, None)])
+    yield "sleep_summary", "empty", dict(date="2026-12-22", days=[])
     yield "shoe", "one", dict(name="Pegasus", start_km=None, runs=[sr("2026-12-01", 2.5, 372)])
     q = dict(today="2026-12-17", freq="month", answered=[], last="2026-12-16", breaks=[], since="2026-10-02", plan=[dict(date="2026-12-15", type="RUN", done=False), dict(date="2026-12-16", type="RUN", done=True), dict(date="2026-12-26", type="WORKOUT", done=False)])
     yield "questions", "all", q

@@ -55,6 +55,24 @@ def runs(st: Store, n=9):
     return ids
 
 
+def night(i):
+    """Egy éjszaka szakaszai; i-től kicsit más."""
+    a, xs = 0, []
+    for n, k in ((10 + i % 7, "awake"), (60, "light"), (45 - i % 9, "deep"), (50, "light"), (25, "rem"), (8, "awake"), (70, "light"), (35, "deep"), (40 + i % 20, "rem"), (55, "light"), (15, "awake")):
+        xs.append({"a": a, "b": a + n, "s": k})
+        a += n
+    return a, sum(x["b"] - x["a"] for x in xs if x["s"] != "awake"), xs
+
+
+def sleep(st: Store, n=10):
+    import json
+    for i in range(n):
+        d = dt.date.today() - dt.timedelta(days=i)
+        a, m, xs = night(i)
+        s = dt.datetime.combine(d - dt.timedelta(days=1), dt.time(23, 5 + i * 5 % 50))
+        st.edit_daily(d.isoformat(), sleep_min=m, sleep=json.dumps({"start": s.isoformat(timespec="minutes"), "end": (s + dt.timedelta(minutes=a)).isoformat(timespec="minutes"), "minutes": a, "stages": xs}))
+
+
 def rest(st: Store):
     f = {x["name"]: x["id"] for x in st.db.rows("foods")}
     for i in range(27, -1, -1):
@@ -78,5 +96,6 @@ def everything(st: Store):
     onboard(st)
     ids = runs(st)
     rest(st)
+    sleep(st)
     st.generate_week()
     return ids

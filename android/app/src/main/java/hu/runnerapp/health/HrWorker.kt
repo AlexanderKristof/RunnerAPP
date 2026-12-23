@@ -16,7 +16,7 @@ class HrWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
     override suspend fun doWork(): Result {
         val app = applicationContext as App
         val r = app.health.refresh(3)
-        if (r.matched + r.imported > 0) runCatching { app.sync.sync() }
+        if (r.matched + r.imported + r.days > 0) runCatching { app.sync.sync() }
         return Result.success()
     }
 

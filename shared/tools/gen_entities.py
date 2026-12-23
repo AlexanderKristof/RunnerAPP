@@ -7,7 +7,7 @@ NULLABLE = {  # a többi oszlop NOT NULL, üres alapértékkel
     "exercises": "slug", "template_items": "superset_group", "plan_days": "template_id run_plan", "workout_sessions": "template_id end_time",
     "workout_sets": "reps weight_kg duration_s distance_m rir", "runs": "avg_hr max_hr avg_cadence steps elevation_gain_m kcal source_id",
     "run_splits": "avg_hr avg_cadence", "foods": "barcode portion_label", "food_logs": "food_id recipe_id",
-    "daily": "weight_kg steps sleep_min resting_hr bloat_1_5", "profile": "body_fat_pct resting_hr max_hr last_run", "goals": "target_event",
+    "daily": "weight_kg steps sleep_min sleep resting_hr bloat_1_5", "profile": "body_fat_pct resting_hr max_hr last_run", "goals": "target_event",
     "run_info": "temp_c feels_c wind_kmh rain_pct feel shoe_id", "coach_reports": "ref_id ai_text", "advice_log": "related_id",
 }
 INDEX = {"template_items": "template_id", "workout_sets": "session_id exercise_id", "run_points": "run_id", "run_splits": "run_id", "food_logs": "date", "plan_days": "date",

@@ -94,6 +94,8 @@ class SharedCasesTest {
         "meal_idea" to f<IdeaIn, MealIdea?> { Life.mealIdea(it.foods, it.slot, it.kcal, it.seed, it.exclude) },
         "day_ideas" to f<IdeaIn, IdeaDay?> { Life.dayIdeas(it.foods, it.kcal, it.protein, it.seed) },
         "shoe" to f<ShoeInput, ShoeStats> { Life.shoe(it) },
+        "sleep_night" to f<SleepDay, SleepNight> { Sleep.night(it) },
+        "sleep_summary" to f<SleepIn, SleepSummary> { Sleep.summary(it) },
         "plan_file" to f<SheetsIn, PlanFileData> { PlanFile.parse(it.sheets) },
         "plan_summary" to f<SummaryIn, List<String>> { PlanFile.summary(it.data, it.today) },
         "match_exercise" to f<MatchIn, String?> { PlanFile.matchExercise(it.name, it.exercises) },

@@ -209,3 +209,14 @@ def test_regi_gyari_nevek_cserelodnek(db):
     db.put("workout_templates", {"id": b, "name": "Saját nyomós"})
     db.seed()
     assert db.get("workout_templates", a)["name"] == "Otthoni teljes test A" and db.get("workout_templates", b)["name"] == "Saját nyomós"
+
+
+def test_alvas_oldal(db):
+    st = seeded(db)
+    assert "nincs adat" in json.dumps(views.sleep_page(st), ensure_ascii=False)
+    demo.sleep(st, 4)
+    st.edit_daily(add_days(today(), -5), sleep_min=420)
+    page = json.dumps(views.sleep_page(st), ensure_ascii=False, allow_nan=False)
+    assert "Mély" in page and "pont a 100-ból" in page and "átlagos pont" in page
+    assert "Csak az alvás hossza ismert" in json.dumps(views.sleep_page(st, add_days(today(), -5)), ensure_ascii=False)
+    assert "Részletek" in json.dumps(views.sleep_card(st), ensure_ascii=False)

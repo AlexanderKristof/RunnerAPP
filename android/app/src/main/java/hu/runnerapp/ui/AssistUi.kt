@@ -1,0 +1,167 @@
+package hu.runnerapp.ui
+
+import android.app.Activity
+import android.app.StatusBarManager
+import android.content.ComponentName
+import android.content.Intent
+import android.graphics.drawable.Icon as SysIcon
+import android.os.Build
+import android.provider.Settings
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Alarm as AlarmIcon
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import hu.runnerapp.AssistActivity
+import hu.runnerapp.AssistTile
+import hu.runnerapp.R
+import hu.runnerapp.data.*
+import hu.runnerapp.core.*
+import kotlinx.coroutines.launch
+
+private fun listen() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hu-HU").putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hu-HU").putExtra(RecognizerIntent.EXTRA_PROMPT, "Hallgatlak…")
+
+/** Mikrofon a Ma oldal fejlécében. */
+@Composable
+fun AssistButton() { val ctx = LocalContext.current; IconButton({ ctx.startActivity(Intent(ctx, AssistActivity::class.java)) }) { Icon(Icons.Rounded.Mic, "Szólj az asszisztensnek") } }
+
+/** Egyszeri emlékeztető: kipipálható, törölhető. */
+@Composable
+fun OnceRow(a: Alarm) {
+    val app = app(); var drop by remember { mutableStateOf(false) }
+    val day = when (a.date) { today() -> "ma"; addDays(today(), 1) -> "holnap"; else -> huDate(a.date, true) }
+    ListRow(a.text, "$day · ${clockText(a.at)}${if (a.ring) " · csengő" else ""}${if (a.done) " · kész" else ""}", leading = { Checkbox(a.done, { v -> Alarms.save(app.settings, a.copy(done = v)); app.remind() }) },
+        trailing = { IconButton({ drop = true }) { Icon(Icons.Rounded.Close, "Törlés: ${a.text}") } })
+    if (drop) Confirm("Törlöd?", a.text, "Törlés", { drop = false }) { Alarms.remove(app.settings, a.id); app.remind() }
+}
+
+/** calls: hányszor hívták elő; minden híváskor hallgatni kezd. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AssistScreen(calls: Int, close: () -> Unit, go: (String) -> Unit) {
+    val app = app(); val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val speech = rememberSpeech()
+    val p by app.settings.flow.collectAsStateWithLifecycle(); val brain = remember { Assist(app) }
+    var typed by remember { mutableStateOf("") }; var hint by remember { mutableStateOf("") }; var pick by remember { mutableStateOf(false) }; var loud by remember { mutableStateOf<String?>(null) }
+    val nextListen = remember { mutableStateOf<() -> Unit>({}) }
+
+    /** A választ kimondja, ha szabad; fülhallgatóval a válasz után magától tovább hallgat, amíg döntésre vár. */
+    fun answer() {
+        val to = brain.route; val more = brain.ask != null && Talk.head(ctx)
+        if (Talk.may(ctx, app.settings.value)) speech.say(brain.reply, p.talkVol / 100f) { scope.launch { if (to != null) go(to) else if (more) nextListen.value() } } else to?.let(go)
+        brain.open?.let { i -> brain.open = null; runCatching { ctx.startActivity(i) } }
+    }
+    fun hear(t: String) { hint = ""; scope.launch { brain.hear(t); answer() } }
+    val mic = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.takeIf { r.resultCode == Activity.RESULT_OK }?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { hear(it) }
+    }
+    fun start() { speech.stop(); try { mic.launch(listen()) } catch (_: Exception) { hint = "Ezen a telefonon most nincs beszédfelismerő. Írd be, mit szeretnél." } }
+    nextListen.value = ::start
+    LaunchedEffect(calls) { if (calls > 0) start() }
+    val calendar = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { scope.launch { brain.yes(); answer() } }
+    val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    fun yes() {
+        speech.stop()
+        if (brain.sure && brain.ask?.calendar == true && !Calendars.allowed(ctx)) calendar.launch(Calendars.PERMS) else scope.launch { brain.yes(); answer() }
+        if (Build.VERSION.SDK_INT >= 33 && !Alarms.canNotify(ctx)) notify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current; val quiet = remember { MutableInteractionSource() }
+    Box(Modifier.fillMaxSize().clickable(quiet, null) { close() }.safeDrawingPadding().padding(12.dp), Alignment.BottomCenter) {
+        Surface(Modifier.widthIn(max = 560.dp).fillMaxWidth().clickable(quiet, null) { }, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("Miben segíthetek?", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge); IconButton(close) { Icon(Icons.Rounded.Close, "Bezárás") } }
+                if (brain.heard.isNotEmpty()) Muted("„${brain.heard}”")
+                if (hint.isNotEmpty()) Text(hint, color = MaterialTheme.colorScheme.tertiary)
+                val a = brain.ask
+                if (a == null) {
+                    if (brain.reply.isNotEmpty()) Text(brain.reply, style = MaterialTheme.typography.bodyLarge)
+                    else Muted("Például: „Holnap délután ötkor emlékeztess, hogy vigyem el az autót”, „Ébressz fél hétkor”, „Mi a mai edzés?”")
+                    val list = remember(p.alarms) { brain.waiting() }
+                    if (list.isNotEmpty()) { Text("Vár rád", style = MaterialTheme.typography.titleSmall); list.take(4).forEach { OnceRow(it) } }
+                } else {
+                    AskCard(brain, a) { pick = true }
+                    Text(if (brain.sure) "Biztos?" else if (a.at == null && a.kind == "remind") "Hány órakor szóljak?" else if (brain.past(a)) "Ez az időpont már elmúlt." else "Jól értettem?", style = MaterialTheme.typography.titleMedium)
+                    BigButton(if (brain.sure) "Igen, biztos" else "Igen, mehet", enabled = brain.ready()) { yes() }
+                    TextButton({ speech.stop(); brain.no() }, Modifier.align(Alignment.CenterHorizontally)) { Text(if (brain.sure) "Mégse, javítom" else "Nem kell") }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    fun send() { val t = typed; typed = ""; focus.clearFocus(); if (t.isNotBlank()) hear(t) }
+                    OutlinedTextField(typed, { typed = it }, Modifier.weight(1f), label = { Text(if (a == null) "Írd be, vagy mondd" else "Javítás, például: legyen csengős") }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions { send() })
+                    if (typed.isNotBlank()) FilledIconButton({ send() }, Modifier.size(56.dp)) { Icon(Icons.AutoMirrored.Rounded.Send, "Küldés") } else FilledIconButton({ start() }, Modifier.size(56.dp)) { Icon(Icons.Rounded.Mic, "Mondom") }
+                }
+                // hangszórón csak engedéllyel beszél, és erre is kétszer kérdez rá
+                if (p.talkLoud.isEmpty() && a == null && brain.reply.isNotEmpty() && !Talk.head(ctx)) {
+                    HorizontalDivider()
+                    Text(if (loud == null) "Nincs fülhallgató. Beszélhetek hangszórón is?" else if (loud == "yes") "Biztos? Ezentúl hangosan is válaszolok." else "Biztos? Hangszórón ezentúl csak írok.")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (loud == null) { OutlinedButton({ loud = "yes" }) { Text("Beszélhetsz") }; OutlinedButton({ loud = "no" }) { Text("Csak írj") } }
+                        else { OutlinedButton({ app.settings.update { it.copy(talkLoud = loud!!) }; loud = null }) { Text("Biztos") }; TextButton({ loud = null }) { Text("Vissza") } }
+                    }
+                }
+            }
+        }
+    }
+    if (pick) {
+        val t = brain.ask?.at ?: 480; val st = rememberTimePickerState(t / 60, t % 60, true)
+        AlertDialog({ pick = false }, { TextButton({ brain.setTime(st.hour * 60 + st.minute); pick = false }) { Text("Kész") } }, dismissButton = { TextButton({ pick = false }) { Text("Mégse") } }, text = { TimeInput(st) })
+    }
+}
+
+/** Amit az app értett: minden sora javítható a jóváhagyás előtt. */
+@Composable
+private fun AskCard(brain: Assist, a: Ask, time: () -> Unit) = Tile(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    if (a.kind == "rest") { Text("Pihenőnap a tervben", style = MaterialTheme.typography.titleMedium); Text(huDate(a.rest!!, true)); return@Tile }
+    TextIn(a.text.orEmpty(), "Miről szóljak?") { v -> brain.edit { it.copy(text = v.ifEmpty { null }) } }
+    val w = brain.whenText(a)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(w?.replaceFirstChar { it.uppercase() } ?: a.date?.let { huDate(it, true) } ?: "Időpont", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        TextButton(time) { Text(if (a.at == null) "Időpont" else "Átírom") }
+    }
+    a.other?.let { o -> OutlinedButton({ brain.setTime(o) }) { Text("Inkább ${Assistant.part(o)} ${brain.clock(o)}") } }
+    ChipFlow(listOf(false to "Értesítés", true to "Csengő ébresztő"), { (a.ring == true) == it }) { v -> brain.edit { it.copy(ring = v) } }
+    SwitchRow("Google Naptárba is", null, a.calendar == true) { v -> brain.edit { it.copy(calendar = v) } }
+    val d = brain.restDay
+    if (d != null && brain.planned) SwitchRow("Pihenőnap a tervben", huDate(d, true), a.rest != null) { v -> brain.edit { it.copy(rest = if (v) d else null) } }
+}
+
+/** Az asszisztens indítása és hangja. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AssistTileCard() {
+    val app = app(); val ctx = LocalContext.current; val p by app.settings.flow.collectAsStateWithLifecycle(); val speech = rememberSpeech()
+    FoldTile("assist", "Asszisztens", (if (p.talkHead) "Fülhallgatón beszél" else "Fülhallgatón néma") + if (p.talkLoud == "yes") " · hangszórón is" else " · hangszórón csak ír") {
+        Text("Kérj emlékeztetőt, ébresztőt vagy naptárbejegyzést. Mindig visszamondja, amit értett, és csak kétszeri jóváhagyás után menti el.")
+        BigButton("Szólok neki", icon = Icons.Rounded.Mic) { ctx.startActivity(Intent(ctx, AssistActivity::class.java)) }
+        Text("Indítás az app megnyitása nélkül", style = MaterialTheme.typography.titleSmall)
+        if (Build.VERSION.SDK_INT >= 33) OutlinedButton({ ctx.getSystemService(StatusBarManager::class.java).requestAddTileService(ComponentName(ctx, AssistTile::class.java), "Szólj neki", SysIcon.createWithResource(ctx, R.drawable.ic_mic), ctx.mainExecutor) { } }) { Text("Gomb a gyorsbeállítások közé") }
+        OutlinedButton({ runCatching { ctx.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) } }) { Text("Beállítás digitális asszisztensnek") }
+        Muted("Ha a digitális asszisztens a RunnerAPP, a telefon asszisztens-gombja vagy mozdulata ezt nyitja meg. Ilyenkor a Gemini vagy a Bixby nem arról indul.")
+        Text("Hang", style = MaterialTheme.typography.titleSmall)
+        SwitchRow("Beszéljen fülhallgatón", "Az emlékeztetőket is felolvassa, ha csatlakozik a fülhallgató", p.talkHead) { v -> app.settings.update { it.copy(talkHead = v) } }
+        SwitchRow("Beszéljen hangszórón is", "Némított vagy rezgő telefonon ilyenkor is csendben marad", p.talkLoud == "yes") { v -> app.settings.update { it.copy(talkLoud = if (v) "yes" else "no") } }
+        Text("A beszéd hangereje: ${p.talkVol}%")
+        Slider(p.talkVol.toFloat(), { v -> app.settings.update { it.copy(talkVol = v.toInt()) } }, valueRange = 10f..100f, steps = 8)
+        OutlinedButton({ speech.say("Ilyen hangosan fogok szólni.", p.talkVol / 100f) }) { Text("Meghallgatom") }
+        Muted("A média hangerejéhez igazodik. A beszédedet a telefon beszédfelismerője alakítja szöveggé, ez a Google-é is lehet; a RunnerAPP hangot nem tárol.")
+    }
+}

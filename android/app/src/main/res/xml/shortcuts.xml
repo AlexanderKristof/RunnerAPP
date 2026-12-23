@@ -1,0 +1,5 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="szolj" android:enabled="true" android:icon="@drawable/ic_mic" android:shortcutShortLabel="@string/speak">
+        <intent android:action="android.intent.action.ASSIST" android:targetPackage="hu.runnerapp" android:targetClass="hu.runnerapp.AssistActivity" />
+    </shortcut>
+</shortcuts>

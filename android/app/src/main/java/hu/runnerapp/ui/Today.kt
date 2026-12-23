@@ -24,6 +24,7 @@ fun TodayScreen() {
     val logs by remember(t) { repo.dao.foodLogs(t) }.collectAsStateWithLifecycle(emptyList()); val look = rememberLookup(); val target = targetFor(t)
     Screen("Ma", false, actions = {
         SyncChip()
+        AssistButton()
         Box { // a menü a gombjához igazodik
             IconButton({ menu = true }) { Icon(Icons.Rounded.Person, "Profil és beállítások") }
             DropdownMenu(menu, { menu = false }) { listOf("daily" to "Napi adatok", "sleep" to "Alvás", "profile" to "Profil", "goals" to "Célok", "shoes" to "Cipőid", "breaks" to "Szünetek és ünnepek", "settings" to "Beállítások").forEach { (r, l) -> DropdownMenuItem({ Text(l) }, { menu = false; nav.navigate(r) }) } }

@@ -123,6 +123,7 @@ fun SettingsScreen() {
     val p by app.settings.flow.collectAsStateWithLifecycle()
     Screen("Beállítások") {
         item { Tile(title = "Szinkronizálás a PC-vel") { ServerPart(); Muted("Magától is fut az app megnyitásakor és 30 percenként, ha elérhető a gép.") } }
+        item { AssistTileCard() }
         item { RemindTile() }
         item { LookTile() }
         item {

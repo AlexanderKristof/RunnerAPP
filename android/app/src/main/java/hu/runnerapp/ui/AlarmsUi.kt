@@ -23,8 +23,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val DAY = listOf("H", "K", "Sze", "Cs", "P", "Szo", "V")
-private fun clockText(min: Int) = "%02d:%02d".format(min / 60, min % 60)
-private fun daysText(d: List<Int>) = when { d.size == 7 -> "minden nap"; d.sorted() == (1..5).toList() -> "hétköznap"; d.sorted() == listOf(6, 7) -> "hétvégén"; else -> d.sorted().joinToString(", ") { DAY[it - 1] } }
+internal fun clockText(min: Int) = "%02d:%02d".format(min / 60, min % 60)
+internal fun daysText(d: List<Int>) = when { d.size == 7 -> "minden nap"; d.sorted() == (1..5).toList() -> "hétköznap"; d.sorted() == listOf(6, 7) -> "hétvégén"; else -> d.sorted().joinToString(", ") { DAY[it - 1] } }
 private fun openNotifySettings(ctx: Context) = ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
 
 /** Emlékeztetők, kérdések és a jelzés módja. Alapból csak az óra rezeg. */
@@ -38,7 +38,7 @@ fun RemindTile() {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> can = ok; if (!ok) openNotifySettings(ctx) }
     val sets by repo.dao.overrides().collectAsStateWithLifecycle(emptyList()); val freq by produceState("month", sets) { value = repo.setting("s:plan_freq") as? String ?: "month" }
     fun put(f: (Prefs) -> Prefs) { app.settings.update(f); app.remind() }
-    val n = alarms.count { it.on }
+    val n = alarms.count { it.on && !it.done }
     val note = if (!can) "Nincs engedélyezve" else (if (n == 0) "Nincs emlékeztető" else "$n emlékeztető") + when (p.alarmMode) { "sound" -> " · hanggal"; "phone" -> " · a telefon is rezeg"; else -> " · csak az óra rezeg" }
     FoldTile("remind", "Értesítések", note) {
         if (!can) {
@@ -46,7 +46,8 @@ fun RemindTile() {
             BigButton("Értesítések engedélyezése") { if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else openNotifySettings(ctx) }
         }
         Text("Emlékeztetők", style = MaterialTheme.typography.titleSmall)
-        alarms.forEach { a -> ListRow(a.text, "${clockText(a.at)} · ${daysText(a.days)}", trailing = { Switch(a.on, { v -> Alarms.save(app.settings, a.copy(on = v)); app.remind() }) }) { edit = a } }
+        alarms.filter { it.once }.sortedBy { it.date + clockText(it.at) }.forEach { a -> OnceRow(a) }
+        alarms.filter { !it.once }.forEach { a -> ListRow(a.text, "${clockText(a.at)} · ${daysText(a.days)}${if (a.ring) " · csengő" else ""}", trailing = { Switch(a.on, { v -> Alarms.save(app.settings, a.copy(on = v)); app.remind() }) }) { edit = a } }
         TextButton({ edit = Alarm(java.util.UUID.randomUUID().toString().take(8), "own", "", 12 * 60) }) { Icon(Icons.Rounded.Add, null); Text(" Saját emlékeztető") }
         Text("Hogyan jelezzen?", style = MaterialTheme.typography.titleSmall)
         ChipFlow(listOf("watch" to "Csak az óra rezeg", "phone" to "A telefon is rezeg", "sound" to "Hanggal"), { p.alarmMode == it }) { v -> put { it.copy(alarmMode = v) } }

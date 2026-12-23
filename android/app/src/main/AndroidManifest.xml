@@ -28,6 +28,10 @@
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- az asszisztens csak kérésre ír a naptárba; az ébresztő zárolt képernyőn is megjelenik -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <queries><package android:name="com.google.android.apps.healthdata" /><package android:name="com.samsung.android.app.watchmanager" /><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>
     <application android:name=".App" android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:theme="@style/Theme.RunnerAPP" android:allowBackup="false"
         android:supportsRtl="false" android:enableOnBackInvokedCallback="false" android:networkSecurityConfig="@xml/network_security_config">
@@ -35,7 +39,17 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density|fontScale">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
             <intent-filter><action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" /></intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+        <activity android:name=".AssistActivity" android:exported="true" android:launchMode="singleTask" android:taskAffinity="" android:excludeFromRecents="true" android:theme="@style/Theme.Lebego" android:label="RunnerAPP asszisztens"
+            android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density|fontScale">
+            <intent-filter><action android:name="android.intent.action.ASSIST" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.VOICE_COMMAND" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity>
+        <activity android:name=".RingActivity" android:exported="false" android:launchMode="singleInstance" android:taskAffinity="" android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true" />
+        <service android:name=".AssistTile" android:exported="true" android:icon="@drawable/ic_mic" android:label="Szólj a RunnerAPP-nak" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
         <activity-alias android:name=".HealthUsage" android:exported="true" android:targetActivity=".MainActivity" android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
             <intent-filter><action android:name="android.intent.action.VIEW_PERMISSION_USAGE" /><category android:name="android.intent.category.HEALTH_PERMISSIONS" /></intent-filter>
         </activity-alias>
@@ -44,6 +58,7 @@
         </provider>
         <service android:name=".track.RunService" android:exported="false" android:foregroundServiceType="location" />
         <receiver android:name=".data.UpdateReceiver" android:exported="false" />
+        <receiver android:name=".data.AlarmActReceiver" android:exported="false" />
         <receiver android:name=".data.AnswerReceiver" android:exported="false" />
         <receiver android:name=".data.AlarmReceiver" android:exported="false">
             <intent-filter>

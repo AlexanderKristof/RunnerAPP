@@ -84,6 +84,16 @@ A szinkron ezután magától fut. Ha a PC ki van kapcsolva, a telefon összegyű
 
 A szerver a gép összes hálózatán figyel az 5000-es porton, de token nélkül minden `/api` hívást elutasít. A kapcsolat sima HTTP, a titkosítást a Tailscale adja: **a portot ne nyisd ki az internet felé a routeren**, és idegen Wi-Fin csak a Tailscale-címet használd.
 
+### Asszisztens a telefonon
+
+A **Ma** oldal mikrofonjával (vagy az app megnyitása nélkül, lásd lentebb) mondd vagy írd be, mit szeretnél, például: „Holnap délután ötkor emlékeztess, hogy vigyem el az autót”, „Hétköznap ébressz fél hétkor”, „Pénteken nem fogok edzeni”, „Mi a mai edzés?”, „Mutasd a legutóbbi futásomat”.
+
+- Visszamondja, amit értett. Szóban vagy kézzel javíthatod („legyen csengős”, „inkább hatkor”), és csak **kétszeri jóváhagyás** után menti el.
+- Lehet **értesítés** vagy **csengő ébresztő** (az ébresztő hangerejével, némított telefonon is), és kérésre a **Google Naptárba** is bekerül. Az egyszeri emlékeztetőt ki lehet pipálni vagy 10 perccel elhalasztani.
+- Fülhallgatón beszél, saját hangerővel. Hangszórón csak akkor, ha megengedted; a szöveg mindig látszik.
+- **Indítás megnyitás nélkül:** Beállítások → Asszisztens: gomb a gyorsbeállítások közé, vagy a RunnerAPP kiválasztása digitális asszisztensnek. A telefont előbb fel kell oldani; a háttérben nem hallgatózik.
+- A beszédet a telefon beszédfelismerője írja le (ez a Google szolgáltatása is lehet), a mondat értelmezése a telefonon, szabályok alapján történik. Az emlékeztetők ezen a telefonon maradnak, a PC-re nem szinkronizálódnak.
+
 ### 5. Frissítés
 
 1. Először a PC-t frissítsd: **Beállítások → Verzió és frissítés**. A program naponta kétszer magától is megnézi a GitHubon, van-e új kiadás (kikapcsolható), és gombnyomásra letölti, ellenőrzi és telepíti a mostani mappájába. A régi PC-program nem ismeri a testreszabás adatait, azzal az új telefonos app szinkronja hibát ad.

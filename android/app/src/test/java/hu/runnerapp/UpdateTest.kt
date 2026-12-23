@@ -72,11 +72,14 @@ class UpdateTest {
         val off = Updater(app, server.url("/latest").toString(), "x", false); val n = server.requestCount; off.find(); assertEquals(n, server.requestCount)
     }
 
-    @Test fun `telepitot indit de edzes kozben nem`() = runBlocking {
+    @Test fun `telepitot indit de rogzites kozben nem`() = runBlocking {
         val u = updater(); u.find(); assertEquals("9.1.0", u.state.value.found?.version)
-        val w = WorkoutSession(date = today()); app.repo.save(w)
-        u.run(); assertTrue("edzést" in u.state.value.msg); assertEquals(0, app.packageManager.packageInstaller.mySessions.size)
-        app.repo.save(w.copy(end_time = nowIso()))
+        app.recorder.start(0L); assertTrue(u.busy())
+        u.run(); assertTrue("rögzítését" in u.state.value.msg); assertEquals(0, app.packageManager.packageInstaller.mySessions.size)
+        app.recorder.discard(); assertFalse(u.busy())
+        // nyitott edzésnél csak a magától induló telepítés vár, a nyitva felejtett pedig azt sem tartja vissza
+        val w = WorkoutSession(date = today(), start_time = nowIso()); app.repo.save(w); assertTrue(u.busy())
+        app.repo.save(w.copy(start_time = "2026-01-01T08:00:00.000000Z")); assertFalse(u.busy()); app.repo.save(w)
         u.run(); assertEquals("Telepítés…", u.state.value.busy); assertEquals(1, app.packageManager.packageInstaller.mySessions.size)
     }
 

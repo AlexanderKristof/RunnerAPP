@@ -50,7 +50,7 @@ jobs:
       - name: Telepítés és a kész program próbája
         run: |
           $setup = (Get-ChildItem dist/RunnerAPP-Setup-*.exe).FullName
-          $p = Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES /DIR="C:\RunnerAPP-proba"' -Wait -PassThru
+          $p = Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES /TASKS=desktopicon /DIR="C:\RunnerAPP-proba"' -Wait -PassThru
           if ($p.ExitCode) { throw "A telepítő hibája: $($p.ExitCode)" }
           python -c "import struct; b=open('runnerapp/assets/icon.ico','rb').read(); e=open(r'C:\RunnerAPP-proba\RunnerAPP.exe','rb').read(); s=[struct.unpack('<II',b[14+16*i:22+16*i]) for i in range(b[4])]; assert all(b[o:o+n] in e for n,o in s), 'nem az uj ikon van az exeben'"
           if ($LASTEXITCODE) { throw 'Rossz az exe ikonja.' }
@@ -78,12 +78,17 @@ jobs:
           $a = @(Get-Process RunnerAPP -ErrorAction SilentlyContinue)
           if ($a.Count -ne 1) { throw "Egy futó példányt várunk, ennyi van: $($a.Count)" }
           if (-not (Test-Path "$env:RUNNERAPP_DATA\config.json")) { throw 'Nem készült el a beállításfájl.' }
+          # a felhasználó által elrendezett asztali ikonhoz a frissítés nem nyúlhat
+          $desk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'RunnerAPP.lnk'
+          if (-not (Test-Path $desk)) { throw 'Az első telepítés nem tett ikont az asztalra.' }
+          $l = (New-Object -ComObject WScript.Shell).CreateShortcut($desk); $l.Description = 'sajat'; $l.Save()
           # ugyanígy indítja a telepítőt a beépített frissítő
           $setup = (Get-ChildItem dist/RunnerAPP-Setup-*.exe).FullName
           $p = Start-Process $setup '/SILENT /SUPPRESSMSGBOXES /NORESTART /FRISSITES=1' -PassThru
           $null = $p.Handle
           if (-not $p.WaitForExit(180000)) { throw 'A frissítés nem fejeződött be.' }
           if ($p.ExitCode) { throw "A frissítés hibája: $($p.ExitCode)" }
+          if ((New-Object -ComObject WScript.Shell).CreateShortcut($desk).Description -ne 'sajat') { throw 'A frissítés újra létrehozta az asztali ikont.' }
           Start-Sleep 12
           $b = @(Get-Process RunnerAPP -ErrorAction SilentlyContinue)
           if ($b.Count -ne 1 -or $b[0].Id -eq $a[0].Id) { throw 'A frissítés után nem indult újra a program.' }

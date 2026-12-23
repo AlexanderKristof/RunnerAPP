@@ -20,8 +20,6 @@ UninstallDisplayIcon={app}\RunnerAPP.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-; a végén szól az Intézőnek, hogy dobja el az elmentett (régi) ikonokat
-ChangesAssociations=yes
 
 [Languages]
 Name: "hu"; MessagesFile: "compiler:Languages\Hungarian.isl"
@@ -37,14 +35,14 @@ Source: "dist\RunnerAPP\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdir
 
 [Icons]
 Name: "{autoprograms}\RunnerAPP"; Filename: "{app}\RunnerAPP.exe"; IconFilename: "{app}\_internal\runnerapp\assets\icon.ico"
-Name: "{autodesktop}\RunnerAPP"; Filename: "{app}\RunnerAPP.exe"; IconFilename: "{app}\_internal\runnerapp\assets\icon.ico"; Tasks: desktopicon
+; frissítéskor nem nyúlunk hozzá: az újra létrehozott ikon elveszítené a helyét az asztalon
+Name: "{autodesktop}\RunnerAPP"; Filename: "{app}\RunnerAPP.exe"; IconFilename: "{app}\_internal\runnerapp\assets\icon.ico"; Tasks: desktopicon; Check: not Updating
 
 [Registry]
 ; az appban bekapcsolt automatikus indítás eltávolítása törléskor
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "RunnerAPP"; Flags: uninsdeletevalue dontcreatekey
 
 [Run]
-Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Flags: runhidden nowait skipifdoesntexist
 Filename: "{app}\RunnerAPP.exe"; Description: "{cm:LaunchProgram,RunnerAPP}"; Flags: nowait postinstall skipifsilent
 ; a programból indított frissítés után magától újraindul
 Filename: "{app}\RunnerAPP.exe"; Flags: nowait; Check: FromApp
@@ -53,6 +51,14 @@ Filename: "{app}\RunnerAPP.exe"; Flags: nowait; Check: FromApp
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM RunnerAPP.exe"; Flags: runhidden; RunOnceId: "StopApp"
 
 [Code]
+var
+  HadApp: Boolean;
+
+function Updating: Boolean;
+begin
+  Result := HadApp;
+end;
+
 function FromApp: Boolean;
 begin
   Result := ExpandConstant('{param:FRISSITES|0}') = '1';
@@ -61,6 +67,7 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var R: Integer;
 begin
+  HadApp := FileExists(ExpandConstant('{app}\RunnerAPP.exe')); { még a fájlok másolása előtt }
   { frissítéskor a tálcán futó példányt le kell állítani; az adatbázis ezt biztonságosan kezeli }
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM RunnerAPP.exe', '', SW_HIDE, ewWaitUntilTerminated, R);
   Sleep(1500); { a webes nézetek segédfolyamatai is kilépjenek, mielőtt a fájljaikat cseréljük }

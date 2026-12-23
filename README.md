@@ -87,7 +87,7 @@ A szerver a gép összes hálózatán figyel az 5000-es porton, de token nélkü
 ### 5. Frissítés
 
 1. Először a PC-t frissítsd: **Beállítások → Verzió és frissítés**. A program naponta kétszer magától is megnézi a GitHubon, van-e új kiadás (kikapcsolható), és gombnyomásra letölti, ellenőrzi és telepíti a mostani mappájába. A régi PC-program nem ismeri a testreszabás adatait, azzal az új telefonos app szinkronja hibát ad.
-2. A telefonos app is magától frissül: Wi-Fin letölti az új kiadást, és akkor telepíti, amikor nem használod (futás és edzés közben soha). Az első alkalommal az Android engedélyt kér rá. Kézzel: **Beállítások → Verzió és frissítés**.
+2. A telefonos app is magától frissül: Wi-Fin letölti az új kiadást, és akkor telepíti, amikor nem használod (futás és edzés közben soha; kézzel egy nyitva maradt edzés mellett is indítható). Az első alkalommal az Android engedélyt kér rá. Kézzel: **Beállítások → Verzió és frissítés**.
 3. Az **Actions** alól letöltött próba-APK más aláírású és nem frissül magától. Ha ilyenről váltasz a kiadott appra, előbb szinkronizálj a PC-vel, és csak utána távolítsd el; az első képernyőn a **Már használtam: visszaállítás a PC-ről** mindent visszatölt.
 
 A régi futásjelentések az első indításkor újraszámolódnak.

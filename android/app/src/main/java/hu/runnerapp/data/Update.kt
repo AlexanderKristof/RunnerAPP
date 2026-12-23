@@ -97,7 +97,7 @@ class Updater(private val app: App, private val latest: String = "https://api.gi
     suspend fun run() {
         val r = state.value.found ?: return
         if (!enabled || state.value.busy.isNotEmpty()) return
-        if (busy()) { state.update { it.copy(msg = "Előbb fejezd be a futást vagy az edzést: frissítéskor az app újraindul.") }; return }
+        if (recording()) { state.update { it.copy(msg = "Előbb fejezd be a futás rögzítését: frissítéskor az app újraindul.") }; return }
         try {
             state.update { it.copy(busy = "Letöltés…", msg = "") }
             val f = download(r) { p -> state.update { it.copy(busy = "Letöltés: $p%") } }
@@ -107,8 +107,14 @@ class Updater(private val app: App, private val latest: String = "https://api.gi
         } catch (e: Exception) { state.update { it.copy(busy = "", msg = "A frissítés nem sikerült: ${e.message ?: "ismeretlen hiba"}.") } }
     }
 
-    /** Futás vagy edzés közben nem telepítünk, mert az leállítaná az appot. */
-    suspend fun busy() = app.recorder.flow.value.state != RecState.IDLE || app.recorder.interrupted || app.repo.dao.sessions().first().any { it.end_time == null && it.date >= hu.runnerapp.core.addDays(today(), -1) }
+    /** Rögzítés közben sosem telepítünk, mert az leállítaná. */
+    private fun recording() = app.recorder.flow.value.state != RecState.IDLE || app.recorder.interrupted
+
+    /** Magától edzés közben sem telepítünk. Kézzel lehet: a sorozatok már el vannak mentve. Egy nyitva felejtett edzés hat óra után nem számít. */
+    suspend fun busy(): Boolean {
+        val from = hu.runnerapp.core.ISO_UTC.format(java.time.Instant.now().minus(java.time.Duration.ofHours(6)))
+        return recording() || app.repo.dao.sessions().first().any { it.end_time == null && it.start_time >= from }
+    }
 
     companion object {
         private fun parts(v: String) = Regex("\\d+").findAll(v).map { it.value.toInt() }.toList().dropLastWhile { it == 0 }

@@ -195,3 +195,23 @@ def test_regi_jelentesek_ujraszamolasa(db):
     st.db.put("coach_reports", {"id": uid("report", f"WEEK:{today()}"), "date": today(), "scope": "WEEK", "metrics": "{}", "findings": json.dumps({"metrics": {}, "findings": [], "todo": []})})
     assert st.upgrade_reports() == 1 and st.upgrade_reports() == 0
     assert views.report_page(st, uid("report", f"WEEK:{today()}"))
+
+
+def test_hianyos_oraadat(db):
+    """Az órától félig megérkezett futás: 185 lépés 5 km-re, és a mellette lévő séta pulzusából számolt zónák."""
+    import json
+    st = Store(db)
+    r = db.put("runs", {"start_time": f"{today()}T08:00:00.000Z", "end_time": f"{today()}T08:28:41.000Z", "distance_m": 5070.0, "duration_s": 1721.0, "moving_time_s": 1721.0, "avg_hr": None, "avg_cadence": 6.0, "steps": 185, "kcal": 344.0, "run_type": "EASY", "source": "HEALTH_CONNECT", "hr_matched": 0, "note": ""})
+    st.process_run(r["id"])
+    rep = next(iter(db.rows("coach_reports", ref_id=r["id"])))
+    m = json.loads(rep["metrics"])
+    db.put("coach_reports", {**rep, "metrics": json.dumps({**m, "zones_s": [1091, 159, 16, 0, 0]}), "findings": json.dumps({"v": 2})})
+    db.put("runs", {"id": r["id"], "avg_cadence": 6.0})
+    assert st.upgrade_reports() == 1, "a régi, hibás jelentés magától újraszámolódik"
+    rep = next(iter(db.rows("coach_reports", ref_id=r["id"])))
+    m, text = json.loads(rep["metrics"]), rep["findings"]
+    assert m["zones_s"] is None and m["avg_cadence"] is None and m["stride_m"] is None and db.get("runs", r["id"])["avg_cadence"] is None
+    assert "Z1" not in text and "célzónában" not in text and "Nincs pulzusadat" in text and "Nincs kadencia" in text
+    db.put("runs", {"id": r["id"], "avg_cadence": 163.0, "steps": 4675, "avg_hr": 141.0})
+    m = st.build_run_report(r["id"])[1]
+    assert m["avg_cadence"] == 163 and 1.0 < m["stride_m"] < 1.1

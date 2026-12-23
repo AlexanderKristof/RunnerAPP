@@ -91,6 +91,22 @@ class Health(private val ctx: Context, private val repo: Repo, private val recor
         return repo.dao.runs().first().filter { it.source == "APP_GPS" && it.hr_matched == 0 && it.start_time >= from }.count { match(it) }
     }
 
+    /** Az óra adatai részletekben is érkezhetnek: a friss, átvett futások hiányzó pulzusát és lépéseit utólag pótolja. */
+    suspend fun completeRuns(): Int = lock.withLock {
+        if (!ready()) return 0
+        val from = ISO_UTC.format(Instant.now().minus(Duration.ofDays(7)))
+        repo.dao.runs().first().filter { it.source == "HEALTH_CONNECT" && it.start_time >= from && (it.hr_matched == 0 || it.avg_cadence == null) }.count { r ->
+            val x = body(parseInstant(r.start_time), parseInstant(r.end_time)); val hr = HrMatch.inside(x.hr, r.duration_s); val new = HrMatch.fill(r, hr, x.steps)
+            val better = new.avg_hr != r.avg_hr || new.steps != r.steps
+            if (better) {
+                val pts = repo.points(r.id)
+                if (pts.size >= 2) repo.save(RunPoint(uid("points", r.id), r.id, RunAnalysis.pack(HrMatch.merge(pts, hr, x.cad)), updated_at = repo.dao.points(r.id)?.updated_at.orEmpty()))
+                repo.save(new); repo.processRun(r.id, hr)
+            }
+            better
+        }
+    }
+
     /** Az órán rögzített futások és séták átvétele; amit az app maga vett fel, vagy már megvan, kimarad. */
     suspend fun importRuns(days: Long = 90): Int = lock.withLock {
         val g = granted()
@@ -108,10 +124,9 @@ class Health(private val ctx: Context, private val repo: Repo, private val recor
             val pts = route?.let { points(it, e.startTime, x) }.orEmpty()
             val dist = agg[DistanceRecord.DISTANCE_TOTAL]?.inMeters ?: 0.0
             if (pts.size < 2 && dist < 200) continue
-            val hrs = x.hr.filter { it.t in 0.0..Duration.between(e.startTime, e.endTime).seconds.toDouble() }.map { it.v }
-            val dur = Duration.between(e.startTime, e.endTime).seconds.toDouble()
-            repo.saveRun(Run(start_time = a, end_time = b, distance_m = dist, duration_s = dur, moving_time_s = dur, avg_hr = mean(hrs)?.let { rnd(it, 1) }, max_hr = hrs.maxOrNull(), avg_cadence = x.steps?.let { rnd(it / dur * 60, 1) }, steps = x.steps,
-                kcal = agg[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories?.let { rnd(it) }, run_type = type, source = "HEALTH_CONNECT", source_id = e.metadata.id, hr_matched = if (hrs.isEmpty()) 0 else 1, note = e.title.orEmpty()), pts, x.hr)
+            val dur = Duration.between(e.startTime, e.endTime).seconds.toDouble(); val hr = HrMatch.inside(x.hr, dur)
+            repo.saveRun(HrMatch.fill(Run(start_time = a, end_time = b, distance_m = dist, duration_s = dur, moving_time_s = dur,
+                kcal = agg[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories?.let { rnd(it) }, run_type = type, source = "HEALTH_CONNECT", source_id = e.metadata.id, hr_matched = 0, note = e.title.orEmpty()), hr, x.steps), pts, hr)
             n++
         }
         n
@@ -163,8 +178,8 @@ class Health(private val ctx: Context, private val repo: Repo, private val recor
     suspend fun refresh(days: Long = 90): HealthResult = try {
         if (status() != "ok" || granted().isEmpty()) HealthResult(text = "Nincs engedély a Health Connect olvasásához.") else {
             // elöl a napi adatok: ha egy futás olvasása hibázik, az alvás és a lépés akkor is megjön
-            val k = importDaily(minOf(days, 14)); val m = matchRecent(); val n = importRuns(days)
-            HealthResult(m, n, listOfNotNull(if (k > 0) "$k nap lépés-, alvás- vagy pulzusadata frissült" else null, if (m > 0) "$m edzéshez megjött a pulzus" else null, if (n > 0) "$n futás vagy séta átvéve" else null).joinToString(", ").ifEmpty { "Nincs új adat" } + ".", k)
+            val k = importDaily(minOf(days, 14)); val m = matchRecent() + completeRuns(); val n = importRuns(days)
+            HealthResult(m, n, listOfNotNull(if (k > 0) "$k nap lépés-, alvás- vagy pulzusadata frissült" else null, if (m > 0) "$m edzéshez új pulzus- vagy lépésadat jött" else null, if (n > 0) "$n futás vagy séta átvéve" else null).joinToString(", ").ifEmpty { "Nincs új adat" } + ".", k)
         }
     } catch (e: Exception) {
         if (e is kotlinx.coroutines.CancellationException) throw e

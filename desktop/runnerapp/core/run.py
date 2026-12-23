@@ -13,6 +13,7 @@ from .profile import riegel, zone_of
 from .util import mean, rnd, sd, slope
 
 COLS = ("t", "lat", "lon", "alt", "hr", "cad", "seg")
+MAX_STRIDE = 2.2  # m; ekkorát hosszú távon senki sem lép
 
 
 def pack(points):
@@ -226,7 +227,8 @@ def analyze(points, bounds, weight_kg=75.0, steps=None, kcal_factor=1.036):
                 z2_d += d[i] - d[i - 1]
     hrs = [p["hr"] for p in points if p.get("hr")]
     avg_hr, avg_cad = _avg(points, at, "hr", 0, dur), _avg(points, at, "cad", 0, dur)
-    n_steps = steps or (avg_cad * moving / 60 if avg_cad else None)
+    avg_cad = real_cadence(dist, moving, avg_cad)
+    n_steps = real_steps(dist, steps) or (avg_cad * moving / 60 if avg_cad else None)
     decoupling = None
     if hrs and dur >= 1200:
         half = dur / 2
@@ -257,12 +259,22 @@ def analyze(points, bounds, weight_kg=75.0, steps=None, kcal_factor=1.036):
     }
 
 
+def real_steps(dist, steps):
+    """Hiányos lépésadatból irreálisan hosszú lépés jönne ki (MAX_STRIDE fölött): azt inkább hiányzónak vesszük."""
+    return steps if steps and dist / steps <= MAX_STRIDE else None
+
+
+def real_cadence(dist, moving_s, cad):
+    return cad if cad and moving_s and real_steps(dist, cad * moving_s / 60) else None
+
+
 def summary_only(run, bounds=None):
     """Mutatók pont nélküli (kézi, vagy útvonal nélkül importált) futáshoz."""
     dist, dur = run["distance_m"], run["duration_s"]
+    steps = real_steps(dist, run.get("steps"))
     return {"distance_m": dist, "duration_s": dur, "moving_time_s": run.get("moving_time_s") or dur,
             "avg_pace": rnd(dur / dist * 1000, 1), "avg_hr": run.get("avg_hr"), "max_hr": run.get("max_hr"),
-            "avg_cadence": run.get("avg_cadence"), "stride_m": rnd(dist / run["steps"], 3) if run.get("steps") else None,
+            "avg_cadence": real_cadence(dist, run.get("moving_time_s") or dur, run.get("avg_cadence")), "stride_m": rnd(dist / steps, 3) if steps else None,
             "elevation_gain_m": run.get("elevation_gain_m"), "kcal": run.get("kcal"), "zones_s": None, "decoupling": None, "z2_pace": None,
             "efficiency": rnd(dist / dur * 60 / run["avg_hr"], 4) if run.get("avg_hr") else None, "walk_s": 0.0, "stand_s": 0.0,
             "elevation_loss_m": None, "moving_pace": rnd((run.get("moving_time_s") or dur) / dist * 1000, 1), "intervals": [], "pauses": [],

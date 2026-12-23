@@ -64,6 +64,8 @@ def cases():
     for k in RUNS:
         yield "analyze", k, dict(points=P[k], bounds=B, weight_kg=90)
     yield "analyze", "karvonen_steps", dict(points=P["easy_ok"], bounds=B_K, weight_kg=72.5, steps=6700)
+    yield "analyze", "partial_steps", dict(points=P["easy_ok"], bounds=B, weight_kg=90, steps=185)
+    yield "analyze", "partial_cadence", dict(points=run.pack([{**p, "cad": 6.0} for p in run.unpack(P["easy_ok"])]), bounds=B, weight_kg=90, steps=185)
     yield "predict", "mixed", dict(efforts={"400": 98, "1000": 285.4, "3000": 930, "5000": 1610.2})
     yield "predict", "only_1k", dict(efforts={"400": 98, "1000": 285.4})
     yield "same_route", "same", dict(a=P["easy_ok"], b=run.pack(make(39.5, lambda m: 412, None)))

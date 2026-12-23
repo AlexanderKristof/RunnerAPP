@@ -192,12 +192,13 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
         val old = dao.run(runId).first() ?: return@withContext null
         val pts = points(runId)
         var m = RunAnalysis.analyze(pts, s.bounds, s.weight, old.steps, Conf.runType(old.run_type).d("kcal")!!)
-        val run = if (m == null) old else old.copy(
+        val run = (if (m == null) old else old.copy(
             distance_m = m.distanceM, duration_s = m.durationS, moving_time_s = m.movingTimeS, avg_hr = m.avgHr ?: old.avg_hr, max_hr = m.maxHr ?: old.max_hr,
-            avg_cadence = m.avgCadence ?: old.avg_cadence, elevation_gain_m = m.elevationGainM ?: old.elevation_gain_m, kcal = old.kcal ?: m.kcal)
+            avg_cadence = m.avgCadence ?: old.avg_cadence, elevation_gain_m = m.elevationGainM ?: old.elevation_gain_m, kcal = old.kcal ?: m.kcal))
+            .let { it.copy(avg_cadence = RunAnalysis.realCadence(it.distance_m, it.moving_time_s.takeIf { t -> t > 0 } ?: it.duration_s, it.avg_cadence)) }
         // a részletes adatot már töröltük: a mentett elemzés számai érvényesek
         val kept = if (m == null && dao.points(runId)?.data == "") s.metrics[runId]?.takeIf { it.bestEfforts.isNotEmpty() || it.splits.isNotEmpty() } else null
-        if (m == null) m = kept ?: summary(old).copy(zonesS = hu.runnerapp.health.HrMatch.zones(hr, s.bounds) ?: s.metrics[runId]?.zonesS)
+        if (m == null) m = kept ?: summary(old).copy(zonesS = if (old.avg_hr == null) null else hu.runnerapp.health.HrMatch.zones(hr, s.bounds) ?: s.metrics[runId]?.zonesS)
         m = m.copy(kcal = run.kcal ?: m.kcal) // amit az óra mért, az az igazság
         val date = localDate(run.start_time)
         val walk = Conf.isWalk(run.run_type)

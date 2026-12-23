@@ -72,7 +72,7 @@ data class PeriodMetrics(
 
 /** Performance Coach: a tényeket a RunFacts/DayFacts számolja, a megállapításokat a közös szabálymotor adja, rangsorolva; minden tételnél ott a miért. */
 object Coach {
-    const val VERSION = 2 // ennél régebbi tárolt jelentést az app újraszámol
+    const val VERSION = 3 // ennél régebbi tárolt jelentést az app újraszámol
 
     fun seedOf(date: String) = daysBetween("2020-01-01", date)
 

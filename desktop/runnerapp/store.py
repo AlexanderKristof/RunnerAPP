@@ -225,7 +225,8 @@ class Store:
         elif gone := self.detail_deleted(run_id) and s.metrics(r).get("best_efforts") is not None:  # a részletes adatot már töröltük: a mentett elemzés számai érvényesek
             m = {**s.metrics(r)}
         else:
-            m = {**run.summary_only({**r, "distance_m": max(1.0, r["distance_m"] or 0), "duration_s": max(1.0, r["duration_s"] or 0)}), "zones_s": s.metrics(r).get("zones_s")}
+            m = {**run.summary_only({**r, "distance_m": max(1.0, r["distance_m"] or 0), "duration_s": max(1.0, r["duration_s"] or 0)}), "zones_s": s.metrics(r).get("zones_s") if r["avg_hr"] else None}
+        r["avg_cadence"] = run.real_cadence(r["distance_m"] or 0, r["moving_time_s"] or r["duration_s"], r["avg_cadence"])
         m["kcal"] = r["kcal"] or m.get("kcal")  # amit a karkötő mért, az az igazság
         date, walk, t0 = local_date(r["start_time"]), conf.is_walk(r["run_type"]), parse_time(r["start_time"])
         before = [x for x in s.runs_asc if x["start_time"] < r["start_time"]]

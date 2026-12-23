@@ -261,8 +261,8 @@ object RunAnalysis {
         }
         val hrs = points.mapNotNull { it.hr.nz() }
         val avgHr = avg(points, s.at, 0.0, dur) { it.hr }
-        val avgCad = avg(points, s.at, 0.0, dur) { it.cad }
-        val nSteps = steps?.takeIf { it != 0 }?.toDouble() ?: avgCad?.let { it * moving / 60 }
+        val avgCad = realCadence(dist, moving, avg(points, s.at, 0.0, dur) { it.cad })
+        val nSteps = realSteps(dist, steps?.toDouble()) ?: avgCad?.let { it * moving / 60 }
         var decoupling: Double? = null
         if (hrs.isNotEmpty() && dur >= 1200) {
             val half = dur / 2
@@ -293,10 +293,16 @@ object RunAnalysis {
         )
     }
 
+    private const val MAX_STRIDE = 2.2 // m; ekkorát hosszú távon senki sem lép
+
+    /** Hiányos lépésadatból irreálisan hosszú lépés jönne ki (MAX_STRIDE fölött): azt inkább hiányzónak vesszük. */
+    fun realSteps(dist: Double, steps: Double?) = steps.nz()?.takeIf { dist / it <= MAX_STRIDE }
+    fun realCadence(dist: Double, movingS: Double, cad: Double?) = cad.nz()?.takeIf { movingS > 0 && realSteps(dist, it * movingS / 60) != null }
+
     /** Mutatók pont nélküli (kézi, vagy útvonal nélkül importált) futáshoz. */
     fun summaryOnly(distanceM: Double, durationS: Double, movingS: Double?, avgHr: Double?, maxHr: Double?, cadence: Double?, steps: Int?, gain: Double?, kcal: Double?) = RunMetrics(
         distanceM = distanceM, durationS = durationS, movingTimeS = movingS.nz() ?: durationS, avgPace = rnd(durationS / distanceM * 1000, 1), avgHr = avgHr, maxHr = maxHr,
-        avgCadence = cadence, strideM = steps?.takeIf { it > 0 }?.let { rnd(distanceM / it, 3) }, elevationGainM = gain, kcal = kcal,
+        avgCadence = realCadence(distanceM, movingS.nz() ?: durationS, cadence), strideM = realSteps(distanceM, steps?.toDouble())?.let { rnd(distanceM / it, 3) }, elevationGainM = gain, kcal = kcal,
         efficiency = avgHr.nz()?.let { rnd(distanceM / durationS * 60 / it, 4) }, movingPace = rnd((movingS.nz() ?: durationS) / distanceM * 1000, 1),
     )
 

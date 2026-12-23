@@ -77,6 +77,13 @@ class DataTest {
         assertEquals("", app.settings.value.lastSyncError)
     }
 
+    @Test fun `hianyos oraadatbol nem lesz zona es kadencia`() = runBlocking {
+        val id = repo.saveRun(Run(start_time = "${today()}T08:00:00.000Z", end_time = "${today()}T08:28:41.000Z", distance_m = 5070.0, duration_s = 1721.0, moving_time_s = 1721.0, avg_cadence = 6.0, steps = 185, run_type = "EASY", source = "HEALTH_CONNECT"), emptyList(),
+            (0..90).map { hu.runnerapp.health.Sample(1740.0 + it * 14, 118.0) })
+        val v = repo.runView(id)!!
+        assertNull(v.metrics.zonesS); assertNull(v.metrics.avgCadence); assertNull(v.metrics.strideM); assertNull(repo.dao.run(id).first()!!.avg_cadence)
+    }
+
     @Test fun `rossz token hibat ad`() = runBlocking {
         val server = MockWebServer().apply { start(); enqueue(MockResponse().setResponseCode(401)) }
         try {

@@ -1,7 +1,10 @@
 package hu.runnerapp.health
 
 import hu.runnerapp.core.Point
+import hu.runnerapp.core.RunAnalysis
+import hu.runnerapp.core.mean
 import hu.runnerapp.core.rnd
+import hu.runnerapp.data.Run
 
 /** Időbélyeges minta mp-ben a futás kezdetétől. */
 class Sample(val t: Double, val v: Double)
@@ -32,6 +35,16 @@ object HrMatch {
     }
 
     fun coverage(points: List<Point>) = if (points.isEmpty()) 0.0 else points.count { it.hr != null } / points.size.toDouble()
+
+    /** Csak a futás idejére eső pulzus; az óra egy rekordja átnyúlhat a mellette lévő sétába. Üres, ha a futásnak a felét sem fogja át. */
+    fun inside(hr: List<Sample>, dur: Double): List<Sample> = hr.filter { it.t in 0.0..dur && it.v in 30.0..240.0 }.sortedBy { it.t }.takeIf { it.size >= 3 && it.last().t - it.first().t >= dur / 2 }.orEmpty()
+
+    /** Az órától átvett futás pulzusa és lépései. Meglévő adatot hiányzóra vagy kevesebbre nem cserél. */
+    fun fill(r: Run, hr: List<Sample>, steps: Int?): Run {
+        val v = inside(hr, r.duration_s).map { it.v }; val n = maxOf(steps ?: 0, r.steps ?: 0).takeIf { it > 0 }
+        return r.copy(avg_hr = mean(v)?.let { rnd(it, 1) } ?: r.avg_hr, max_hr = v.maxOrNull() ?: r.max_hr, hr_matched = if (v.isEmpty()) r.hr_matched else 1, steps = n,
+            avg_cadence = RunAnalysis.realCadence(r.distance_m, r.duration_s, n?.let { rnd(it / r.duration_s * 60, 1) }))
+    }
 
     /** Zónaidők pulzusmintákból, ha a futáshoz nincs útvonal. */
     fun zones(hr: List<Sample>, bounds: List<Int>): List<Double>? {

@@ -235,7 +235,7 @@ class PlanTab(Tab):
                 i.widget().hide()
                 i.widget().deleteLater()
         end = add_days(self.start, 6)
-        self.label.setText(f"{views.hu(self.start)} – {views.hu(end)}" + (" · ez a hét" if self.start == monday() else ""))
+        self.label.setText(f"{views.hu(self.start)} – {views.hu(end)}")
         self.now.setVisible(self.start != monday())
         tn = views.templates(self.st)
         have = {d["date"]: d for d in self.st.week(self.start)}

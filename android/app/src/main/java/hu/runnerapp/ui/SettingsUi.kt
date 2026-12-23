@@ -37,6 +37,7 @@ fun SyncResult.text() = when (this) {
     is SyncResult.Ok -> if (sent + received == 0) "Minden friss." else "Kész: $sent sor fel, $received sor le."
     SyncResult.NotConfigured -> "Add meg a szervercímet és a tokent."
     SyncResult.Offline -> "A PC most nem érhető el. Nézd meg, hogy fut-e a gépen a RunnerAPP, és nem jelez-e tűzfalat a Beállítások oldala. Otthon legyetek ugyanazon a Wi-Fin; máshonnan a Tailscale kell, mindkét eszközön bekapcsolva."
+    SyncResult.NoNetwork -> "A telefonnak most nincs internete. Kapcsold be a Wi-Fit vagy a mobiladatot, és próbáld újra."
     is SyncResult.Error -> message
 }
 

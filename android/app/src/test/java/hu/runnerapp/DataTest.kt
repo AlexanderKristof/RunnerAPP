@@ -73,7 +73,7 @@ class DataTest {
 
     @Test fun `nem elerheto PC eseten csendben kihagyja`() = runBlocking {
         app.settings.update { it.copy(serverUrl = "127.0.0.1:1", token = "x") }
-        assertEquals(SyncResult.Offline, app.sync.sync())
+        setNetwork(app, true); assertEquals(SyncResult.Offline, app.sync.sync())
         assertEquals("", app.settings.value.lastSyncError)
     }
 

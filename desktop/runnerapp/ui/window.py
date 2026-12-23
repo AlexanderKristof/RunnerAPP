@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QFileDialog, QLine
 from qfluentwidgets import (Action, FluentIcon as I, FluentWindow, InfoBar, InfoBarIcon, InfoBarPosition, NavigationItemPosition, PrimaryPushButton, PushButton, SearchLineEdit,
                             SystemThemeListener, SystemTrayMenu, Theme, setCustomStyleSheet, setTheme, setThemeColor)
 
-from .. import backup, config, paths, update, views
+from .. import backup, config, gate, paths, update, views
 from ..core.util import num
 from ..store import Store, local_date, monday, today
 from . import life, theme
@@ -200,6 +200,8 @@ class MainWindow(FluentWindow):
         self.apply_theme()
         self.moved = QTimer(self, singleShot=True, interval=800)
         self.moved.timeout.connect(self.keep_place)
+        self.gate = gate.Gate(st.db, cfg)
+        self.gate.start()
         self.pages = {p.objectName(): p for p in (HomePage(self), RunsPage(self, "runs", RunList), ComparePage(self), TrendsPage(self), TrainingPage(self), FoodPage(self), SleepPage(self), CoachPage(self), ProfilePage(self), CustomPage(self), SettingsPage(self))}
         for k, p in self.pages.items():
             self.addSubInterface(p, p.icon, p.title, NavigationItemPosition.BOTTOM if k in ("profile", "custom", "settings") else NavigationItemPosition.SCROLL)  # alacsony ablaknál a lista görgethető

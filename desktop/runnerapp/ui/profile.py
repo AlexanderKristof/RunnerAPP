@@ -6,7 +6,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QFileDialog, QHBoxLayout, QVBoxLayout, QWidget
 from qfluentwidgets import BodyLabel, CaptionLabel, CardWidget, CheckBox, DateEdit, FluentIcon as I, FlowLayout, PasswordLineEdit, SmoothScrollArea, StrongBodyLabel, SwitchButton, ToolButton, TransparentPushButton
 
-from .. import autostart, backup, firewall, paths, update, views
+from .. import autostart, backup, firewall, gate, paths, update, views
 from ..core import conf
 from ..core.util import add_days, clock, num
 from ..db import uid
@@ -370,6 +370,30 @@ class SettingsPage(ScrollPage):
         self.button("Mentés most", self.backup_now, I.SAVE, layout=row)
         self.button("Visszaállítás", self.restore, I.HISTORY, layout=row)
         self.off = self.button("Kikapcsolás", lambda: (self.win.set_cfg(backup_dir=""), self.show_backup()), I.CLOSE, layout=row)
+        v = self.card("Kapcsolat AI-asszisztenssel", "Például a Muse így közvetlenül olvashatja az adataidat, de módosítani semmit sem tud. Amit lekér, az az asszisztens cégéhez kerül, ezért csak azt pipáld be, amit megosztanál. Útvonalat és megjegyzést soha nem adunk ki.", True)
+        self.gate = SwitchButton(self.host)
+        self.gate.setOnText("A kapu nyitva")
+        self.gate.setOffText("A kapu zárva")
+        self.gate.setChecked(cfg["gate"])
+        self.gate.checkedChanged.connect(self.set_gate)
+        v.addWidget(self.gate)
+        self.parts = {}
+        for k, (name, _, _) in gate.SECTIONS.items():
+            c = self.parts[k] = CheckBox(name, self.host)
+            c.setChecked(k in cfg["gate_parts"])
+            c.toggled.connect(lambda _: (self.win.set_cfg(gate_parts=[x for x, b in self.parts.items() if b.isChecked()]), self.show_gate()))
+            v.addWidget(c)
+        self.gate_note = self.note(v, "")
+        row = Bar()
+        v.addLayout(row)
+        self.funnel = self.button("Funnel bekapcsolása", self.open_funnel, I.GLOBE, True, layout=row)
+        self.button("Állapot frissítése", self.look_gate, I.SYNC, layout=row)
+        row = Bar()
+        v.addLayout(row)
+        self.button("Kulcs másolása", self.copy_key, I.COPY, layout=row)
+        self.button("Leírás másolása", lambda: (QApplication.clipboard().setText(gate.guide(self.tail.get("url"))), info(self, "Másolva. Illeszd be az asszisztensnek.")), I.CHAT, layout=row)
+        self.button("Új kulcs", self.new_key, I.ROTATE, layout=row)
+        self.tail, self.asked = {}, False
         v = self.card("Verzió és frissítés")
         self.version = self.note(v, "")
         row = QHBoxLayout()
@@ -389,6 +413,55 @@ class SettingsPage(ScrollPage):
         row.addStretch(1)
         self.note(self.col, DISCLAIMER)
         self.col.addStretch(1)
+
+    # --- kapu ---
+    def set_gate(self, on):
+        c = self.win.cfg
+        self.win.set_cfg(gate=on, gate_key=c["gate_key"] or gate.new_key())
+        self.win.gate.start()
+        self.show_gate()
+        if on:
+            self.look_gate()
+
+    def look_gate(self):
+        c = self.win.cfg
+        background(lambda: gate.look(c["gate_port"], c["port"]), lambda r, e: (setattr(self, "tail", r or {}), self.show_gate()))
+
+    def show_gate(self):
+        c, g, t = self.win.cfg, self.win.gate, self.tail
+        if t.get("leak"):
+            s = "Figyelem: a Funnel most a szinkront teszi ki az internetre. Nyiss egy rendszergazdai parancssort, és futtasd: tailscale funnel reset"
+        elif not c["gate"]:
+            s = "Kikapcsolva minden kérést elutasít."
+        elif g.error:
+            s = g.error
+        elif not c["gate_parts"]:
+            s = "Pipáld be, mit olvashat az asszisztens."
+        elif not t:
+            s = "Állapot ellenőrzése…"
+        elif not t["installed"]:
+            s = "Ezen a gépen nem találom a Tailscale-t."
+        elif not t["open"]:
+            s = "Még nem érhető el az internetről. Kapcsold be a Funnelt: a megnyíló ablak elsőre egy linket ad, ott hagyd jóvá, aztán frissítsd az állapotot."
+        else:
+            s = f"Elérhető itt: {t['url']}\n" + (f"Utoljára lekérte: {g.last:%H:%M}" if g.last else "Az asszisztens még nem jelentkezett.")
+        self.gate_note.setText(s)
+        self.funnel.setVisible(bool(c["gate"] and c["gate_parts"] and not g.error and t.get("installed") and not t.get("open") and not t.get("leak")))
+
+    def open_funnel(self):
+        if not gate.open_funnel(self.win.cfg["gate_port"]):
+            info(self, "Nem indult el a Tailscale parancsa.", False)
+
+    def copy_key(self):
+        if not self.win.cfg["gate_key"]:
+            return info(self, "Előbb nyisd ki a kaput.", False)
+        QApplication.clipboard().setText(self.win.cfg["gate_key"])
+        info(self, "A kulcs a vágólapon van. Csak az asszisztens biztonságos mezőjébe illeszd be, a csevegésbe ne.")
+
+    def new_key(self):
+        if confirm(self, "Új kulcsot kérsz?", "A régi kulcs azonnal érvénytelen lesz, az asszisztensnél az újat kell megadnod.", "Új kulcs"):
+            self.win.set_cfg(gate_key=gate.new_key())
+            self.copy_key()
 
     def show_backup(self):
         c = self.win.cfg
@@ -435,6 +508,10 @@ class SettingsPage(ScrollPage):
     def refresh(self, keep=False):
         self.show_update()
         self.show_backup()
+        self.show_gate()
+        if self.win.cfg["gate"] and not self.asked:
+            self.asked = True
+            self.look_gate()
         port = self.win.cfg["port"]
         self.addr.setText("\n".join(f"http://{a}:{port}" + ("   (Tailscale)" if a.startswith("100.") else "") for a in addresses()) or f"http://(a gép címe):{port}")
         self.show_sync()

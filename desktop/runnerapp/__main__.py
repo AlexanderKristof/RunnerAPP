@@ -98,7 +98,7 @@ def main():
     win.keep_place()
     watch.terminate()
     watch.wait(1000)
-    for x in (server, ui):
+    for x in (server, ui, win.gate):
         if x:
             x.stop()
     lock.unlock()

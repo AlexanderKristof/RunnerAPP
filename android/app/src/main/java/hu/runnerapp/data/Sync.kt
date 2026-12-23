@@ -53,6 +53,7 @@ sealed interface SyncResult {
     data class Ok(val sent: Int, val received: Int) : SyncResult
     data object NotConfigured : SyncResult
     /** A PC nem érhető el – ez a mindennapos eset, csendben kihagyjuk. */ data object Offline : SyncResult
+    /** A telefonnak sincs hálózata. */ data object NoNetwork : SyncResult
     data class Error(val message: String) : SyncResult
 }
 
@@ -61,7 +62,13 @@ const val LAN = "android.permission.ACCESS_LOCAL_NETWORK"
 /** Android 17 óta a helyi hálózathoz engedély kell; nélküle a kapcsolat hiba nélkül, időtúllépéssel áll le. */
 fun lanAllowed(ctx: Context) = Build.VERSION.SDK_INT < 37 || ctx.checkSelfPermission(LAN) == PackageManager.PERMISSION_GRANTED
 
-class SyncClient(private val db: AppDb, private val settings: Settings) {
+/** Van-e egyáltalán hálózat: Tailscale mellett is csak a Wi-Fi vagy a mobilnet számít, mert a VPN internet nélkül is bekapcsolva látszik. */
+fun hasNetwork(ctx: Context): Boolean = runCatching {
+    val m = ctx.getSystemService(android.net.ConnectivityManager::class.java)
+    @Suppress("DEPRECATION") m.allNetworks.mapNotNull { m.getNetworkCapabilities(it) }.any { it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN) && it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) }
+}.getOrDefault(true)
+
+class SyncClient(private val db: AppDb, private val settings: Settings, private val online: () -> Boolean = { true }) {
     private val lock = Mutex()
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = true; encodeDefaults = true }
     private val http = OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
@@ -92,7 +99,7 @@ class SyncClient(private val db: AppDb, private val settings: Settings) {
             if (url != null) { settings.update { it.copy(serverUrl = url) }; r = run() }
         }
         settings.update { it.copy(offline = r is SyncResult.Offline) }
-        r
+        if (r is SyncResult.Offline && !online()) SyncResult.NoNetwork else r
     } finally { busy.value = false } } }
 
     /** Az app megnyitásakor: ha rég volt, magától szinkronizál. */

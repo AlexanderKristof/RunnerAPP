@@ -34,7 +34,7 @@ open class App : Application() {
         settings = Settings(this)
         val db = openDb()
         repo = Repo(this, db, settings)
-        sync = SyncClient(db, settings)
+        sync = SyncClient(db, settings) { hasNetwork(this) }
         recorder = hu.runnerapp.track.Recorder(this, repo, settings)
         if (background) {
             SyncWorker.schedule(this)

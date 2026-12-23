@@ -121,7 +121,9 @@ class LifeTest {
         assertTrue(runBlocking { app.sync.sync() } is SyncResult.Ok); assertEquals(good, app.settings.value.serverUrl)
         rule.onNodeWithContentDescription("Profil és beállítások").performClick(); wait("Célok"); rule.onNodeWithText("Beállítások").performClick()
         wait("Sikeres szinkronizálás"); rule.onAllNodesWithText("QR-kód beolvasása").assertCountEquals(0); shot("sync_settings")
-        server.shutdown(); assertEquals(SyncResult.Offline, runBlocking { app.sync.sync() })
+        server.shutdown(); setNetwork(app, true); assertEquals(SyncResult.Offline, runBlocking { app.sync.sync() })
+        setNetwork(app, false)
+        assertEquals(SyncResult.NoNetwork, runBlocking { app.sync.sync() })
         rule.runOnUiThread { }; wait("A PC most nem érhető el"); shot("sync_off")
     }
 

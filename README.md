@@ -64,6 +64,18 @@ A QR-kód a tokent is tartalmazza, ezért jelszóként kezeld: ne küldd el, és
 
 Párosítani elég egyszer: a telefon a PC összes címét megjegyzi (otthoni és Tailscale), és mindig azt használja, amelyik él. A **Ma** oldal tetején a **PC szinkron** jelzés zöld pipája mutatja, hogy minden rendben; megérintve azonnal szinkronizál.
 
+### Kapcsolat AI-asszisztenssel (pl. Muse)
+
+A PC-s program egy külön, **csak olvasható** kaput tud nyitni, amelyen át egy AI-asszisztens lekérheti az adataidat. Alapból ki van kapcsolva.
+
+1. A PC-n: **Beállítások → Kapcsolat AI-asszisztenssel**. Kapcsold be a kaput, és pipáld be, mit olvashat (futások, edzések, alvás, testsúly, étrend).
+2. Nyomd meg a **Funnel bekapcsolása** gombot. Ez a Tailscale-t futtatja rendszergazdaként (`tailscale funnel --bg 5001`). Elsőre egy linket ír ki, azon hagyd jóvá, aztán **Állapot frissítése**.
+3. A **Leírás másolása** szövegét illeszd be az asszisztens csevegésébe. A **Kulcs másolása** tartalmát csak a biztonságos kulcsmezőjébe írd be, a csevegésbe soha.
+
+Amit az asszisztens lekér, az a szolgáltatójához kerül. Útvonalat, megjegyzést, sérülést és személyes adatot a kapu nem ad ki, és írni nem lehet rajta. A PC-nek és a programnak futnia kell. Az **Új kulcs** azonnal érvényteleníti a régit; a kapu kikapcsolása minden kérést elutasít. Az internetes megosztást végleg a `tailscale funnel reset` zárja le. **A Funnelt soha ne az 5000-es portra állítsd**: az az írható szinkron.
+
+Az MCP-szerver címe `https://<gép>.ts.net/mcp` (Streamable HTTP), sima JSON-ként pedig `/api` és `/api/<rész>?days=30`, mindkettő `Authorization: Bearer <kulcs>` fejléccel.
+
 ### Értesítések és emlékeztetők
 
 A telefonon a **Beállítások → Értesítések** alatt állíthatsz be emlékeztetőket: mai edzés, étkezések naplózása, reggeli súly vagy bármilyen saját szöveg, időponttal és napokkal. Alapból **csak az óra rezeg**: a telefon nem szól és nem rezeg. Kérheted, hogy a telefon is rezegjen, vagy hangot is adjon. A **Próba** gomb 10 másodperc múlva küld egyet; közben zárd le a telefont. Ha az óra nem jelez, a Galaxy Wearable appban engedélyezd a RunnerAPP értesítéseit.

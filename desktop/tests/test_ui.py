@@ -504,3 +504,42 @@ def test_ablak_megjegyzi_a_helyet(win):
     win.put()
     assert win.screen().availableGeometry().contains(win.geometry())
     win.setGeometry(old)
+
+
+def test_kapu(win, monkeypatch):
+    from runnerapp.ui.profile import Fold, SmoothScrollArea
+    import urllib.error
+    import urllib.request
+    from runnerapp import gate
+    url = "https://gep.tail1.ts.net/mcp"
+    state = {"installed": True, "open": False, "leak": False, "url": url}
+    monkeypatch.setattr(gate, "look", lambda *a: dict(state))
+    win.cfg["gate_port"] = 0
+    win.show_page("settings")
+    page = win.pages["settings"]
+    assert not win.gate.srv and not any(b.isChecked() for b in page.parts.values()), "alapból zárva, minden pipa nélkül"
+    page.gate.setChecked(True)
+    assert win.gate.srv and len(win.cfg["gate_key"]) > 40 and "Pipáld be" in page.gate_note.text() and page.funnel.isHidden()
+    page.parts["sleep"].setChecked(True)
+    assert win.cfg["gate_parts"] == ["sleep"]
+    assert pump(win, lambda: "Még nem érhető el az internetről" in page.gate_note.text()) and not page.funnel.isHidden()
+    state["open"] = True
+    page.look_gate()
+    assert pump(win, lambda: url in page.gate_note.text()) and page.funnel.isHidden()
+    req = urllib.request.Request(f"http://127.0.0.1:{win.gate.srv.srv.effective_port}/api/sleep", headers={"Authorization": f"Bearer {win.cfg['gate_key']}"})
+    assert json.loads(urllib.request.urlopen(req).read())["data"]
+    page.show_gate()
+    assert "Utoljára lekérte" in page.gate_note.text()
+    fold = next(f for f in page.findChildren(Fold) if f.isAncestorOf(page.gate))
+    fold.head.click()
+    pump(win, lambda: False, 0.6)
+    page.findChild(SmoothScrollArea).ensureWidgetVisible(page.gate_note, 0, 160)
+    shot(win, "kapu")
+    state["leak"] = True
+    page.look_gate()
+    assert pump(win, lambda: "Figyelem" in page.gate_note.text())
+    page.gate.setChecked(False)
+    with pytest.raises(urllib.error.HTTPError):
+        urllib.request.urlopen(req)
+    fold.set_open(False, True)
+    win.gate.stop()

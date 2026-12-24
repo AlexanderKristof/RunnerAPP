@@ -90,6 +90,8 @@ class SharedCasesTest {
         "shopping" to f<Items, List<ShoppingItem>> { Nutrition.shopping(it.items) },
         "holidays" to f<Span, List<Holiday>> { Life.holidays(it.from, it.to) },
         "weather_at" to { e -> CoreJson.encodeToJsonElement(Life.weatherAt(e.obj().o("hourly")!!, e.obj().d("t")!!)) },
+        "say" to { e -> val t = e.obj().s("text").orEmpty(); CoreJson.encodeToJsonElement(Spoken(Say.words(t), Say.speak(t))) },
+        "day_weather" to { e -> CoreJson.encodeToJsonElement(Life.dayWeather(e.obj().o("hourly")!!, e.obj().d("t")!!, e.obj().d("offset")!!.toLong())) },
         "outfit" to f<OutfitInput, Outfit> { Life.outfit(it) },
         "meal_idea" to f<IdeaIn, MealIdea?> { Life.mealIdea(it.foods, it.slot, it.kcal, it.seed, it.exclude) },
         "day_ideas" to f<IdeaIn, IdeaDay?> { Life.dayIdeas(it.foods, it.kcal, it.protein, it.seed) },

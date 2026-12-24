@@ -10,13 +10,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.google.android.gms.location.LocationCallback
@@ -27,11 +23,11 @@ import com.google.android.gms.location.Priority
 import hu.runnerapp.App
 import hu.runnerapp.MainActivity
 import hu.runnerapp.R
+import hu.runnerapp.ui.Speech
 import hu.runnerapp.core.Fix
 import hu.runnerapp.core.clock
 import hu.runnerapp.core.num
 import hu.runnerapp.core.pace
-import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,10 +41,8 @@ class RunService : Service() {
     private val rec get() = (application as App).recorder
     private val fixes = Channel<Fix>(Channel.UNLIMITED)
     private var wake: PowerManager.WakeLock? = null
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    private var speech: Speech? = null
     private var started = false
-    private lateinit var focus: AudioFocusRequest
 
     private val callback = object : LocationCallback() {
         override fun onLocationResult(r: LocationResult) {
@@ -85,27 +79,10 @@ class RunService : Service() {
         wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RunnerAPP:futas").apply { acquire() }
         val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000).setMinUpdateIntervalMillis(1000).setWaitForAccurateLocation(false).build()
         LocationServices.getFusedLocationProviderClient(this).requestLocationUpdates(req, callback, mainLooper)
-        val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
-        focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build()
-        tts = TextToSpeech(this) { st ->
-            if (st == TextToSpeech.SUCCESS) {
-                val t = tts ?: return@TextToSpeech
-                ttsReady = t.setLanguage(Locale.forLanguageTag("hu-HU")) >= TextToSpeech.LANG_AVAILABLE
-                t.setAudioAttributes(attrs)
-                t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(id: String?) {}
-                    override fun onDone(id: String?) { getSystemService(AudioManager::class.java).abandonAudioFocusRequest(focus) }
-                    @Deprecated("Deprecated in Java") override fun onError(id: String?) = onDone(id)
-                })
-            }
-        }
+        speech = Speech(this, AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
     }
 
-    private fun speak(text: String) {
-        if (!(application as App).settings.value.voice || !ttsReady) return
-        getSystemService(AudioManager::class.java).requestAudioFocus(focus)
-        tts?.speak(text, TextToSpeech.QUEUE_ADD, null, text)
-    }
+    private fun speak(text: String) { if ((application as App).settings.value.voice) speech?.say(text, queue = true) }
 
     private fun notification(text: String): Notification {
         val nm = getSystemService(NotificationManager::class.java)
@@ -121,7 +98,7 @@ class RunService : Service() {
         LocationServices.getFusedLocationProviderClient(this).removeLocationUpdates(callback)
         scope.cancel()
         wake?.takeIf { it.isHeld }?.release()
-        tts?.shutdown()
+        speech?.close()
         super.onDestroy()
     }
 

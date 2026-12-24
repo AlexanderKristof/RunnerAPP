@@ -25,7 +25,6 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -124,10 +123,8 @@ object Alarms {
             app.settings.update { it.copy(told = Reminders.mark(it, "a:${a.id}", a.key(now.toLocalDate().toString()))) }
             // egy órákkal ezelőtti ébresztő (kikapcsolt telefon) már csak csendben szóljon
             if (a.ring && (!a.once || ChronoUnit.MINUTES.between(a.time, now) <= LATE)) { ring(app, a); continue }
-            coroutineScope {
-                if (a.kind == "own") launch { Talk.remind(app, text) }
-                show(app, app.settings.value, a.id, if (a.kind == "own") "Emlékeztető" else a.text, text, when (a.kind) { "food" -> "food"; else -> "today" }, once = a.takeIf { it.once })
-            }
+            if (a.kind == "own") Talk.remind(app, text)
+            show(app, app.settings.value, a.id, if (a.kind == "own") "Emlékeztető" else a.text, text, when (a.kind) { "food" -> "food"; else -> "today" }, once = a.takeIf { it.once })
         }
     }
 
@@ -155,6 +152,7 @@ object Alarms {
     fun answer(app: App, id: String, note: Int, what: String, now: LocalDateTime = LocalDateTime.now()) {
         NotificationManagerCompat.from(app).cancel(note)
         val a = of(app.settings.value).firstOrNull { it.id == id } ?: return
+        if (what == DONE && a.ring) Morning.woke(app, now)
         if (what == LATER) { val t = now.plusMinutes(10); save(app.settings, a.copy(id = if (a.once) a.id else a.id + "+", date = t.toLocalDate().toString(), at = t.hour * 60 + t.minute, days = emptyList(), on = true, done = false), now) }
         else if (a.once) save(app.settings, a.copy(done = true), now)
         app.remind()
@@ -170,7 +168,7 @@ object Alarms {
     /** A következő emlékeztető vagy napi kérdés időpontja; csak a csengő ébresztő jelenik meg a telefon ébresztőjelénél. */
     fun schedule(ctx: Context, p: Prefs) {
         val now = LocalDateTime.now()
-        val own = upcoming(now, p); val at = listOfNotNull(own.minOfOrNull { it.second }, Reminders.next(now, p)).min()
+        val own = upcoming(now, p); val at = listOfNotNull(own.minOfOrNull { it.second }, Reminders.next(now, p), Morning.next(now, p)).min()
         val ms = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(); val am = ctx.getSystemService(AlarmManager::class.java)
         // a csengő ébresztőt a rendszer is ébresztőként kezeli: alvó telefonon is percre pontos
         if (own.any { it.first.ring && it.second == at } && (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()))
@@ -207,7 +205,7 @@ class AlarmReceiver : BroadcastReceiver() {
         app.scope.launch {
             try {
                 if (i.action == Alarms.TEST) try { Alarms.show(app, app.settings.value, "proba", "Próba értesítés", "Ha ezt az órádon érezted, minden rendben.", "today") } finally { Alarms.trial.value = Alarms.ASK }
-                else { Alarms.schedule(app, app.settings.value); Alarms.run(app); if (i.action == Alarms.TICK) Reminders.run(app) }
+                else { Alarms.schedule(app, app.settings.value); if (i.action == Alarms.TICK) Morning.run(app); Alarms.run(app); if (i.action == Alarms.TICK) { Reminders.run(app); Alarms.schedule(app, app.settings.value) } }
             } finally { r.finish() }
         }
     }

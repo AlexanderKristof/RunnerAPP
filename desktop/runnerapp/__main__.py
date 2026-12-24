@@ -29,6 +29,11 @@ def selftest(app, win, out: pathlib.Path):
                 win.pages[state["k"][0]].select(state["k"][1])
         else:
             t.stop()
+            try:  # Imre hangjának motorja is benne van-e a csomagban
+                import sherpa_onnx
+                sherpa_onnx.GenerationConfig()
+            except Exception as e:
+                state["bad"].append(f"hang: {e}")
             (out / "eredmeny.txt").write_text(f"hibás oldalak: {state['bad']}\nszerver: {win.server_error or 'fut'}\n", "utf-8")
             app.exit(1 if state["bad"] or win.server_error else 0)
     t.timeout.connect(step)

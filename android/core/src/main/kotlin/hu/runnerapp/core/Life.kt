@@ -12,9 +12,13 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class Weather(val temp: Double, val feels: Double? = null, val wind: Double? = null, val rainPct: Double? = null, val rain: Double? = null)
 
+@Serializable data class DayPart(val name: String, val wet: Boolean, val pct: Double, val hour: Int, val mm: Double)
+/** A nap hátralévő része: lines elmondható mondatok, tip: mikor érdemes futni. */
+@Serializable data class DayWeather(val max: Double, val min: Double, val parts: List<DayPart>, val lines: List<String>, val tip: String? = null)
+
 /** feel: -1 fázott, 0 jó volt, 1 melege volt */
 @Serializable data class PastWeather(val date: String, val temp: Double? = null, val feels: Double? = null, val feel: Int? = null)
-@Serializable data class OutfitInput(val now: Weather, val past: List<PastWeather> = emptyList(), val today: String, val name: String? = null, val plan: String? = null)
+@Serializable data class OutfitInput(val now: Weather, val past: List<PastWeather> = emptyList(), val today: String, val name: String? = null, val plan: String? = null, val day: DayWeather? = null)
 @Serializable data class Outfit(val kit: String, val layers: Int, val shift: Double, val lines: List<String>, val speech: String)
 
 @Serializable data class IdeaItem(val foodId: String, val name: String, val grams: Double)
@@ -83,6 +87,40 @@ object Life {
         return Weather(at("temperature_2m") ?: return null, at("apparent_temperature"), at("wind_speed_10m"), pct.maxOrNull(), at("precipitation"))
     }
 
+    private val DAY_PARTS = listOf(Triple("Délelőtt", 0, 12), Triple("Délután", 12, 18), Triple("Este", 18, 24))
+
+    /** A nap hátralévő része: meddig melegszik, és délelőtt, délután, este várható-e eső. offset: a helyi idő eltérése mp-ben. */
+    fun dayWeather(hourly: Obj, t: Double, offset: Long): DayWeather? {
+        fun col(n: String) = (hourly[n] as? List<*>).orEmpty().map { (it as? Number)?.toDouble() }
+        val temps = col("temperature_2m"); val pcts = col("precipitation_probability"); val mms = col("precipitation"); val snows = col("snowfall")
+        fun pct(k: Int) = pcts.getOrNull(k) ?: 0.0
+        fun mm(k: Int) = mms.getOrNull(k) ?: 0.0
+        fun wet(k: Int) = pct(k) >= Conf.v("rain_pct") || mm(k) >= 0.1
+        val day = (t.toLong() + offset) / 86400
+        val hours = col("time").withIndex().filter { (k, x) -> x != null && (x.toLong() + offset) / 86400 == day && x + 3600 > t && temps.getOrNull(k) != null }.map { (k, x) -> k to ((x!!.toLong() + offset) / 3600 % 24).toInt() }
+        if (hours.isEmpty()) return null
+        fun temp(k: Int) = temps[k]!!
+        val now = temp(hours[0].first); val hot = hours.maxWith(compareBy({ temp(it.first) }, { -it.second })); val cold = hours.minWith(compareBy({ temp(it.first) }, { it.second })).first
+        val lines = mutableListOf<String>(); val rains = mutableListOf<String>(); val parts = mutableListOf<DayPart>()
+        if (rint(temp(hot.first)) > rint(now)) lines += "Napközben ${num(temp(hot.first), 0)} fokig melegszik, ${hot.second} óra körül."
+        else if (rint(temp(cold)) < rint(now)) lines += "Később ${num(temp(cold), 0)} fokig hűl."
+        for ((name, a, b) in DAY_PARTS) {
+            val ks = hours.filter { it.second in a until b }; if (ks.isEmpty()) continue
+            val (k, hh) = ks.maxWith(compareBy({ pct(it.first) }, { mm(it.first) }, { -it.second })); val sum = ks.sumOf { mm(it.first) }
+            val rain = ks.any { wet(it.first) }; val snow = ks.any { wet(it.first) && (snows.getOrNull(it.first) ?: 0.0) > 0 }
+            parts += DayPart(name, rain, pct(k), hh, rnd(sum, 1))
+            if (!rain) { rains += "$name nem várható eső."; continue }
+            val verb = if (pct(k) >= 60 || sum >= 1) "${if (snow) "havazás" else "eső"} várható" else if (snow) "havazhat" else "eshet az eső"
+            rains += if (pct(k) != 0.0) "$name $verb, a legnagyobb esély ${num(pct(k), 0)} százalék, $hh óra körül." else "$name $verb."
+        }
+        if (parts.any { it.wet }) lines += rains else lines += if (hours[0].second >= 12) "Ma már nem várható eső." else "Ma nem várható eső."
+        // futni szárazon, reggel 6 és este 9 között a legjobb
+        val run = hours.filter { it.second in 6 until 21 }; val rainy = run.filter { wet(it.first) }
+        val tip = if (rainy.isEmpty()) null else if (!wet(run[0].first)) "Futni ${rainy[0].second} óra előtt érdemes, még az eső előtt."
+            else rainy.last().second.takeIf { it < 20 }?.let { "Futni ${it + 1} óra után érdemes, addigra kisebb az eső esélye." }
+        return DayWeather(temp(hot.first), temp(cold), parts, lines, tip)
+    }
+
     fun outfit(i: OutfitInput): Outfit {
         val now = i.now
         val past = i.past.filter { it.temp != null }
@@ -96,6 +134,7 @@ object Life {
         val wind = if ((now.wind ?: 0.0) >= 30) ", erős széllel" else if ((now.wind ?: 0.0) >= 18) ", szeles" else ""
         val felt = if (rint(feels) != rint(now.temp)) ", de ${num(feels, 0)} foknak érződik" else ""
         val lines = mutableListOf("Most ${num(now.temp, 0)} fok van$felt$wind.")
+        i.day?.let { lines += it.lines }
         past.lastOrNull()?.let { p ->
             val gone = daysBetween(p.date, i.today)
             val at = if (gone == 1) "Tegnap" else if (gone == 0) "Ma korábban" else "Legutóbb (${huDate(p.date)})"
@@ -108,11 +147,13 @@ object Life {
             lines += "$at ${num(of(p), 0)} foknak érződött$was; $change, $less."
         }
         lines += "Vegyél fel: ${kit.s("name")}."
+        i.day?.let { d -> pick(feels + d.max - now.temp).takeIf { it.d("layers")!! < kit.d("layers")!! }?.let { lines += "Ha a legmelegebb órákban indulsz, elég ennyi: ${it.s("name")}." } }
         if (near.isNotEmpty() && abs(shift) >= 0.5) lines += "Ezt a korábbi visszajelzéseidhez igazítottam: " + if (shift > 0) "általában meleged szokott lenni." else "általában fázni szoktál."
         if ((now.rain ?: 0.0) > 0) lines += "Esik, vigyél vékony esőkabátot és sapkát."
         else if ((now.rainPct ?: 0.0) >= Conf.v("rain_pct")) lines += "${num(now.rainPct!!, 0)}% eséllyel eső jön, egy vékony esőkabát jól jöhet."
         if (now.temp <= 1) lines += "Lehet csúszós szakasz, ott vegyél vissza a tempóból."
         if (feels >= Conf.v("hot_c")) lines += "Meleg van: vigyél vizet, keress árnyékot, és fuss lassabban a szokásosnál."
+        i.day?.tip?.let { lines += it }
         if (!i.plan.isNullOrEmpty()) lines += "A mai terv: ${i.plan}."
         return Outfit(kit.s("name")!!, kit.d("layers")!!.toInt(), shift, lines, "Szia${if (i.name.isNullOrEmpty()) "" else " ${i.name}"}! ${lines.joinToString(" ")} Jó futást!")
     }

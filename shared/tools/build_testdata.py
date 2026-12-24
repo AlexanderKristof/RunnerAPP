@@ -156,6 +156,25 @@ def cases():
     hourly = dict(time=[hr0 + 3600 * k for k in range(5)], temperature_2m=[3.1, 4.0, 5.2, None, 6.0], apparent_temperature=[0.5, 1.1, 2.9, 3.0, None], precipitation_probability=[5, 10, 55, 20, None], precipitation=[0, 0, 0.3, 0, 0], wind_speed_10m=[10, 12.5, 14, 15, 9])
     for n, t in dict(first=hr0 + 100, middle=hr0 + 3600 + 1700, null_hour=hr0 + 3 * 3600, last=hr0 + 4 * 3600 + 900, outside=hr0 + 9 * 3600).items():
         yield "weather_at", n, dict(hourly=hourly, t=t)
+    for n, x in enumerate((
+        "Jó reggelt! Ma dec. 24., csütörtök van. Most 3 fok van, 1 foknak érződik.", "Délután eső várható, a legnagyobb esély 56 százalék, 15 óra körül.",
+        "Emlékeztető 17:30-kor: hívd fel anyát!", "dec. 24-én, 24-ig, jan. 1., márc. 2-án, 31-én, dec. 25-ig, okt. 6-tól", "-2 fok, 1720 kcal, 156 bpm, 12–18 óra, 3×10, 2 km, 102 g",
+        "B edzés + séta · 45 perc (Zóna 2)", "Könnyű futás, 4,5 km, 6:05–6:50 /km, 10,25 km/h", "2026. dec. 24. 12 345 lépés, 1000 m, 100 %, 20%", "0 és 7, 10, 11, 20, 21, 99, 200, 2222, 301",
+        "Egészség, vízszintes, edzéstípus, öltözködés, igazság, húzódzkodás, egyensúly, együtt, technológia.", "Állj meg! Menj, hordj sapkát, tudja, látja, adsz, játszik, hosszú, hossza.",
+        "Tempófutás; guggolás, mellékgomb... Wellness, xilofon, quinoa?", "Hosszú azonosító: 12345678", "", "😀 ...")):
+        yield "say", str(n), dict(text=x)
+    d0, z = 1798066800, 3600  # 2026-12-24 00:00 Budapesten
+    day = lambda temps, pcts, mms, snow=None: dict(time=[d0 + 3600 * k for k in range(24)], temperature_2m=temps, precipitation_probability=pcts, precipitation=mms, snowfall=snow or [0] * 24)
+    curve = [2, 2, 2, 2, 2, 2, 2, 2, 2.6, 3.4, 4.2, 5, 6, 6.1, 6, 5.8, 5, 4.4, 4, 4, 4, 4, 4, 4]
+    wet = day(curve, [0] * 11 + [2, 6, 35, 43, 56, 50, 45, 43, 40, 37, 35, 35, 45], [0] * 14 + [0.08, 0.32, 0.29] + [0.1] * 7)
+    for n, hr in dict(morning=9, noon=12.5, evening=20, late=23.9).items():
+        yield "day_weather", n, dict(hourly=wet, t=d0 + int(hr * 3600), offset=z)
+    yield "day_weather", "dry", dict(hourly=day(curve, [5] * 24, [0] * 24), t=d0 + 7 * 3600, offset=z)
+    yield "day_weather", "morning_rain", dict(hourly=day(curve, [80] * 10 + [0] * 14, [0.5] * 10 + [0] * 14), t=d0 + 6 * 3600 + 60, offset=z)
+    yield "day_weather", "snow", dict(hourly=day([-2] * 24, [70] * 24, [0.4] * 24, [0.3] * 24), t=d0 + 8 * 3600, offset=z)
+    yield "day_weather", "outside", dict(hourly=wet, t=d0 + 90000, offset=z)
+    wd = api.call("day_weather", dict(hourly=wet, t=d0 + 9 * 3600, offset=z))
+    yield "outfit", "day", dict(now=dict(temp=3.4, feels=1.0, wind=10, rain_pct=0, rain=0), past=[], today="2026-12-24", plan="Könnyű futás, 4 km", day=wd)
     now = dict(temp=9.2, feels=7.4, wind=12, rain_pct=10, rain=0)
     old = lambda d, t, f=None: dict(date=d, temp=t, feels=t - 1, feel=f)
     for n, i in dict(first=dict(now=now), yesterday=dict(now=now, past=[old("2026-12-10", 6, 1), old("2026-12-21", 1.0, 1)], name="Alex", plan="Könnyű futás, 5 km"), cold=dict(now=dict(temp=-3, feels=-8, wind=32), past=[old("2026-12-18", 6, -1)]),

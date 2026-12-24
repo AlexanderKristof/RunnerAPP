@@ -159,8 +159,8 @@ fun OutfitSheet(plan: String?, onDismiss: () -> Unit) {
     val app = app(); val ctx = LocalContext.current; val speech = rememberSpeech()
     val r by produceState<Pair<Outfit?, String>?>(null) {
         val at = WeatherApi.place(ctx, app.repo)
-        val w = at?.let { WeatherApi.fetch(it.first, it.second) }
-        value = if (at == null) null to "Az időjáráshoz engedélyezd a helyadatot, vagy fuss egyet GPS-szel." else if (w == null) null to "Most nem érem el az időjárást, a ruhatanács ezúttal kimarad. Jó futást!" else app.repo.outfit(w, plan).let { it to it.speech }
+        val w = at?.let { WeatherApi.fetchDay(it.first, it.second) }
+        value = if (at == null) null to "Az időjáráshoz engedélyezd a helyadatot, vagy fuss egyet GPS-szel." else if (w == null) null to "Most nem érem el az időjárást, a ruhatanács ezúttal kimarad. Jó futást!" else app.repo.outfit(w.first, plan, w.second).let { it to it.speech }
         value?.first?.let { speech.say(it.speech) }
     }
     Sheet(onDismiss) {

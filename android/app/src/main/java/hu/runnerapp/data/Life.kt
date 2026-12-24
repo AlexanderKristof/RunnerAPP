@@ -37,10 +37,10 @@ suspend fun Repo.shoes(): List<ShoeView> {
     }.sortedWith(compareBy<ShoeView> { it.shoe.retired }.thenByDescending { it.last })
 }
 
-suspend fun Repo.outfit(now: Weather, plan: String? = null): Outfit {
+suspend fun Repo.outfit(now: Weather, plan: String? = null, day: DayWeather? = null): Outfit {
     val by = dao.runInfos().first().associateBy { it.run_id }
     val past = dao.runs().first().filter { !Conf.isWalk(it.run_type) }.sortedBy { it.start_time }.mapNotNull { r -> by[r.id]?.takeIf { it.temp_c != null }?.let { PastWeather(localDate(r.start_time), it.temp_c, it.feels_c, it.feel) } }
-    return Life.outfit(OutfitInput(now, past, today(), null, plan))
+    return Life.outfit(OutfitInput(now, past, today(), null, plan, day))
 }
 
 // --- szünetek ---

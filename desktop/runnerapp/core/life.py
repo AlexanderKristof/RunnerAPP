@@ -72,8 +72,59 @@ def weather_at(i):
     return {"temp": at("temperature_2m"), "feels": at("apparent_temperature"), "wind": at("wind_speed_10m"), "rain_pct": max(pct) if pct else None, "rain": at("precipitation")}
 
 
+DAY_PARTS = (("Délelőtt", 0, 12), ("Délután", 12, 18), ("Este", 18, 24))
+
+
+def day_weather(i):
+    """A nap hátralévő része: meddig melegszik, és délelőtt, délután, este várható-e eső. None, ha nincs adat.
+    i: hourly, t, offset (a helyi idő eltérése mp-ben)"""
+    h, off = i["hourly"], i.get("offset") or 0
+    col = lambda name: h.get(name) or []
+    at = lambda name, k: col(name)[k] if k < len(col(name)) and col(name)[k] is not None else 0.0
+    today_, temps = (int(i["t"]) + off) // 86400, col("temperature_2m")
+    hours = [(k, (int(x) + off) // 3600 % 24) for k, x in enumerate(col("time")) if (int(x) + off) // 86400 == today_ and x + 3600 > i["t"] and k < len(temps) and temps[k] is not None]
+    if not hours:
+        return None
+    pct, mm, snow = (lambda k: at("precipitation_probability", k)), (lambda k: at("precipitation", k)), (lambda k: at("snowfall", k))
+    wet = lambda k: pct(k) >= conf.v("rain_pct") or mm(k) >= 0.1
+    now, (kmax, hmax), kmin = temps[hours[0][0]], max(hours, key=lambda x: (temps[x[0]], -x[1])), min(hours, key=lambda x: (temps[x[0]], x[1]))[0]
+    lines, parts, rains = [], [], []
+    if rint(temps[kmax]) > rint(now):
+        lines.append(f"Napközben {num(temps[kmax], 0)} fokig melegszik, {hmax} óra körül.")
+    elif rint(temps[kmin]) < rint(now):
+        lines.append(f"Később {num(temps[kmin], 0)} fokig hűl.")
+    for name, a, b in DAY_PARTS:
+        ks = [x for x in hours if a <= x[1] < b]
+        if not ks:
+            continue
+        k, hh = max(ks, key=lambda x: (pct(x[0]), mm(x[0]), -x[1]))
+        rain = any(wet(x[0]) for x in ks)
+        what = "havazás" if any(wet(x[0]) and snow(x[0]) > 0 for x in ks) else "eső"
+        parts.append({"name": name, "wet": rain, "pct": pct(k), "hour": hh, "mm": rnd(sum(mm(x[0]) for x in ks), 1)})
+        if not rain:
+            rains.append(f"{name} nem várható eső.")
+        else:
+            sure = pct(k) >= 60 or sum(mm(x[0]) for x in ks) >= 1
+            verb = f"{what} várható" if sure else ("havazhat" if what == "havazás" else "eshet az eső")
+            rains.append(f"{name} {verb}, a legnagyobb esély {num(pct(k), 0)} százalék, {hh} óra körül." if pct(k) else f"{name} {verb}.")
+    if any(p["wet"] for p in parts):
+        lines += rains
+    else:
+        lines.append("Ma már nem várható eső." if hours[0][1] >= 12 else "Ma nem várható eső.")
+    # futni szárazon, reggel 6 és este 9 között a legjobb
+    day_hours, tip = [x for x in hours if 6 <= x[1] < 21], None
+    if day_hours and any(wet(x[0]) for x in day_hours):
+        if not wet(day_hours[0][0]):
+            first = next(x[1] for x in day_hours if wet(x[0]))
+            tip = f"Futni {first} óra előtt érdemes, még az eső előtt." if first - day_hours[0][1] >= 1 else None
+        else:
+            last = max(x[1] for x in day_hours if wet(x[0]))
+            tip = f"Futni {last + 1} óra után érdemes, addigra kisebb az eső esélye." if last < 20 else None
+    return {"max": temps[kmax], "min": temps[kmin], "parts": parts, "lines": lines, "tip": tip}
+
+
 def outfit(i):
-    """i: now {temp, feels, wind, rain_pct, rain}, past [{date, temp, feels, feel (-1 fázott, 0 jó, 1 melege volt)}] időrendben, today, name, plan"""
+    """i: now {temp, feels, wind, rain_pct, rain}, past [{date, temp, feels, feel (-1 fázott, 0 jó, 1 melege volt)}] időrendben, today, name, plan, day (day_weather)"""
     now, past = i["now"], [p for p in i.get("past") or [] if p.get("temp") is not None]
     feels = now["temp"] if now.get("feels") is None else now["feels"]
     of = lambda p: p["temp"] if p.get("feels") is None else p["feels"]
@@ -85,6 +136,8 @@ def outfit(i):
     wind = "erős széllel" if (now.get("wind") or 0) >= 30 else "szeles" if (now.get("wind") or 0) >= 18 else ""
     felt = f", de {num(feels, 0)} foknak érződik" if rint(feels) != rint(now["temp"]) else ""
     lines = [f"Most {num(now['temp'], 0)} fok van{felt}{', ' + wind if wind else ''}."]
+    day_ = i.get("day") or {}
+    lines += day_.get("lines") or []
     if past:
         p = past[-1]
         gone = days_between(p["date"], i["today"])
@@ -97,6 +150,8 @@ def outfit(i):
         felt = {1: ", és meleged volt", -1: ", és fáztál", 0: ", és jó volt a ruhád"}.get(p.get("feel"), "")
         lines.append(f"{when} {num(of(p), 0)} foknak érződött{felt}; {change}, {less}.")
     lines.append(f"Vegyél fel: {kit['name']}.")
+    if day_ and pick(feels + day_["max"] - now["temp"])["layers"] < kit["layers"]:
+        lines.append(f"Ha a legmelegebb órákban indulsz, elég ennyi: {pick(feels + day_['max'] - now['temp'])['name']}.")
     if near and abs(shift) >= 0.5:
         lines.append("Ezt a korábbi visszajelzéseidhez igazítottam: " + ("általában meleged szokott lenni." if shift > 0 else "általában fázni szoktál."))
     if (now.get("rain") or 0) > 0 or (now.get("rain_pct") or 0) >= conf.v("rain_pct"):
@@ -105,6 +160,8 @@ def outfit(i):
         lines.append("Lehet csúszós szakasz, ott vegyél vissza a tempóból.")
     if feels >= conf.v("hot_c"):
         lines.append("Meleg van: vigyél vizet, keress árnyékot, és fuss lassabban a szokásosnál.")
+    if day_.get("tip"):
+        lines.append(day_["tip"])
     if i.get("plan"):
         lines.append(f"A mai terv: {i['plan']}.")
     hi = f"Szia{' ' + i['name'] if i.get('name') else ''}! "

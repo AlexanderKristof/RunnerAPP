@@ -36,6 +36,7 @@ import hu.runnerapp.AssistTile
 import hu.runnerapp.R
 import hu.runnerapp.data.*
 import hu.runnerapp.core.*
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 private fun listen() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -67,7 +68,7 @@ fun AssistScreen(calls: Int, close: () -> Unit, go: (String) -> Unit) {
     /** A választ kimondja, ha szabad; fülhallgatóval a válasz után magától tovább hallgat, amíg döntésre vár. */
     fun answer() {
         val to = brain.route; val more = brain.ask != null && Talk.head(ctx)
-        if (Talk.may(ctx, app.settings.value)) speech.say(brain.reply, p.talkVol / 100f) { scope.launch { if (to != null) go(to) else if (more) nextListen.value() } } else to?.let(go)
+        if (Talk.may(ctx, app.settings.value)) speech.say(brain.reply, p.talkVol / 100f, onEnd = { scope.launch { if (to != null) go(to) else if (more) nextListen.value() } }) else to?.let(go)
         brain.open?.let { i -> brain.open = null; runCatching { ctx.startActivity(i) } }
     }
     fun hear(t: String) { hint = ""; scope.launch { brain.hear(t); answer() } }
@@ -156,12 +157,51 @@ fun AssistTileCard() {
         if (Build.VERSION.SDK_INT >= 33) OutlinedButton({ ctx.getSystemService(StatusBarManager::class.java).requestAddTileService(ComponentName(ctx, AssistTile::class.java), "Szólj neki", SysIcon.createWithResource(ctx, R.drawable.ic_mic), ctx.mainExecutor) { } }) { Text("Gomb a gyorsbeállítások közé") }
         OutlinedButton({ runCatching { ctx.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) } }) { Text("Beállítás digitális asszisztensnek") }
         Muted("Ha a digitális asszisztens a RunnerAPP, a telefon asszisztens-gombja vagy mozdulata ezt nyitja meg. Ilyenkor a Gemini vagy a Bixby nem arról indul.")
+        MorningPart()
         Text("Hang", style = MaterialTheme.typography.titleSmall)
         SwitchRow("Beszéljen fülhallgatón", "Az emlékeztetőket is felolvassa, ha csatlakozik a fülhallgató", p.talkHead) { v -> app.settings.update { it.copy(talkHead = v) } }
         SwitchRow("Beszéljen hangszórón is", "Némított vagy rezgő telefonon ilyenkor is csendben marad", p.talkLoud == "yes") { v -> app.settings.update { it.copy(talkLoud = if (v) "yes" else "no") } }
         Text("A beszéd hangereje: ${p.talkVol}%")
         Slider(p.talkVol.toFloat(), { v -> app.settings.update { it.copy(talkVol = v.toInt()) } }, valueRange = 10f..100f, steps = 8)
-        OutlinedButton({ speech.say("Ilyen hangosan fogok szólni.", p.talkVol / 100f) }) { Text("Meghallgatom") }
+        Text("A beszéd sebessége: ${p.talkSpeed}%")
+        Slider(p.talkSpeed.toFloat(), { v -> app.settings.update { it.copy(talkSpeed = v.roundToInt()) } }, valueRange = 70f..110f, steps = 7)
+        OutlinedButton({ speech.say("Szia, Imre vagyok. Ilyen hangosan és ilyen tempóban fogok szólni.", p.talkVol / 100f) }) { Text("Meghallgatom") }
+        VoiceState()
         Muted("A média hangerejéhez igazodik. A beszédedet a telefon beszédfelismerője alakítja szöveggé, ez a Google-é is lehet; a RunnerAPP hangot nem tárol.")
+    }
+}
+
+/** Imre hangja: letöltve van-e. */
+@Composable
+private fun VoiceState() {
+    val ctx = LocalContext.current; val app = app(); val ready by Voice.ready.collectAsStateWithLifecycle(); val at by Voice.progress.collectAsStateWithLifecycle(); var bad by remember { mutableStateOf<String?>(null) }
+    if (ready) Muted("Imre hangja letöltve, internet nélkül is beszél.")
+    else if (at != null) { Text("Imre hangjának letöltése: $at%"); LinearProgressIndicator({ at!! / 100f }, Modifier.fillMaxWidth()) }
+    else {
+        Muted("Most a telefon saját hangja szól. Imre hangja Wi-Fin magától letöltődik (${Voice.MB} MB), utána internet nélkül is beszél.")
+        OutlinedButton({ bad = null; app.scope.launch { bad = Voice.download(ctx.applicationContext) } }) { Text("Letöltöm most") }
+        bad?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+/** A reggeli köszöntés beállításai. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MorningPart() {
+    val app = app(); val ctx = LocalContext.current; val p by app.settings.flow.collectAsStateWithLifecycle(); var pick by remember { mutableStateOf<String?>(null) }
+    fun put(f: (Prefs) -> Prefs) { app.settings.update(f); app.remind() }
+    Text("Reggeli köszöntés", style = MaterialTheme.typography.titleSmall)
+    SwitchRow("Jó reggelt, és a mai program", "Ébredés után, az app megnyitása nélkül: alvás, időjárás, edzés, emlékeztetők", p.morning) { v -> put { it.copy(morning = v) } }
+    if (p.morning) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton({ pick = "from" }) { Text("Ettől: ${clockText(p.morningFrom)}") }; OutlinedButton({ pick = "to" }) { Text("Eddig: ${clockText(p.morningTo)}") } }
+        SwitchRow("Hangszórón is", "Fülhallgató nélkül is megszólal; különben csak értesítés jön", p.morningLoud) { v -> put { it.copy(morningLoud = v) } }
+        if (p.morningLoud) SwitchRow("Némított telefonon is", "Az ébresztő hangerején szól, mint egy ébresztőóra", p.morningMuted) { v -> put { it.copy(morningMuted = v) } }
+        OutlinedButton({ TalkService.start(ctx, null) }) { Text("Kipróbálom most") }
+        Muted("Az ébredést az óra alvásadatából tudja. Ez néha késve érkezik, ezért az is ébredésnek számít, ha leállítod az ébresztőt, vagy használod a telefont. Ne zavarjanak módban és hívás közben megvárja a végét.")
+    }
+    pick?.let { w ->
+        val t = if (w == "from") p.morningFrom else p.morningTo; val st = rememberTimePickerState(t / 60, t % 60, true); val v = st.hour * 60 + st.minute; val ok = if (w == "from") v < p.morningTo else v > p.morningFrom
+        AlertDialog({ pick = null }, { TextButton({ put { if (w == "from") it.copy(morningFrom = v) else it.copy(morningTo = v) }; pick = null }, enabled = ok) { Text("Kész") } }, dismissButton = { TextButton({ pick = null }) { Text("Mégse") } },
+            title = { Text(if (w == "from") "Mikortól figyelje?" else "Meddig figyelje?") }, text = { TimeInput(st) })
     }
 }

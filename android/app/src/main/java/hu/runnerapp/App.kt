@@ -34,6 +34,7 @@ open class App : Application() {
         settings = Settings(this)
         val db = openDb()
         repo = Repo(this, db, settings)
+        Voice.check(this)
         sync = SyncClient(db, settings) { hasNetwork(this) }
         recorder = hu.runnerapp.track.Recorder(this, repo, settings)
         if (background) {
@@ -41,7 +42,7 @@ open class App : Application() {
             hu.runnerapp.health.HrWorker.hourly(this)
             // KEEP: ha épp az értesítés ébresztette az appot, nem szabad újraütemezni
             Reminders.schedule(this, settings.value, androidx.work.ExistingWorkPolicy.KEEP)
-            Alarms.schedule(this, settings.value)
+            Alarms.schedule(this, settings.value); VoiceWorker.schedule(this)
             if (updater.enabled) { UpdateWorker.schedule(this); scope.launch { if (settings.value.autoUpdate) updater.find(true) } }
             scope.launch {
                 repo.seed()

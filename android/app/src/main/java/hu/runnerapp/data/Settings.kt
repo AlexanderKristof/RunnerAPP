@@ -17,7 +17,10 @@ data class Prefs(
     /** Utoljára kiküldött értesítések: fajta=kulcs sorok. */ val told: String = "", val choresOn: String = "", /** Becsukott profilkártyák. */ val folded: String = "zones,fit,days,gear",
     /** Emlékeztetők JSON-ban; üres: az alapkészlet. */ val alarms: String = "", /** watch, phone vagy sound */ val alarmMode: String = "watch", val alarmStrong: Boolean = true,
     /** A PC összes címe, soronként egy; ha az egyik nem él, a többit is megpróbáljuk. */ val serverUrls: String = "", /** A legutóbbi próbálkozás nem érte el a PC-t. */ val offline: Boolean = false,
-    /** Asszisztens: fülhallgatón beszéljen-e; hangszórón: "" (még nem kérdeztük), yes, no; a beszéd hangereje százalékban. */ val talkHead: Boolean = true, val talkLoud: String = "", val talkVol: Int = 60,
+    /** Asszisztens: fülhallgatón beszéljen-e; hangszórón: "" (még nem kérdeztük), yes, no; a beszéd hangereje százalékban. */ val talkHead: Boolean = true, val talkLoud: String = "", val talkVol: Int = 60, /** A beszéd sebessége százalékban. */ val talkSpeed: Int = 85,
+    /** Reggeli köszöntés: ebben az időben figyeli az ébredést (perc éjféltől); szólhat-e hangszórón, és némított telefonon is. */
+    val morning: Boolean = true, val morningFrom: Int = 6 * 60, val morningTo: Int = 11 * 60, val morningLoud: Boolean = true, val morningMuted: Boolean = true,
+    /** Az utolsó ismert, kb. 10 km-re kerekített hely az időjáráshoz: "szélesség,hosszúság". */ val spot: String = "",
 )
 
 /** Csak ezen a telefonon élő beállítások (nem szinkronizálódnak). */
@@ -41,7 +44,8 @@ class Settings(ctx: Context) {
             sp.getString("theme", d.theme)!!, sp.getInt("seedVersion", 0), sp.getString("hcToken", "")!!, sp.getBoolean("autoUpdate", true),
             sp.getString("scheme", d.scheme)!!, sp.getInt("keepDays", d.keepDays), sp.getLong("dbSerial", 0), sp.getBoolean("notifyRun", true), sp.getBoolean("notifyAsk", true), sp.getBoolean("notifyWeek", true), sp.getInt("notifyAt", d.notifyAt),
             sp.getString("told", "")!!, sp.getString("choresOn", "")!!, sp.getString("folded", d.folded)!!, sp.getString("alarms", "")!!, sp.getString("alarmMode", d.alarmMode)!!, sp.getBoolean("alarmStrong", true), sp.getString("serverUrls", "")!!, sp.getBoolean("offline", false),
-            sp.getBoolean("talkHead", true), sp.getString("talkLoud", "")!!, sp.getInt("talkVol", d.talkVol),
+            sp.getBoolean("talkHead", true), sp.getString("talkLoud", "")!!, sp.getInt("talkVol", d.talkVol), sp.getInt("talkSpeed", d.talkSpeed),
+            sp.getBoolean("morning", true), sp.getInt("morningFrom", d.morningFrom), sp.getInt("morningTo", d.morningTo), sp.getBoolean("morningLoud", true), sp.getBoolean("morningMuted", true), sp.getString("spot", "")!!,
         )
     }
 
@@ -54,7 +58,8 @@ class Settings(ctx: Context) {
             putString("theme", p.theme); putInt("seedVersion", p.seedVersion); putString("hcToken", p.hcToken); putBoolean("autoUpdate", p.autoUpdate)
             putString("scheme", p.scheme); putInt("keepDays", p.keepDays); putLong("dbSerial", p.dbSerial); putBoolean("notifyRun", p.notifyRun); putBoolean("notifyAsk", p.notifyAsk); putBoolean("notifyWeek", p.notifyWeek); putInt("notifyAt", p.notifyAt)
             putString("told", p.told); putString("choresOn", p.choresOn); putString("folded", p.folded); putString("alarms", p.alarms); putString("alarmMode", p.alarmMode); putBoolean("alarmStrong", p.alarmStrong); putString("serverUrls", p.serverUrls); putBoolean("offline", p.offline)
-            putBoolean("talkHead", p.talkHead); putString("talkLoud", p.talkLoud); putInt("talkVol", p.talkVol)
+            putBoolean("talkHead", p.talkHead); putString("talkLoud", p.talkLoud); putInt("talkVol", p.talkVol); putInt("talkSpeed", p.talkSpeed)
+            putBoolean("morning", p.morning); putInt("morningFrom", p.morningFrom); putInt("morningTo", p.morningTo); putBoolean("morningLoud", p.morningLoud); putBoolean("morningMuted", p.morningMuted); putString("spot", p.spot)
         }
         state.value = p
     }

@@ -10,7 +10,9 @@ import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME
 import android.provider.CalendarContract.EXTRA_EVENT_END_TIME
 import android.provider.CalendarContract.Calendars as Cal
+import android.provider.CalendarContract.Instances
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 
@@ -36,6 +38,21 @@ object Calendars {
             rule(a)?.let { put(Events.RRULE, it); put(Events.DURATION, "PT30M") } ?: put(Events.DTEND, start(a) + 30 * 60_000)
         }
         return ctx.contentResolver.insert(Events.CONTENT_URI, v)?.let { ContentUris.parseId(it); best.second.ifEmpty { "naptár" } }
+    }
+
+    /** A mai, még hátralévő bejegyzések: perc éjféltől (egész naposnál null) és cím. Engedély nélkül üres. */
+    fun today(ctx: Context, now: LocalDateTime): List<Pair<Int?, String>> {
+        if (ctx.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return emptyList()
+        val zone = ZoneId.systemDefault(); val from = now.atZone(zone).toInstant().toEpochMilli(); val to = now.toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val uri = Instances.CONTENT_URI.buildUpon().also { ContentUris.appendId(it, from); ContentUris.appendId(it, to - 1) }.build()
+        return ctx.contentResolver.query(uri, arrayOf(Instances.BEGIN, Instances.TITLE, Instances.ALL_DAY, Instances.SELF_ATTENDEE_STATUS), "${Instances.VISIBLE}=1", null, Instances.BEGIN)?.use { c ->
+            buildList { while (c.moveToNext()) {
+                val title = c.getString(1)?.trim().orEmpty(); val begin = java.time.Instant.ofEpochMilli(c.getLong(0)); if (title.isEmpty() || c.getInt(3) == android.provider.CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED) continue
+                // az egész napos bejegyzés UTC szerint van tárolva: a szomszéd nap ne csússzon be
+                if (c.getInt(2) == 1) { if (begin.atZone(java.time.ZoneOffset.UTC).toLocalDate() <= now.toLocalDate()) add(null to title) }
+                else if (begin.toEpochMilli() >= from) begin.atZone(zone).let { add(it.hour * 60 + it.minute to title) }
+            } }
+        }.orEmpty().distinct()
     }
 
     /** Engedély nélkül: a naptár app nyílik meg kitöltve, ott kell elmenteni. */

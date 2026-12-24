@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- a reggeli köszöntés és az emlékeztetők felolvasása az app megnyitása nélkül -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -57,6 +59,7 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/files" />
         </provider>
         <service android:name=".track.RunService" android:exported="false" android:foregroundServiceType="location" />
+        <service android:name=".data.TalkService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".data.UpdateReceiver" android:exported="false" />
         <receiver android:name=".data.AlarmActReceiver" android:exported="false" />
         <receiver android:name=".data.AnswerReceiver" android:exported="false" />

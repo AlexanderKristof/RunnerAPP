@@ -47,7 +47,10 @@ android {
             }
         }
     }
-    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        jniLibs.excludes += "lib/x86_64/libsherpa-onnx-jni.so" // emulátoron a rendszer hangja szól, így kisebb az APK
+    }
 }
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
@@ -73,6 +76,8 @@ dependencies {
     implementation(libs.maplibre)
     implementation(libs.retrofit)
     implementation(libs.retrofit.serialization)
+    implementation(libs.sherpa) { artifact { type = "aar" } }
+    implementation(libs.commons.compress)
     debugImplementation(libs.compose.test.manifest)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.test)

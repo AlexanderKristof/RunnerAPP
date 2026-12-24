@@ -220,3 +220,31 @@ def test_alvas_oldal(db):
     assert "Mély" in page and "pont a 100-ból" in page and "átlagos pont" in page
     assert "Csak az alvás hossza ismert" in json.dumps(views.sleep_page(st, add_days(today(), -5)), ensure_ascii=False)
     assert "Részletek" in json.dumps(views.sleep_card(st), ensure_ascii=False)
+
+
+def test_voice(monkeypatch, tmp_path):
+    """Imre hangját csak a rögzített ujjlenyomatú csomagból fogadja el, és csak a két ismert fájlt bontja ki."""
+    import bz2
+    import hashlib
+    import io
+    import tarfile
+
+    from runnerapp.ui import speech
+    monkeypatch.setenv("RUNNERAPP_DATA", str(tmp_path / "adat"))
+    b = io.BytesIO()
+    with tarfile.open(fileobj=b, mode="w") as t:
+        for n in ("x/hu_HU-imre-medium.onnx", "x/tokens.txt", "../../rossz.txt"):
+            i = tarfile.TarInfo(n)
+            i.size = 3
+            t.addfile(i, io.BytesIO(b"abc"))
+    pack = bz2.compress(b.getvalue())
+
+    class R(io.BytesIO):
+        pass
+    monkeypatch.setattr(speech.urllib.request, "urlopen", lambda req, timeout: R(pack))
+    speech.download()
+    assert not speech.ready() and not (speech.data_dir() / "imre.tmp").exists()
+    monkeypatch.setattr(speech, "SHA", hashlib.sha256(pack).hexdigest())
+    speech.download()
+    assert speech.ready() and sorted(x.name for x in speech.folder().iterdir()) == ["hu_HU-imre-medium.onnx", "tokens.txt"]
+    assert not list(tmp_path.glob("rossz.txt"))

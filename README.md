@@ -90,7 +90,9 @@ A **Ma** oldal mikrofonjával (vagy az app megnyitása nélkül, lásd lentebb) 
 
 - Visszamondja, amit értett. Szóban vagy kézzel javíthatod („legyen csengős”, „inkább hatkor”), és csak **kétszeri jóváhagyás** után menti el.
 - Lehet **értesítés** vagy **csengő ébresztő** (az ébresztő hangerejével, némított telefonon is), és kérésre a **Google Naptárba** is bekerül. Az egyszeri emlékeztetőt ki lehet pipálni vagy 10 perccel elhalasztani.
-- Fülhallgatón beszél, saját hangerővel. Hangszórón csak akkor, ha megengedted; a szöveg mindig látszik.
+- Fülhallgatón beszél, saját hangerővel és tempóval. Hangszórón csak akkor, ha megengedted; a szöveg mindig látszik.
+- **Imre hangján** beszél, ahogy a futás közbeni bemondások és az öltözési tanács is. A hang Wi-Fin magától letöltődik (67 MB, egyszer), utána internet nélkül is szól; addig a telefon saját hangja beszél. A PC-n az első felolvasáskor töltődik le.
+- **Reggeli köszöntés:** ébredés után, az app megnyitása nélkül jó reggelt kíván, és elmondja a napot: mennyit aludtál, milyen idő lesz, mi a mai edzés, milyen emlékeztetők és (ha a naptárat már engedélyezted) naptárbejegyzések várnak. Az ébredést az óra alvásadatából, a leállított ébresztőből vagy a telefon használatából tudja, 6 és 11 óra között, naponta egyszer. Az ébresztő hangerején, némított telefonon is szól; Ne zavarjanak módban és hívás közben megvárja a végét. **Beállítások → Asszisztens** alatt átállítható, kikapcsolható és kipróbálható.
 - **Indítás megnyitás nélkül:** Beállítások → Asszisztens: gomb a gyorsbeállítások közé, vagy a RunnerAPP kiválasztása digitális asszisztensnek. A telefont előbb fel kell oldani; a háttérben nem hallgatózik.
 - A beszédet a telefon beszédfelismerője írja le (ez a Google szolgáltatása is lehet), a mondat értelmezése a telefonon, szabályok alapján történik. Az emlékeztetők ezen a telefonon maradnak, a PC-re nem szinkronizálódnak.
 
@@ -104,7 +106,7 @@ A régi futásjelentések az első indításkor újraszámolódnak.
 
 ## Hétköznapi segítségek
 
-- **Ma futsz?** Igen válaszra az app lekéri a mai időjárást, és megmondja, hány réteg kell. Futás után a „Melegem volt / Jó volt / Fáztam” válaszból tanulja meg, mi való neked. Internet nélkül kimarad. Az időjárás-szolgáltatás csak egy kb. 10 km-re kerekített helyet kap.
+- **Ma futsz?** Igen válaszra az app lekéri a mai időjárást, és megmondja, hány réteg kell, meddig melegszik az idő, délelőtt, délután és este várható-e eső, és mikor érdemes még szárazon futni. Futás után a „Melegem volt / Jó volt / Fáztam” válaszból tanulja meg, mi való neked. Internet nélkül kimarad. Az időjárás-szolgáltatás csak egy kb. 10 km-re kerekített helyet kap.
 - **Szünetek és ünnepek.** Megadhatsz időszakot pihenővel, könnyebb vagy több edzéssel; a magyar ünnepeket magától ismeri, és előttük rákérdez.
 - **Kérdések.** Havonta (vagy hetente) megkérdezi, marad-e a terv. Kimaradt edzésnél és hosszabb kihagyás után is csak kérdez, magától nem rendez át semmit.
 - **Kocka.** Egész napra vagy egy étkezéshez dob ötletet a kalóriacélodhoz igazítva. Csak akkor kerül a naplóba, ha te naplózod.
@@ -178,6 +180,7 @@ A Coach szabályai nem a kódban vannak: a `shared/coach/rules.json` tartalmazza
 
 - PySide6: LGPLv3. PySide6-Fluent-Widgets: GPLv3, a szerzője a kereskedelmi használatot külön licenchez köti. Ha a Windows-programot másnak is továbbadod, a GPLv3 feltételei vonatkoznak rá.
 - Leaflet (BSD-2), Apache ECharts (Apache-2.0), MapLibre (BSD-2).
+- Hang: [Piper](https://github.com/OHF-Voice/piper1-gpl) „imre” (magyar; a hangfelvételei CC0 licencűek). Lejátszó: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0). Tömörítés: Apache Commons Compress (Apache-2.0).
 - Térkép: © OpenStreetMap közreműködői (ODbL). Bolti termékek: [Open Food Facts](https://world.openfoodfacts.org) (ODbL). Időjárás: [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
 - segno (BSD-3) a QR-kódhoz.
 - A gyakorlatok leírása és animációja saját készítésű. A beépített ételek tápértékei közelítő értékek, az Ételek között átírhatók.

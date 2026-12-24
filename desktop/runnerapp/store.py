@@ -365,7 +365,7 @@ class Store:
         return [{"date": local_date(r["start_time"]), "temp": x["temp_c"], "feels": x["feels_c"], "feel": x["feel"]} for r in self.db.rows("runs", "start_time") if not conf.is_walk(r["run_type"]) and (x := by.get(r["id"])) and x["temp_c"] is not None]
 
     def outfit(self, now: dict, plan_line: str | None = None) -> dict:
-        return life.outfit({"now": now, "past": self.past_weather(), "today": today(), "name": None, "plan": plan_line})
+        return life.outfit({"now": now, "past": self.past_weather(), "today": today(), "name": None, "plan": plan_line, "day": now.get("day")})
 
     def shoes(self) -> list[dict]:
         """A cipők a statisztikáikkal, a legutóbb használt elöl."""

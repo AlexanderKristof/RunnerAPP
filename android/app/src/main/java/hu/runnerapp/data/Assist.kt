@@ -14,7 +14,7 @@ import java.util.UUID
 import kotlinx.coroutines.flow.first
 
 /** Egy beszélgetés az asszisztenssel. Semmit nem ment el, amíg kétszer jóvá nem hagyták (mehet, biztosan). */
-class Assist(private val app: App) {
+class Assist(private val app: App, /** Háttérben, képernyő nélkül: oldalt nem nyit, az értesítés visz oda. */ private val far: Boolean = false) {
     var heard by mutableStateOf(""); private set
     /** A jóváhagyásra váró kérés. */ var ask by mutableStateOf<Ask?>(null); private set
     /** Már egyszer jóváhagyta, a megerősítésre várunk. */ var sure by mutableStateOf(false); private set
@@ -42,6 +42,8 @@ class Assist(private val app: App) {
         if (text.isBlank()) return
         heard = text.trim(); route = null; val old = ask; val a = Assistant.parse(heard, now, old)
         when (a.kind) {
+            in ANSWERS -> { ask = null; sure = false; reply = Answers.of(app, a.kind) }
+            "meal" -> { ask = null; sure = false; reply = if (far) "Értettem. Az étkezést az értesítésből nyisd meg, ott tudod jóváhagyni." else "Megnyitom, ott jóváhagyhatod."; route = "meal_voice?text=" + java.net.URLEncoder.encode(heard, "UTF-8").replace("+", "%20") }
             "yes" -> if (old != null) yes(now) else reply = "Mit jegyezzek meg?"
             "no" -> no()
             "remind", "rest" -> {
@@ -54,10 +56,12 @@ class Assist(private val app: App) {
             "plan" -> { val d = addDays(today(), if (a.date == "+1") 1 else 0); reply = (app.repo.dao.planDays(d, d).first().firstOrNull()?.let { p -> val run = p.run_plan.takeIf { p.type == "RUN" }?.let { parse<RunPlan>(it) }
                 "${if (a.date == "+1") "Holnap" else "Ma"}: ${p.title(app.repo.dao.templates().first())}${run?.let { ", " + num(it.distanceKm) + " kilométer" }.orEmpty()}${if (p.status == "done") ". Már megvan, szép munka" else ""}." } ?: "Erre a napra még nincs terv."); ask = null; route = null }
             "list" -> { ask = null; val l = waiting(); reply = if (l.isEmpty()) "Nincs várakozó emlékeztetőd." else l.take(5).joinToString(" ") { "${it.text}: ${day(it.date).substringBefore(',')}, ${Assistant.spoken(it.at)}." } }
-            "run" -> { ask = null; val r = app.repo.dao.runs().first().filter { it.run_type != "WALK" }.maxByOrNull { it.start_time }; reply = if (r == null) "Még nincs rögzített futásod." else "A legutóbbi futásod: ${num(r.distance_m / 1000)} kilométer. Megnyitom."; route = r?.let { "run/${it.id}" } }
+            "run" -> { ask = null; val r = app.repo.dao.runs().first().filter { it.run_type != "WALK" }.maxByOrNull { it.start_time }; reply = if (r == null) "Még nincs rögzített futásod." else "A legutóbbi futásod: ${num(r.distance_m / 1000)} kilométer.${if (far) "" else " Megnyitom."}"; route = r?.let { "run/${it.id}" } }
             else -> reply = "Ezt nem értettem. Mondd például így: „Holnap délután ötkor emlékeztess, hogy vigyem el az autót.”"
         }
     }
+
+    private companion object { val ANSWERS = setOf("day", "advice", "food", "weather", "sleep", "how", "week") }
 
     /** Aznapra van-e terv, és melyik napra szólt a kihagyás. */ var planned by mutableStateOf(false); private set
     var restDay by mutableStateOf<String?>(null); private set

@@ -486,7 +486,7 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
         return fs
     }
 
-    companion object { const val SEED_VERSION = 2 }
+    companion object { const val SEED_VERSION = 3 }
 }
 
 fun WorkoutSet.core() = SetData(reps, weight_kg, duration_s, distance_m, rir)

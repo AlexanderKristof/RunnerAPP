@@ -93,7 +93,18 @@ A **Ma** oldal mikrofonjával (vagy az app megnyitása nélkül, lásd lentebb) 
 - Fülhallgatón beszél, saját hangerővel és tempóval. Hangszórón csak akkor, ha megengedted; a szöveg mindig látszik.
 - **Imre hangján** beszél, ahogy a futás közbeni bemondások és az öltözési tanács is. A hang Wi-Fin magától letöltődik (67 MB, egyszer), utána internet nélkül is szól; addig a telefon saját hangja beszél. A PC-n az első felolvasáskor töltődik le.
 - **Reggeli köszöntés:** ébredés után, az app megnyitása nélkül jó reggelt kíván, és elmondja a napot: mennyit aludtál, milyen idő lesz, mi a mai edzés, milyen emlékeztetők és (ha a naptárat már engedélyezted) naptárbejegyzések várnak. Az ébredést az óra alvásadatából, a leállított ébresztőből vagy a telefon használatából tudja, 6 és 11 óra között, naponta egyszer. Az ébresztő hangerején, némított telefonon is szól; Ne zavarjanak módban és hívás közben megvárja a végét. **Beállítások → Asszisztens** alatt átállítható, kikapcsolható és kipróbálható.
-- **Indítás megnyitás nélkül:** Beállítások → Asszisztens: gomb a gyorsbeállítások közé, vagy a RunnerAPP kiválasztása digitális asszisztensnek. A telefont előbb fel kell oldani; a háttérben nem hallgatózik.
+- **Indítás megnyitás nélkül:** Beállítások → Asszisztens: gomb a gyorsbeállítások közé, vagy a RunnerAPP kiválasztása digitális asszisztensnek. A telefont előbb fel kell oldani.
+- **Indítás szóval:** ha bekapcsolod (Beállítások → Asszisztens → *Mondd, hogy „figyelsz”*; egyszeri 33 MB letöltés), bezárt appnál is meghallja a „figyelsz” szót. Alapból ki van kapcsolva. Amíg figyel, állandó értesítés és a telefon zöld mikrofonjele látszik, és gyorsabban merül az akku. A szót a telefon maga ismeri fel: a hang nem megy ki az internetre, és nem kerül mentésre. Az utána mondott mondatot már a telefon beszédfelismerője írja le. A telefon újraindítása vagy az app frissítése után egyszer meg kell nyitni az appot. Ha nem hallja meg elég jól, a *Megtanítom a hangomra* gombbal tanítható.
+- **Kérdések a Coachhoz:** „Mit javasolsz?”, „Mennyi fehérje van hátra?”, „Milyen idő lesz?”, „Mennyit aludtam?”, „Hogy sikerült a futásom?”, „Mennyit futottam a héten?”, „Mi a mai programom?”. Mindig a saját adataidból válaszol. A mikrofon a Coach oldalon is ott van.
+
+### Étkezés bemondása
+
+**Étrend → Elmondom, mit ettem.** Mondd egyben, akár több étellel: „Reggelire két tojást és két szelet kenyeret ettem, meg egy kávét tejjel.” Működik a „20 deka túró”, a „két és fél deci tej”, a „tegnap vacsorára…” és „a szokásos reggelim” is.
+
+- Az app soronként megmutatja az ételeket, a mennyiséget és a tápértékeket. Minden sor átírható, cserélhető és törölhető, a leirat is javítható. **Csak a Mentés gombra kerül a naplóba.**
+- Amit csak közelít (szokásos adag, hasonló vagy ismeretlen étel), az *Becslés* jelzést kap. Amit nem ért, azt külön kiemeli.
+- Ha kicserélsz egy ételt, legközelebb arra a névre már azt adja. Új ételt a tápértékeivel együtt elmenthetsz a sajátjaid közé.
+- Ha a telefon beszédfelismerője internet nélkül nem megy, letölthető egy a telefonon futó felismerő (466 MB, kb. 1,3 GB szabad hely kell hozzá). Magyarul többet téveszt.
 - A beszédet a telefon beszédfelismerője írja le (ez a Google szolgáltatása is lehet), a mondat értelmezése a telefonon, szabályok alapján történik. Az emlékeztetők ezen a telefonon maradnak, a PC-re nem szinkronizálódnak.
 
 ### 5. Frissítés
@@ -180,7 +191,7 @@ A Coach szabályai nem a kódban vannak: a `shared/coach/rules.json` tartalmazza
 
 - PySide6: LGPLv3. PySide6-Fluent-Widgets: GPLv3, a szerzője a kereskedelmi használatot külön licenchez köti. Ha a Windows-programot másnak is továbbadod, a GPLv3 feltételei vonatkoznak rá.
 - Leaflet (BSD-2), Apache ECharts (Apache-2.0), MapLibre (BSD-2).
-- Hang: [Piper](https://github.com/OHF-Voice/piper1-gpl) „imre” (magyar; a hangfelvételei CC0 licencűek). Lejátszó: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0). Tömörítés: Apache Commons Compress (Apache-2.0).
+- Hang: [Piper](https://github.com/OHF-Voice/piper1-gpl) „imre” (magyar; a hangfelvételei CC0 licencűek). Lejátszó: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0). Internet nélküli beszédfelismerés: [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC BY 4.0). A „figyelsz” figyelése: a sherpa-onnx zh-en 3M jelszófigyelő modellje. Ezeket a telefon csak kérésre tölti le. Tömörítés: Apache Commons Compress (Apache-2.0).
 - Térkép: © OpenStreetMap közreműködői (ODbL). Bolti termékek: [Open Food Facts](https://world.openfoodfacts.org) (ODbL). Időjárás: [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
 - segno (BSD-3) a QR-kódhoz.
 - A gyakorlatok leírása és animációja saját készítésű. A beépített ételek tápértékei közelítő értékek, az Ételek között átírhatók.

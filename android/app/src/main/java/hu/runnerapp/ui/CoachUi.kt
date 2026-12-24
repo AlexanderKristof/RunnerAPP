@@ -30,7 +30,7 @@ fun CoachScreen(first: Int = 0) {
     val pager = rememberPagerState(first) { TABS.size }; val scope = rememberCoroutineScope()
     val s = rememberSnapshot()
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Text("Coach", Modifier.padding(20.dp, 14.dp, 20.dp, 4.dp), style = MaterialTheme.typography.headlineMedium)
+        Row(Modifier.padding(20.dp, 8.dp, 12.dp, 0.dp), verticalAlignment = Alignment.CenterVertically) { Text("Coach", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium); AssistButton() }
         PrimaryScrollableTabRow(pager.currentPage, edgePadding = 12.dp, containerColor = MaterialTheme.colorScheme.surface) { TABS.forEachIndexed { i, t -> Tab(pager.currentPage == i, { scope.launch { pager.animateScrollToPage(i) } }, text = { Text(t, maxLines = 1, softWrap = false) }) } }
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { i ->
             CardGrid(Modifier.fillMaxSize(), padding = PaddingValues(16.dp, 12.dp, 16.dp, 32.dp)) {

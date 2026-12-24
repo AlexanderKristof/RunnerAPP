@@ -71,7 +71,7 @@ interface AppDao {
     entities = [Equipment::class, Exercise::class, WorkoutTemplate::class, TemplateItem::class, PlanRow::class, WorkoutSession::class, WorkoutSet::class, Run::class, RunPoint::class,
         RunSplit::class, Food::class, Recipe::class, RecipeItem::class, MealTemplate::class, MealTemplateItem::class, FoodLog::class, PlannedMeal::class, Daily::class, ProfileRow::class,
         Goal::class, GeneratedPlan::class, CoachReport::class, AdviceLog::class, SettingRow::class, BreakRow::class, Shoe::class, RunInfo::class, LivePoint::class],
-    version = 4, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4)],
+    version = 5, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5)],
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): AppDao

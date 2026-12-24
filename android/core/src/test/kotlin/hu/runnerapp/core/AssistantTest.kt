@@ -80,4 +80,11 @@ class AssistantTest {
         assertEquals("", p("szép idő van odakint").kind)
         assertEquals("délután 5 óra 30 perc", Assistant.spoken(17 * 60 + 30)); assertEquals("hajnali 5 óra", Assistant.spoken(300)); assertEquals("délben", Assistant.spoken(720))
     }
+
+    @Test fun `kerdesek es etkezes`() {
+        val now = java.time.LocalDateTime.of(2026, 12, 24, 12, 0); fun k(t: String) = Assistant.parse(t, now, null).kind
+        mapOf("ettem két protein pudingot" to "meal", "Figyelsz? Két tojást ettem reggelire" to "meal", "ittam egy kávét tejjel" to "meal", "a szokásos reggelim" to "meal", "mennyit ettem ma?" to "food", "mennyi fehérje van még hátra?" to "food", "mit egyek vacsorára?" to "food",
+            "milyen idő lesz délután?" to "weather", "esik az eső?" to "weather", "mennyit aludtam?" to "sleep", "hogy sikerült a futásom?" to "how", "mennyit futottam a héten?" to "week", "mit javasolsz?" to "advice", "mi a mai programom?" to "day",
+            "mi a mai edzés?" to "plan", "holnap ötkor emlékeztess, hogy egyek" to "remind", "szólj délután 5-kor, hogy milyen idő van" to "remind", "ébressz fél hétkor" to "remind", "holnap nem edzek" to "rest", "mutasd a legutolsó futásomat" to "run").forEach { (t, want) -> assertEquals(t, want, k(t)) }
+    }
 }

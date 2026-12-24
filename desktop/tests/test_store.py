@@ -229,3 +229,15 @@ def test_partial_hr(db):
         st.process_run("resz")
         r = st.db.get("runs", "resz")
         assert r["avg_hr"] == want and r["max_hr"] == want
+
+
+def test_hangos_etkezes_mezoi(tmp_path):
+    """A telefon hanggal bevitt sora átjön; a régi telefon hiányzó és az újabb ismeretlen mezője nem hiba."""
+    from runnerapp.db import Database
+    d = Database(f"sqlite:///{tmp_path / 'x.db'}")
+    f = d.rows("foods")[0]["id"]
+    row = {"updated_at": "2026-12-24T10:00:00.000000Z", "deleted": 0, "date": "2026-12-24", "slot": "lunch", "food_id": f, "recipe_id": None, "grams": 100.0}
+    d.sync("", {"food_logs": [{"id": "uj", **row, "source": "voice", "said": "ettem egy almát", "jovo": 1}, {"id": "regi", **row}]})
+    assert (d.get("food_logs", "uj")["source"], d.get("food_logs", "uj")["said"]) == ("voice", "ettem egy almát")
+    assert d.get("food_logs", "regi")["source"] is None
+    assert [x["kcal"] for x in Store(d).food_days("2026-12-24")][0] > 0

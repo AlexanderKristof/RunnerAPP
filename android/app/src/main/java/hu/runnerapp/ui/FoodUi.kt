@@ -82,6 +82,7 @@ fun FoodScreen() {
                 IconButton({ date = addDays(date, 1) }) { Icon(Icons.Rounded.ChevronRight, "Következő nap") }
             }
         }
+        wide { BigButton("Elmondom, mit ettem", icon = Icons.Rounded.Mic) { nav.navigate("meal_voice?date=$date") } }
         target?.let { (kcal, goal) ->
             item {
                 Tile {
@@ -95,14 +96,14 @@ fun FoodScreen() {
             val fs by produceState<List<Finding>>(emptyList(), day, target, LocalConfig.current) { value = repo.foodReport(date) }
             if (fs.isNotEmpty()) Tile(title = "Coach") { Findings(fs) }
         }
-        if (planned.isNotEmpty() && day.isEmpty()) item { BigButton("A tervezett menü naplózása", icon = Icons.Rounded.DoneAll, tonal = true) { scope.launch { repo.save(*planned.map { FoodLog(date = date, slot = it.slot, food_id = it.food_id, grams = it.grams) }.toTypedArray()) } } }
+        if (planned.isNotEmpty() && day.isEmpty()) item { BigButton("A tervezett menü naplózása", icon = Icons.Rounded.DoneAll, tonal = true) { scope.launch { repo.save(*planned.map { FoodLog(date = date, slot = it.slot, food_id = it.food_id, grams = it.grams, source = MANUAL) }.toTypedArray()) } } }
         items(slots(day.map { it.slot }), { it.first }) { (slot, name) ->
             val ls = day.filter { it.slot == slot }; val t = Nutrition.total(ls.mapNotNull(look))
             Tile(title = name, trailing = { Row(verticalAlignment = Alignment.CenterVertically) {
                 if (ls.isNotEmpty()) { Muted("${num(t.kcal, 0)} kcal · ${num(t.protein, 0)} g"); IconButton({ saveSlot = slot }) { Icon(Icons.Rounded.BookmarkAdd, "Mentés sablonként") } }
                 IconButton({ dice = slot to name }) { Icon(Icons.Rounded.Casino, "$name: ötlet kockával") }
                 FilledTonalIconButton({ add = slot }) { Icon(Icons.Rounded.Add, "$name: étel hozzáadása") }
-            } }) { ls.forEach { l -> look(l)?.let { a -> val m = Nutrition.total(listOf(a)); ListRow(a.food.name, "${g(a.grams)} g · ${num(m.protein, 0)} g fehérje", trailing = { Text("${num(m.kcal, 0)} kcal") }) { edit = l } } } }
+            } }) { ls.forEach { l -> look(l)?.let { a -> val m = Nutrition.total(listOf(a)); ListRow(a.food.name, "${g(a.grams)} g · ${num(m.protein, 0)} g fehérje${if (l.source == VOICE) " · hanggal" else ""}", trailing = { Text("${num(m.kcal, 0)} kcal") }) { edit = l } } } }
         }
         if (tot.kcal > 0) item {
             val d = LocalData.current
@@ -115,11 +116,11 @@ fun FoodScreen() {
     }
     dice?.let { (k, n) -> MealIdeaSheet(k, n, date) { dice = null } }
     add?.let { slot ->
-        FoodPicker({ add = null }, templates.map { t -> t to titems.filter { it.meal_template_id == t.id } }, { its -> scope.launch { repo.save(*its.map { FoodLog(date = date, slot = slot, food_id = it.food_id, grams = it.grams) }.toTypedArray()); add = null } }) { f, r, gr ->
-            scope.launch { repo.save(FoodLog(date = date, slot = slot, food_id = f?.id, recipe_id = r?.id, grams = gr)); add = null }
+        FoodPicker({ add = null }, templates.map { t -> t to titems.filter { it.meal_template_id == t.id } }, { its -> scope.launch { repo.save(*its.map { FoodLog(date = date, slot = slot, food_id = it.food_id, grams = it.grams, source = MANUAL) }.toTypedArray()); add = null } }) { f, r, gr ->
+            scope.launch { repo.save(FoodLog(date = date, slot = slot, food_id = f?.id, recipe_id = r?.id, grams = gr, source = MANUAL)); add = null }
         }
     }
-    edit?.let { l -> look(l)?.let { a -> GramSheet(a.food, a.grams, { edit = null }, { scope.launch { repo.delete(l); edit = null } }) { x -> scope.launch { repo.save(l.copy(grams = x)); edit = null } } } }
+    edit?.let { l -> look(l)?.let { a -> GramSheet(a.food, a.grams, { edit = null }, { scope.launch { repo.delete(l); edit = null } }, l.said?.let { "Így hangzott el: „$it”" }) { x -> scope.launch { repo.save(l.copy(grams = x)); edit = null } } } }
     saveSlot?.let { s -> MealName({ saveSlot = null }) { code, name -> scope.launch {
         val t = MealTemplate(code = code, name = name, slot = s)
         val its = day.filter { it.slot == s && it.food_id != null }.map { MealTemplateItem(meal_template_id = t.id, food_id = it.food_id!!, grams = it.grams) }
@@ -137,10 +138,10 @@ private fun MealName(onDismiss: () -> Unit, onOk: (String, String) -> Unit) = Sh
 }
 
 @Composable
-fun GramSheet(f: FoodData, start: Double, onDismiss: () -> Unit, onDelete: (() -> Unit)? = null, onOk: (Double) -> Unit) = Sheet(onDismiss) {
+fun GramSheet(f: FoodData, start: Double, onDismiss: () -> Unit, onDelete: (() -> Unit)? = null, note: String? = null, onOk: (Double) -> Unit) = Sheet(onDismiss) {
     var v by remember { mutableStateOf(num(start).replace(" ", "")) }
     val x = v.dbl() ?: 0.0; val m = Nutrition.total(listOf(FoodAmount(f, x)))
-    Text(f.name, style = MaterialTheme.typography.titleLarge); f.portionLabel?.let { Muted("Szokásos adag: $it") }
+    Text(f.name, style = MaterialTheme.typography.titleLarge); f.portionLabel?.let { Muted("Szokásos adag: $it") }; note?.let { Muted(it) }
     NumField(v, "Mennyiség", Modifier.fillMaxWidth(), "g", true) { v = it }
     if (start > 0) ChipRow(listOf(0.5, 1.0, 1.5, 2.0, 3.0).map { it to "${num(start * it, 0)} g" }, { it * start == x }) { v = num(start * it).replace(" ", "") }
     StatGrid(listOf(num(m.kcal, 0) to "kcal", "${num(m.protein)} g" to "fehérje", "${num(m.carbs)} g" to "szénhidrát", "${num(m.fat)} g" to "zsír"), 4)
@@ -150,10 +151,10 @@ fun GramSheet(f: FoodData, start: Double, onDismiss: () -> Unit, onDelete: (() -
 
 /** Étel kiválasztása: keresés, sablon, recept, vonalkód, Open Food Facts. */
 @Composable
-fun FoodPicker(onDismiss: () -> Unit, templates: List<Pair<MealTemplate, List<MealTemplateItem>>> = emptyList(), onTemplate: (List<MealTemplateItem>) -> Unit = {}, recipes: Boolean = true, onPick: (Food?, Recipe?, Double) -> Unit) {
+fun FoodPicker(onDismiss: () -> Unit, templates: List<Pair<MealTemplate, List<MealTemplateItem>>> = emptyList(), onTemplate: (List<MealTemplateItem>) -> Unit = {}, recipes: Boolean = true, start: String = "", onPick: (Food?, Recipe?, Double) -> Unit) {
     val repo = repo(); val scope = rememberCoroutineScope(); val ctx = LocalContext.current
-    val foods by repo.dao.foods().collectAsStateWithLifecycle(emptyList()); val rs by repo.dao.recipes().collectAsStateWithLifecycle(emptyList()); val ri by repo.dao.recipeItems().collectAsStateWithLifecycle(emptyList())
-    var q by remember { mutableStateOf("") }; var web by remember { mutableStateOf<List<Food>?>(null) }; var msg by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
+    val stored by repo.dao.foods().collectAsStateWithLifecycle(emptyList()); val foods = remember(stored) { stored.filter { it.category != GUESS } }; val rs by repo.dao.recipes().collectAsStateWithLifecycle(emptyList()); val ri by repo.dao.recipeItems().collectAsStateWithLifecycle(emptyList())
+    var q by remember { mutableStateOf(start) }; var web by remember { mutableStateOf<List<Food>?>(null) }; var msg by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
     var sel by remember { mutableStateOf<Triple<Food?, Recipe?, FoodData>?>(null) }
     val byId = remember(foods) { foods.associateBy { it.id } }
     val hits = remember(q, foods) { val w = fold(q).split(" ").filter { it.isNotBlank() }; foods.filter { f -> val n = fold(f.name); w.all { it in n } }.sortedBy { if (w.isNotEmpty() && fold(it.name).startsWith(w[0])) 0 else 1 }.take(60) }
@@ -193,7 +194,7 @@ fun FoodPicker(onDismiss: () -> Unit, templates: List<Pair<MealTemplate, List<Me
 @Composable
 fun FoodsScreen() {
     val repo = repo(); val nav = LocalNav.current; val scope = rememberCoroutineScope()
-    val foods by repo.dao.foods().collectAsStateWithLifecycle(emptyList())
+    val stored by repo.dao.foods().collectAsStateWithLifecycle(emptyList()); val foods = remember(stored) { stored.filter { it.category != GUESS } }
     var q by remember { mutableStateOf("") }; var cat by remember { mutableStateOf<String?>(null) }
     val w = fold(q)
     Screen("Ételek", actions = { IconButton({ nav.navigate("food_edit/new") }) { Icon(Icons.Rounded.Add, "Saját étel") } }) {

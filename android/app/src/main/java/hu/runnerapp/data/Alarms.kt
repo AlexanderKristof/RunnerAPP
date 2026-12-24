@@ -205,7 +205,7 @@ class AlarmReceiver : BroadcastReceiver() {
         app.scope.launch {
             try {
                 if (i.action == Alarms.TEST) try { Alarms.show(app, app.settings.value, "proba", "Próba értesítés", "Ha ezt az órádon érezted, minden rendben.", "today") } finally { Alarms.trial.value = Alarms.ASK }
-                else { Alarms.schedule(app, app.settings.value); if (i.action == Alarms.TICK) Morning.run(app); Alarms.run(app); if (i.action == Alarms.TICK) { Reminders.run(app); Alarms.schedule(app, app.settings.value) } }
+                else { Alarms.schedule(app, app.settings.value); if (i.action == Intent.ACTION_BOOT_COMPLETED || i.action == Intent.ACTION_MY_PACKAGE_REPLACED) Wake.nudge(app); if (i.action == Alarms.TICK) Morning.run(app); Alarms.run(app); if (i.action == Alarms.TICK) { Reminders.run(app); Alarms.schedule(app, app.settings.value) } }
             } finally { r.finish() }
         }
     }

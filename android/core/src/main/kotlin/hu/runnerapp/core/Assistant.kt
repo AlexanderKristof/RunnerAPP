@@ -7,7 +7,7 @@ import java.time.temporal.TemporalAdjusters
 
 /** Amit egy kimondott vagy beírt mondatból értettünk. A hiányzó rész null: azt a következő mondat pótolhatja. */
 data class Ask(
-    /** remind, rest (csak pihenőnap), plan, list, run, yes, no vagy "" (nem értettük) */ val kind: String = "",
+    /** remind, rest (csak pihenőnap), plan, list, run, meal (étkezés naplózása), day, advice, food, weather, sleep, how, week (kérdések), yes, no vagy "" (nem értettük) */ val kind: String = "",
     val text: String? = null, val date: String? = null, /** perc éjféltől */ val at: Int? = null, /** ismétlődés: 1 = hétfő … 7 = vasárnap */ val days: List<Int>? = null,
     val ring: Boolean? = null, val calendar: Boolean? = null, /** Ezen a napon elmarad az edzés. */ val rest: String? = null, /** A pihenő csak a nap egy részére szólt. */ val partial: Boolean = false,
     /** Ha a napszak nem derült ki: a másik lehetséges időpont. */ val other: Int? = null,
@@ -16,7 +16,7 @@ data class Ask(
 /** Magyar mondatból emlékeztető, ébresztő vagy naptárbejegyzés. Szabályokkal dolgozik, internet nélkül. */
 object Assistant {
     private val UNITS = listOf("egy", "kettő", "három", "négy", "öt", "hat", "hét", "nyolc", "kilenc")
-    private val NUM: Map<String, Int> = buildMap {
+    internal val NUM: Map<String, Int> = buildMap {
         UNITS.forEachIndexed { i, u -> put(u, i + 1); put("tizen$u", i + 11); put("huszon$u", i + 21); put("harminc$u", i + 31); put("negyven$u", i + 41); put("ötven$u", i + 51) }
         put("két", 2); put("tizenkét", 12); put("huszonkét", 22); put("tíz", 10); put("húsz", 20); put("harminc", 30); put("negyven", 40); put("ötven", 50); put("hatvan", 60)
     }
@@ -55,7 +55,7 @@ object Assistant {
 
     /** prev: az előző, még jóvá nem hagyott kérés: „legyen inkább 6-kor”, „csengős legyen”. */
     fun parse(input: String, now: LocalDateTime, prev: Ask? = null): Ask {
-        val s = input.trim().replace(Regex("\\s+"), " "); val low = s.lowercase(); val bare = low.trim(' ', '.', '!', ',', '?').replace(",", "")
+        val s = input.trim().replace(Regex("^(?:(?:hé|na)[ ,]+)?figyelsz[ ,.?!]+", RegexOption.IGNORE_CASE), "").replace(Regex("\\s+"), " "); val low = s.lowercase(); val bare = low.trim(' ', '.', '!', ',', '?').replace(",", "")
         if (YES.matches(bare)) return Ask("yes"); if (NO.matches(bare)) return Ask("no")
         val used = BooleanArray(s.length); val today = now.toLocalDate()
         fun free(r: IntRange) = r.none { used[it] }
@@ -152,6 +152,20 @@ object Assistant {
     private fun question(low: String): Ask? {
         fun has(r: String) = Regex(r).containsMatchIn(low)
         val asks = has("^(mi|mit|mik|milyen|mennyi|hogy|hogyan|mutasd|mutass|jelenítsd|nyisd|van|mondd|olvasd)$E") || low.endsWith("?")
+        val order = has("emlékeztess|emlékeztetőt|értesíts|szólj|ébressz|jegyezd|naptár")
+        if (!order && has("$B(?:meg)?(?:ettem|ittam)$E|szokásos (?:reggeli|tízórai|ebéd|uzsonn|vacsor)|^(?:naplózd|írd be).*(?:reggeli|ebéd|vacsor|uzsonn|tízórai)") && !low.endsWith("?") && !has("^(?:mi|mit|mennyi|hány|hogy)")) return Ask("meal")
+        if (!order && !has("$B\\d")) {
+            val q = asks || has("$B(?:mi|mit|mennyi|mennyit|milyen|hány|hogy|hogyan|kell|lehet|fér)$E")
+            when {
+                q && has("${B}(?:időjárás|idő van|idő lesz|eső|esik|esni|havazik|fok van|meleg|hideg|fújni|szél)$L*") -> return Ask("weather")
+                q && has("${B}(?:alud|alvás)$L*") -> return Ask("sleep")
+                q && has("${B}(?:mai napom|mai program|programom|napi program|vár ma rám)$L*|^mi (?:lesz|van) ma$E") -> return Ask("day")
+                q && has("${B}(?:kalóri|fehérj|ehetek|egyek|enni|ettem|kaj)$L*") -> return Ask("food")
+                q && has("${B}(?:sikerült|ment|volt)$E.*${B}fut$L*|${B}fut$L*.*${B}(?:sikerült|ment|milyen volt)$E") -> return Ask("how")
+                q && has("${B}(?:futottam|kilométer$L*|futás$L*)$E") && has("${B}(?:héten|heti)$E") -> return Ask("week")
+                has("${B}(?:javasol|tanácsol|tanács|ajánl|mire figyelj|mit csinálj|hogy állok|formában)$L*") -> return Ask("advice")
+            }
+        }
         return when {
             !asks -> null
             has("${B}(leg)?(utolsó|utóbbi|utolsó|utóbb)$L*\\s.*fut|tegnapi fut|legutóbbi fut") -> Ask("run")

@@ -18,6 +18,8 @@ open class App : Application() {
 
     /** Igen válasz a „Ma futsz?” értesítésre: a Ma oldal nyissa meg az időjárást. */ val askRun = kotlinx.coroutines.flow.MutableStateFlow(false)
 
+    /** Hány képernyőnk látszik most. */ @Volatile var visible = 0; private set
+
     /** Naponta egyszer: heti karbantartás és a régi részletes adatok törlése a beállítás szerint. */
     suspend fun chores() {
         repo.dailyMaintenance()
@@ -35,6 +37,15 @@ open class App : Application() {
         val db = openDb()
         repo = Repo(this, db, settings)
         Voice.check(this)
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(a: android.app.Activity) { visible++ }
+            override fun onActivityStopped(a: android.app.Activity) { visible-- }
+            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) = Unit
+            override fun onActivityResumed(a: android.app.Activity) = Unit
+            override fun onActivityPaused(a: android.app.Activity) = Unit
+            override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) = Unit
+            override fun onActivityDestroyed(a: android.app.Activity) = Unit
+        })
         sync = SyncClient(db, settings) { hasNetwork(this) }
         recorder = hu.runnerapp.track.Recorder(this, repo, settings)
         if (background) {

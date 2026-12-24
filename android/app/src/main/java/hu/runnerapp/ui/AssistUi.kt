@@ -96,7 +96,7 @@ fun AssistScreen(calls: Int, close: () -> Unit, go: (String) -> Unit) {
                 val a = brain.ask
                 if (a == null) {
                     if (brain.reply.isNotEmpty()) Text(brain.reply, style = MaterialTheme.typography.bodyLarge)
-                    else Muted("Például: „Holnap délután ötkor emlékeztess, hogy vigyem el az autót”, „Ébressz fél hétkor”, „Mi a mai edzés?”")
+                    else Muted("Például: „Holnap délután ötkor emlékeztess, hogy vigyem el az autót”, „Ébressz fél hétkor”, „Mi a mai edzés?”, „Mit javasolsz?”, „Mennyi fehérje van hátra?”, „Két tojást ettem reggelire”")
                     val list = remember(p.alarms) { brain.waiting() }
                     if (list.isNotEmpty()) { Text("Vár rád", style = MaterialTheme.typography.titleSmall); list.take(4).forEach { OnceRow(it) } }
                 } else {
@@ -157,6 +157,7 @@ fun AssistTileCard() {
         if (Build.VERSION.SDK_INT >= 33) OutlinedButton({ ctx.getSystemService(StatusBarManager::class.java).requestAddTileService(ComponentName(ctx, AssistTile::class.java), "Szólj neki", SysIcon.createWithResource(ctx, R.drawable.ic_mic), ctx.mainExecutor) { } }) { Text("Gomb a gyorsbeállítások közé") }
         OutlinedButton({ runCatching { ctx.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) } }) { Text("Beállítás digitális asszisztensnek") }
         Muted("Ha a digitális asszisztens a RunnerAPP, a telefon asszisztens-gombja vagy mozdulata ezt nyitja meg. Ilyenkor a Gemini vagy a Bixby nem arról indul.")
+        WakePart()
         MorningPart()
         Text("Hang", style = MaterialTheme.typography.titleSmall)
         SwitchRow("Beszéljen fülhallgatón", "Az emlékeztetőket is felolvassa, ha csatlakozik a fülhallgató", p.talkHead) { v -> app.settings.update { it.copy(talkHead = v) } }
@@ -167,18 +168,39 @@ fun AssistTileCard() {
         Slider(p.talkSpeed.toFloat(), { v -> app.settings.update { it.copy(talkSpeed = v.roundToInt()) } }, valueRange = 70f..110f, steps = 7)
         OutlinedButton({ speech.say("Szia, Imre vagyok. Ilyen hangosan és ilyen tempóban fogok szólni.", p.talkVol / 100f) }) { Text("Meghallgatom") }
         VoiceState()
+        Text("Beszédfelismerés", style = MaterialTheme.typography.titleSmall)
+        LocalEar()
         Muted("A média hangerejéhez igazodik. A beszédedet a telefon beszédfelismerője alakítja szöveggé, ez a Google-é is lehet; a RunnerAPP hangot nem tárol.")
     }
+}
+
+/** „Figyelsz”: indítás szóval, az app megnyitása nélkül. */
+@Composable
+private fun WakePart() {
+    val app = app(); val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val p by app.settings.flow.collectAsStateWithLifecycle(); val st by Wake.state.collectAsStateWithLifecycle(); var msg by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
+    fun put(on: Boolean) { app.settings.update { it.copy(wake = on) }; if (on) Wake.start(app) else Wake.stop(ctx) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { if (Ear.allowed(ctx)) put(true) else msg = "A mikrofon engedélye nélkül nem tudok figyelni." }
+    Text("Indítás szóval", style = MaterialTheme.typography.titleSmall)
+    SwitchRow("Mondd, hogy „figyelsz”", "Bezárt appnál is meghallja, és válaszol", p.wake) { v -> msg = null; if (!v) put(false) else if (Ear.allowed(ctx)) put(true) else ask.launch(listOfNotNull(android.Manifest.permission.RECORD_AUDIO, if (Build.VERSION.SDK_INT >= 33) android.Manifest.permission.POST_NOTIFICATIONS else null).toTypedArray()) }
+    if (p.wake) {
+        PackState(Wake.pack, st.hu, "A szó felismeréséhez egy kis modell kell. Utána a figyelés internet nélkül, a telefonon fut.") { app.mainExecutor.execute { if (app.visible > 0) Wake.start(app) } }
+        SwitchRow("Zárolt telefonon is", "Ilyenkor bárki megszólíthatja, aki hallótávolságban van", p.wakeLocked) { v -> app.settings.update { it.copy(wakeLocked = v) } }
+        SwitchRow("Hangosan válaszoljon", "Hangszórón és némított telefonon is, az ébresztő hangerején. Nélküle rezeg, és értesítésben ír", p.wakeLoud) { v -> app.settings.update { it.copy(wakeLoud = v) } }
+        val ok by Wake.pack.ready.collectAsStateWithLifecycle()
+        if (ok) OutlinedButton({ busy = true; msg = "Most mondd: figyelsz"; scope.launch { msg = Wake.teach(app) ?: "Megjegyeztem. Ha néha nem hallja meg, mondd el még kétszer."; busy = false } }, enabled = !busy) { Text("Megtanítom a hangomra") }
+        Muted("Amíg figyel, a telefon zöld mikrofonjelet mutat, és gyorsabban merül. A hangot nem tárolja és nem küldi el. A szó utáni mondatot már a telefon beszédfelismerője írja le, az a Google-é is lehet.")
+    }
+    msg?.let { Text(it, color = MaterialTheme.colorScheme.tertiary) }
 }
 
 /** Imre hangja: letöltve van-e. */
 @Composable
 private fun VoiceState() {
-    val ctx = LocalContext.current; val app = app(); val ready by Voice.ready.collectAsStateWithLifecycle(); val at by Voice.progress.collectAsStateWithLifecycle(); var bad by remember { mutableStateOf<String?>(null) }
+    val ctx = LocalContext.current; val app = app(); val ready by Voice.ready.collectAsStateWithLifecycle(); val at by Voice.pack.progress.collectAsStateWithLifecycle(); var bad by remember { mutableStateOf<String?>(null) }
     if (ready) Muted("Imre hangja letöltve, internet nélkül is beszél.")
     else if (at != null) { Text("Imre hangjának letöltése: $at%"); LinearProgressIndicator({ at!! / 100f }, Modifier.fillMaxWidth()) }
     else {
-        Muted("Most a telefon saját hangja szól. Imre hangja Wi-Fin magától letöltődik (${Voice.MB} MB), utána internet nélkül is beszél.")
+        Muted("Most a telefon saját hangja szól. Imre hangja Wi-Fin magától letöltődik (${Voice.pack.mb} MB), utána internet nélkül is beszél.")
         OutlinedButton({ bad = null; app.scope.launch { bad = Voice.download(ctx.applicationContext) } }) { Text("Letöltöm most") }
         bad?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }

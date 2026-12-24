@@ -15,6 +15,9 @@ from .common import Dialog, Form, Picker, Split, Tab, Tabs, WebTab, background, 
 NUT = ("kcal_100g", "protein_100g", "carbs_100g", "fat_100g", "fiber_100g", "salt_100g")
 
 
+GUESS = "becslés"  # a telefonon bemondott, el nem mentett étel közelítése: a napló használja, a választó nem mutatja
+
+
 def slot_name(code):
     return dict(slots()).get(code, "Egyéb")
 
@@ -26,7 +29,7 @@ def slot_order(code):
 def pick_food(tab, title, recipes=True, slot=None):
     """Étel vagy recept választása grammal: (kulcs, id, gramm, étkezés) vagy None"""
     db = tab.st.db
-    foods = sorted(db.rows("foods"), key=lambda f: (-(f["favorite"] or 0), f["name"].lower()))
+    foods = sorted((f for f in db.rows("foods") if f["category"] != GUESS), key=lambda f: (-(f["favorite"] or 0), f["name"].lower()))
     items = [(("food_id", f["id"], f["default_portion_g"] or 100), ("★ " if f["favorite"] else "") + f"{f['name']}  ·  {num(f['kcal_100g'], 0)} kcal, {num(f['protein_100g'])} g fehérje") for f in foods]
     if recipes:
         items += [(("recipe_id", r["id"], 300), f"{r['name']}  ·  recept") for r in db.rows("recipes", "name")]
@@ -150,6 +153,9 @@ class LogTab(DayTab):
             its += [i] if i else []
             rs.append((x["id"], [slot_name(x["slot"]), i["food"]["name"] if i else "Törölt étel", num(x["grams"], 0), num(t["kcal"], 0), num(t["protein"]), num(t["carbs"]), num(t["fat"])]))
         fill(self.t, rs, (2,))
+        for r, x in enumerate(self.rows()):  # hanggal bevitt sor: az egérre látszik, hogyan hangzott el
+            if x["said"]:
+                self.t.item(r, 1).setToolTip(f"Hanggal: „{x['said']}”")
         g = self.st.snapshot().goal
         t, goals = nutrition.total(its), {"kcal": self.st.kcal_target(self.date, g), **{k: (g or {}).get(f"{k}_g") or 1 for k in ("protein", "carbs", "fat")}}
         for (k, (l, b)), n, u in zip(self.bars.items(), ("Kalória", "Fehérje", "Szénhidrát", "Zsír"), ("kcal", "g", "g", "g")):
@@ -171,7 +177,7 @@ class LogTab(DayTab):
 
     def add(self):
         if r := pick_food(self, "Étel hozzáadása", slot=self.slot()):
-            self.st.db.put("food_logs", {"date": self.date, "slot": r[3], r[0]: r[1], "grams": r[2]})
+            self.st.db.put("food_logs", {"date": self.date, "slot": r[3], r[0]: r[1], "grams": r[2], "source": "manual"})
             self.refresh()
 
     def dice(self):
@@ -188,7 +194,7 @@ class LogTab(DayTab):
 
     def insert(self, t):
         for i in self.st.db.rows("meal_template_items", meal_template_id=t["id"]):
-            self.st.db.put("food_logs", {"date": self.date, "slot": t["slot"], "food_id": i["food_id"], "grams": i["grams"]})
+            self.st.db.put("food_logs", {"date": self.date, "slot": t["slot"], "food_id": i["food_id"], "grams": i["grams"], "source": "manual"})
         self.refresh()
 
     def save_template(self):
@@ -207,7 +213,7 @@ class LogTab(DayTab):
     def copy(self):
         xs = self.st.db.rows("food_logs", date=add_days(self.date, -1))
         for x in xs:
-            self.st.db.put("food_logs", {"date": self.date, **{k: x[k] for k in ("slot", "food_id", "recipe_id", "grams")}})
+            self.st.db.put("food_logs", {"date": self.date, **{k: x[k] for k in ("slot", "food_id", "recipe_id", "grams")}, "source": "manual"})
         info(self, f"{len(xs)} tétel átmásolva." if xs else "Az előző napon nincs naplózott étel.", bool(xs))
         self.refresh()
 
@@ -238,7 +244,7 @@ class FoodsTab(Tab):
 
     def refresh(self, keep=False):
         w = self.q.text().lower().split()
-        fs = [f for f in self.st.db.rows("foods", "name") if all(x in f"{f['name']} {f['category']} {f['barcode'] or ''}".lower() for x in w)]
+        fs = [f for f in self.st.db.rows("foods", "name") if f["category"] != GUESS and all(x in f"{f['name']} {f['category']} {f['barcode'] or ''}".lower() for x in w)]
         fill(self.t, [(f["id"], [f["name"], *[num(f[k] or 0, 2) for k in NUT], num(f["default_portion_g"] or 100, 0), f["favorite"], f["allowed"]]) for f in fs], range(8), (8, 9))
 
     def edited(self, r, c):
@@ -446,7 +452,7 @@ class MenuTab(DayTab):
     def to_log(self):
         rs = self.rows()
         for m in rs:
-            self.st.db.put("food_logs", {"date": self.date, "slot": m["slot"], "food_id": m["food_id"], "grams": m["grams"]})
+            self.st.db.put("food_logs", {"date": self.date, "slot": m["slot"], "food_id": m["food_id"], "grams": m["grams"], "source": "manual"})
         info(self, "Bekerült a naplóba." if rs else "Erre a napra még nincs menü.", bool(rs))
 
 

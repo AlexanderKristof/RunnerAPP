@@ -6,7 +6,7 @@ TABLES = json.loads((ROOT / "shared/schema.json").read_text("utf-8"))["tables"]
 NULLABLE = {  # a többi oszlop NOT NULL, üres alapértékkel
     "exercises": "slug", "template_items": "superset_group", "plan_days": "template_id run_plan", "workout_sessions": "template_id end_time",
     "workout_sets": "reps weight_kg duration_s distance_m rir", "runs": "avg_hr max_hr avg_cadence steps elevation_gain_m kcal source_id",
-    "run_splits": "avg_hr avg_cadence", "foods": "barcode portion_label", "food_logs": "food_id recipe_id",
+    "run_splits": "avg_hr avg_cadence", "foods": "barcode portion_label", "food_logs": "food_id recipe_id source said",
     "daily": "weight_kg steps sleep_min sleep resting_hr bloat_1_5", "profile": "body_fat_pct resting_hr max_hr last_run", "goals": "target_event",
     "run_info": "temp_c feels_c wind_kmh rain_pct feel shoe_id", "coach_reports": "ref_id ai_text", "advice_log": "related_id",
 }

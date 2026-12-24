@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         val app = application as App
         if (app.settings.value.onboarded) app.scope.launch { app.health.refresh(3); app.sync.syncIfOld() }
+        hu.runnerapp.data.Wake.start(app)
     }
 
     override fun onNewIntent(i: Intent) {
@@ -33,7 +34,7 @@ class MainActivity : ComponentActivity() {
 
     private fun read(i: Intent) {
         val r = i.getStringExtra("route") ?: return
-        if (r in setOf("record", "today", "runtoday", "food") || r.startsWith("report/") || r.startsWith("run/")) goto.value = r
+        if (r in setOf("record", "today", "runtoday", "food") || r.startsWith("report/") || r.startsWith("run/") || r.startsWith("meal_voice") || r == "settings") goto.value = r
         i.getIntExtra("note", 0).takeIf { it > 0 }?.let { androidx.core.app.NotificationManagerCompat.from(this).cancel(it) }
     }
 }

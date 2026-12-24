@@ -210,6 +210,8 @@ data class FoodLog(
     val food_id: String? = null,
     val recipe_id: String? = null,
     val grams: Double = 0.0,
+    val source: String? = null,
+    val said: String? = null,
     override var updated_at: String = "", override var deleted: Int = 0, override var dirty: Int = 0,
 ) : Row
 

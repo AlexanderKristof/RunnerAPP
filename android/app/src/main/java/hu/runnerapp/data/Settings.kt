@@ -20,6 +20,8 @@ data class Prefs(
     /** Asszisztens: fülhallgatón beszéljen-e; hangszórón: "" (még nem kérdeztük), yes, no; a beszéd hangereje százalékban. */ val talkHead: Boolean = true, val talkLoud: String = "", val talkVol: Int = 60, /** A beszéd sebessége százalékban. */ val talkSpeed: Int = 85,
     /** Reggeli köszöntés: ebben az időben figyeli az ébredést (perc éjféltől); szólhat-e hangszórón, és némított telefonon is. */
     val morning: Boolean = true, val morningFrom: Int = 6 * 60, val morningTo: Int = 11 * 60, val morningLoud: Boolean = true, val morningMuted: Boolean = true,
+    /** „Figyelsz” szóra induló asszisztens; zárolt telefonon is; válasz hangszórón, némítva is; a saját kiejtésed alakjai. */
+    val wake: Boolean = false, val wakeLocked: Boolean = false, val wakeLoud: Boolean = false, val wakeWords: String = "", /** Internet nélküli beszédfelismerő. */ val earLocal: Boolean = false,
     /** Az utolsó ismert, kb. 10 km-re kerekített hely az időjáráshoz: "szélesség,hosszúság". */ val spot: String = "",
 )
 
@@ -45,7 +47,8 @@ class Settings(ctx: Context) {
             sp.getString("scheme", d.scheme)!!, sp.getInt("keepDays", d.keepDays), sp.getLong("dbSerial", 0), sp.getBoolean("notifyRun", true), sp.getBoolean("notifyAsk", true), sp.getBoolean("notifyWeek", true), sp.getInt("notifyAt", d.notifyAt),
             sp.getString("told", "")!!, sp.getString("choresOn", "")!!, sp.getString("folded", d.folded)!!, sp.getString("alarms", "")!!, sp.getString("alarmMode", d.alarmMode)!!, sp.getBoolean("alarmStrong", true), sp.getString("serverUrls", "")!!, sp.getBoolean("offline", false),
             sp.getBoolean("talkHead", true), sp.getString("talkLoud", "")!!, sp.getInt("talkVol", d.talkVol), sp.getInt("talkSpeed", d.talkSpeed),
-            sp.getBoolean("morning", true), sp.getInt("morningFrom", d.morningFrom), sp.getInt("morningTo", d.morningTo), sp.getBoolean("morningLoud", true), sp.getBoolean("morningMuted", true), sp.getString("spot", "")!!,
+            sp.getBoolean("morning", true), sp.getInt("morningFrom", d.morningFrom), sp.getInt("morningTo", d.morningTo), sp.getBoolean("morningLoud", true), sp.getBoolean("morningMuted", true),
+            sp.getBoolean("wake", false), sp.getBoolean("wakeLocked", false), sp.getBoolean("wakeLoud", false), sp.getString("wakeWords", "")!!, sp.getBoolean("earLocal", false), sp.getString("spot", "")!!,
         )
     }
 
@@ -60,6 +63,7 @@ class Settings(ctx: Context) {
             putString("told", p.told); putString("choresOn", p.choresOn); putString("folded", p.folded); putString("alarms", p.alarms); putString("alarmMode", p.alarmMode); putBoolean("alarmStrong", p.alarmStrong); putString("serverUrls", p.serverUrls); putBoolean("offline", p.offline)
             putBoolean("talkHead", p.talkHead); putString("talkLoud", p.talkLoud); putInt("talkVol", p.talkVol); putInt("talkSpeed", p.talkSpeed)
             putBoolean("morning", p.morning); putInt("morningFrom", p.morningFrom); putInt("morningTo", p.morningTo); putBoolean("morningLoud", p.morningLoud); putBoolean("morningMuted", p.morningMuted); putString("spot", p.spot)
+            putBoolean("wake", p.wake); putBoolean("wakeLocked", p.wakeLocked); putBoolean("wakeLoud", p.wakeLoud); putString("wakeWords", p.wakeWords); putBoolean("earLocal", p.earLocal)
         }
         state.value = p
     }

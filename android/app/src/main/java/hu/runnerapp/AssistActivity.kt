@@ -33,6 +33,9 @@ class AssistActivity : ComponentActivity() {
     }
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); calls.intValue++ }
+    // amíg ez a kártya nyitva van, a mikrofon ezé
+    override fun onStart() { super.onStart(); hu.runnerapp.data.Wake.hold("assist", true) }
+    override fun onStop() { super.onStop(); hu.runnerapp.data.Wake.hold("assist", false) }
 }
 
 /** Csengő ébresztő teljes képernyőn, zárolt telefonon is. */

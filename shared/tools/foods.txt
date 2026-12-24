@@ -303,6 +303,9 @@ Cola;42;0;10.6;0;0;0.01;330;1 doboz
 Cola zero;0;0;0;0;0;0.02;330;1 doboz
 Energiaital;46;0;11;0;0;0.2;250;1 doboz
 Kávé, fekete;2;0.2;0;0;0;0;50;1 csésze
+Kávé tejjel;17;1.3;1.6;0.5;0;0.03;150;1 csésze
+Tea, cukor nélkül;0;0;0;0;0;0;250;1 bögre
+Víz;0;0;0;0;0;0;250;1 pohár
 Cappuccino;37;2;3;1.8;0;0.06;180;1 csésze
 Latte macchiato;48;2.8;4;2.3;0;0.08;300;1 pohár
 Jeges tea;30;0;7.3;0;0;0.02;330;1 pohár

@@ -95,16 +95,16 @@ class MorningTest {
     } }.toByteArray()
 
     @Test fun `imre hangja csak ellenorizve`() = runBlocking {
-        val server = MockWebServer(); server.start(); val url = Voice.url; val sha = Voice.sha; Voice.url = server.url("/i").toString()
+        val server = MockWebServer(); server.start(); val url = Voice.pack.url; val sha = Voice.pack.sha; Voice.pack.url = server.url("/i").toString()
         try {
             val b = pack("x/hu_HU-imre-medium.onnx", "x/tokens.txt", "../../rossz.txt"); fun send(x: ByteArray) = server.enqueue(MockResponse().setBody(okio.Buffer().write(x)))
             send(b); assertTrue(Voice.download(app)!!.contains("sérült")); assertFalse(Voice.ready.value)
-            Voice.sha = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
+            Voice.pack.sha = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
             server.enqueue(MockResponse().setResponseCode(503)); assertTrue(Voice.download(app)!!.contains("internet"))
             send(b); assertNull(Voice.download(app)); assertTrue(Voice.ready.value)
             assertEquals(setOf("hu_HU-imre-medium.onnx", "tokens.txt"), java.io.File(app.filesDir, "imre").list()!!.toSet()); assertFalse(java.io.File(app.filesDir.parentFile, "rossz.txt").exists())
             assertNull("ha a motor nem indul, a telefon hangja marad", Voice.make(app, "ˈɑ.", 1f))
-        } finally { Voice.url = url; Voice.sha = sha; java.io.File(app.filesDir, "imre").deleteRecursively(); Voice.check(app); server.shutdown() }
+        } finally { Voice.pack.url = url; Voice.pack.sha = sha; java.io.File(app.filesDir, "imre").deleteRecursively(); Voice.check(app); server.shutdown() }
     }
 
     @Test fun beallitasai() {

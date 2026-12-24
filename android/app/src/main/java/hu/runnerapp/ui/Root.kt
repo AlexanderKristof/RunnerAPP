@@ -96,6 +96,7 @@ private fun Main(start: String, goto: MutableState<String?>) {
                 composable("trends") { TrendsScreen() }
                 composable("heatmap") { HeatmapScreen() }
                 composable("manual_run") { ManualRunScreen() }
+                composable("meal_voice?date={date}&slot={slot}&text={text}") { MealVoiceScreen(it.arg("date"), it.arg("slot"), it.arg("text")) }
                 composable("foods") { FoodsScreen() }
                 composable("food_edit/{id}") { FoodEditScreen(it.arg("id")) }
                 composable("recipes") { RecipesScreen(false) }

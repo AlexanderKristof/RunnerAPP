@@ -12,16 +12,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.contracts.ExerciseRouteRequestContract
+import hu.runnerapp.core.num
 import hu.runnerapp.data.Run
 import kotlinx.coroutines.launch
 
 /** Pulzus nélküli futásnál a kézi frissítés. */
 @Composable
-fun HrPart(r: Run) {
+fun HrPart(r: Run, part: Double) {
     val app = app(); val nav = LocalNav.current; val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }; var msg by remember { mutableStateOf<String?>(null) }
     HorizontalDivider()
-    Muted(msg ?: "A pulzus még nem érkezett meg az óráról. Egy órán át magától is újrapróbáljuk.")
+    Muted(msg ?: when {
+        part < 0.01 -> "A pulzus még nem érkezett meg az óráról."
+        part < 0.5 -> "A pulzus eddig csak a futás ${num(part * 100, 0)}%-ához érkezett meg, ezért még nem számolok vele."
+        else -> "A pulzus a futás ${num(part * 100, 0)}%-ához megérkezett, a többit még várom."
+    } + " Magától is újrapróbálom, két napig. Ha sietnél: nyisd meg a Samsung Healtht, hogy az óra szinkronizáljon, aztán koppints ide.")
     Row {
         FilledTonalButton({
             busy = true

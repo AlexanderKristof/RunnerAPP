@@ -199,6 +199,15 @@ def intervals(points, at, d, v):
              "avg_hr": rnd(_avg(points, at, "hr", r[1], r[2]), 1)} for k, r in enumerate(reps)]
 
 
+HR_MIN = 0.5  # ennél kisebb lefedettségnél a pulzus még nem jellemzi a futást
+
+
+def hr_coverage(points, at=None):
+    """Az idő mekkora részére (0–1) van pulzus."""
+    at = at or series(points)[0]
+    return sum(at[i] - at[i - 1] for i in range(1, len(points)) if points[i].get("hr")) / at[-1] if len(points) > 1 and at[-1] > 0 else 0.0
+
+
 def analyze(points, bounds, weight_kg=75.0, steps=None, kcal_factor=1.036):
     """Minden mutató egy futásról. bounds: a hat pulzuszóna-határ."""
     if len(points) < 2:
@@ -207,6 +216,8 @@ def analyze(points, bounds, weight_kg=75.0, steps=None, kcal_factor=1.036):
     dist, dur = d[-1], at[-1]
     if dur <= 0 or dist < 10:
         return None
+    if hr_coverage(points, at) < HR_MIN:  # az óra adata részletekben érkezik: töredékből félrevezető átlag és zóna jönne ki
+        points = [{**p, "hr": None} for p in points]
     n, STAND_MS, WALK_MS = len(points), conf.v("stand_kmh") / 3.6, conf.v("walk_kmh") / 3.6
     moving = walk = stand = z2_t = z2_d = 0.0
     zones = [0.0] * 5

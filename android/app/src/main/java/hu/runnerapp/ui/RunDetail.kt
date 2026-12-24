@@ -144,7 +144,7 @@ fun RunScreen(id: String) {
                 StatGrid(listOfNotNull("${num(m.distanceM / 1000, 2)} km" to "táv", clock(m.durationS) to "idő", if (r.walk) r.speed() to "átlagsebesség" else pace(m.avgPace) to "átlagtempó /km", clock(m.movingTimeS) to "mozgási idő",
                     r.avg_hr?.let { num(it, 0) to "átlagpulzus" }, r.max_hr?.let { num(it, 0) to "maxpulzus" }, r.avg_cadence?.let { num(it, 0) to "lépés/perc" }, m.strideM?.let { "${num(it, 2)} m" to "lépéshossz" },
                     (r.elevation_gain_m ?: m.elevationGainM)?.let { "${num(it, 0)} m" to "emelkedés" }, (r.kcal ?: m.kcal)?.let { num(it, 0) to "kcal" }))
-                if (r.source == "APP_GPS" && r.hr_matched == 0) HrPart(r)
+                if (r.source == "APP_GPS" && r.hr_matched == 0) HrPart(r, remember(ser) { ser?.let { RunAnalysis.hrCoverage(it.pts) } ?: 0.0 })
                 if (gone) Muted("Az útvonal és a másodperces adatok a beállításod szerint már törlődtek a telefonról. Az összesítés és az elemzés megmaradt.")
                 else if (r.source == "HEALTH_CONNECT" && ser == null) RoutePart(r)
             }
@@ -158,8 +158,8 @@ fun RunScreen(id: String) {
                 val band = seg?.let { ser.x(ser.idx(it.fromS / 60, false), byKm) to ser.x(ser.idx(it.toS / 60, false), byKm) }
                 val pl = remember(ser, byKm) { ser.line(byKm) { ser.pace[it]?.coerceAtMost(ser.slowCap) } }
                 LineChart(listOf(Line("Tempó", pl, d.pace)), title = "Tempó", yFmt = { pace(it) }, seconds = true, invertY = true, xFmt = xf, cursor = c, onCursor = set, band = band, unit = " /km")
-                if (r.avg_hr != null) LineChart(listOf(Line("Pulzus", remember(ser, byKm) { ser.line(byKm) { ser.pts[it].hr } }, d.hr)), title = "Pulzus", xFmt = xf, cursor = c, onCursor = set, band = band, unit = " bpm")
-                if (r.avg_cadence != null) LineChart(listOf(Line("Kadencia", remember(ser, byKm) { ser.line(byKm) { ser.pts[it].cad } }, d.cadence)), title = "Kadencia", height = 120.dp, xFmt = xf, cursor = c, onCursor = set, band = band, unit = " lépés/perc")
+                if (r.avg_hr != null) LineChart(listOf(Line("Pulzus", remember(ser, byKm) { ser.line(byKm) { ser.pts[it].hr } }, d.hr)), title = "Pulzus", xFmt = xf, cursor = c, onCursor = set, band = band, unit = " bpm", whole = true)
+                if (r.avg_cadence != null) LineChart(listOf(Line("Kadencia", remember(ser, byKm) { ser.line(byKm) { ser.pts[it].cad } }, d.cadence)), title = "Kadencia", height = 120.dp, xFmt = xf, cursor = c, onCursor = set, band = band, unit = " lépés/perc", whole = true)
                 if (ser.pts.any { it.alt != null }) LineChart(listOf(Line("Magasság", remember(ser, byKm) { ser.line(byKm) { ser.pts[it].alt } }, MaterialTheme.colorScheme.outline, area = true)), title = "Magasság", height = 110.dp, xFmt = xf, cursor = c, onCursor = set, band = band, unit = " m")
                 Muted("Húzd az ujjad a grafikonon, vagy koppints a térképre: a pont mindenhol együtt mozog. Két ujjal nagyíthatsz.")
             }

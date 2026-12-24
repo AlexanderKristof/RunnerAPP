@@ -4,7 +4,7 @@ from . import conf, dayfacts, rules, runfacts
 from .runfacts import acwr  # noqa: F401
 from .util import days_between, rnd
 
-VERSION = 3  # ennél régebbi tárolt jelentést az app újraszámol
+VERSION = 4  # ennél régebbi tárolt jelentést az app újraszámol
 
 
 def seed_of(date):

@@ -143,6 +143,7 @@ def runs():
         "no_hr_fast": base(points=pts(flat(330), None, 28)),
         "no_hr_no_zones": base(points=pts(flat(410), None, 35), zones=None, history=[], plan=None),
         "hr_partial": base(points=run.pack([{**p, "hr": p["hr"] if p["t"] > 1300 else None} for p in track(**easy)])),
+        "hr_most": base(points=run.pack([{**p, "hr": p["hr"] if p["t"] > 800 else None} for p in track(**easy)])),
         "no_cadence": base(points=pts(**easy, cad=None)),
         "treadmill": base(metrics=summary("EASY", 5, 400, 139)["metrics"], has_route=False),
         "treadmill_bare": base(metrics=run.summary_only({"distance_m": 4000, "duration_s": 1600}), has_route=False, plan=None, history=[], zones=None, food={}, daily=[], loads=[], resting_hr=None),

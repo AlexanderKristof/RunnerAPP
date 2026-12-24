@@ -108,4 +108,14 @@ class CoachDataTest {
         assertTrue(repo.foodReport(today()).all { it.text.isNotEmpty() }); repo.foodWeek(today()); repo.advice(); repo.upgradeReports()
         assertNull(repo.runView("nincs")); assertNull(repo.workoutReport("nincs")); assertNull(repo.applyChange("nincs"))
     }
+
+    @Test fun `a toredekes pulzusbol nem lesz atlag`() = runBlocking {
+        Demo.onboard(testApp); val repo = testApp.repo; val a = java.time.Instant.now().minusSeconds(7200)
+        fun pts(from: Int) = (0..1680 step 5).map { Point(it.toDouble(), 47.5 + it * 2.7e-5, 19.05, hr = if (it >= from) 150.0 else null) }
+        // egy korábbi változat már eltárolta a töredék átlagát
+        val id = repo.saveRun(Run(start_time = ISO_UTC.format(a), end_time = ISO_UTC.format(a.plusSeconds(1680)), run_type = "EASY", source = "APP_GPS", hr_matched = 0, avg_hr = 134.0, max_hr = 150.0), pts(1320))
+        repo.dao.run(id).first()!!.let { assertNull(it.avg_hr); assertNull(it.max_hr) }
+        repo.save(RunPoint(uid("points", id), id, RunAnalysis.pack(pts(0)))); repo.processRun(id)
+        repo.dao.run(id).first()!!.let { assertEquals(150.0, it.avg_hr!!, 0.1); assertEquals(150.0, it.max_hr!!, 0.1) }
+    }
 }

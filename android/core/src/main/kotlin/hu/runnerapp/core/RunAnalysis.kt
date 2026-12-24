@@ -238,8 +238,15 @@ object RunAnalysis {
         return merge(out).map { Segment(it.kind, rnd(it.start, 1), rnd(it.end, 1), rnd(it.d1 - it.d0, 1)) }
     }
 
-    fun analyze(points: List<Point>, bounds: List<Int>, weightKg: Double = 75.0, steps: Int? = null, kcalFactor: Double = 1.036): RunMetrics? {
-        if (points.size < 2) return null
+    private const val HR_MIN = 0.5 // ennél kisebb lefedettségnél a pulzus még nem jellemzi a futást
+
+    /** Az idő mekkora részére (0–1) van pulzus. */
+    fun hrCoverage(points: List<Point>): Double = if (points.size < 2) 0.0 else series(points).at.let { at -> if (at.last() <= 0) 0.0 else (1 until points.size).filter { points[it].hr.nz() != null }.sumOf { at[it] - at[it - 1] } / at.last() }
+
+    fun analyze(raw: List<Point>, bounds: List<Int>, weightKg: Double = 75.0, steps: Int? = null, kcalFactor: Double = 1.036): RunMetrics? {
+        if (raw.size < 2) return null
+        // az óra adata részletekben érkezik: töredékből félrevezető átlag és zóna jönne ki
+        val points = if (hrCoverage(raw) < HR_MIN) raw.map { it.copy(hr = null) } else raw
         val s = series(points)
         val dist = s.d.last()
         val dur = s.at.last()

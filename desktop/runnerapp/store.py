@@ -222,6 +222,8 @@ class Store:
         m = run.analyze(pts, s.bounds, s.weight, r["steps"], conf.run_type(r["run_type"])["kcal"]) if len(pts) >= 2 else None
         if m:
             r = {**r, **{k: m[k] for k in ("distance_m", "duration_s", "moving_time_s")}, **{k: m[k] if m[k] is not None else r[k] for k in ("avg_hr", "max_hr", "avg_cadence", "elevation_gain_m")}, "kcal": r["kcal"] or m["kcal"]}
+            if m["avg_hr"] is None and r["source"] in ("APP_GPS", "GPX"):  # itt a pulzus csak a pontokból jöhet: a korábbi töredékes átlag ne maradjon
+                r["avg_hr"] = r["max_hr"] = None
         elif gone := self.detail_deleted(run_id) and s.metrics(r).get("best_efforts") is not None:  # a részletes adatot már töröltük: a mentett elemzés számai érvényesek
             m = {**s.metrics(r)}
         else:

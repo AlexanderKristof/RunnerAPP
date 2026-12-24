@@ -215,3 +215,17 @@ def test_hianyos_oraadat(db):
     db.put("runs", {"id": r["id"], "avg_cadence": 163.0, "steps": 4675, "avg_hr": 141.0})
     m = st.build_run_report(r["id"])[1]
     assert m["avg_cadence"] == 163 and 1.0 < m["stride_m"] < 1.1
+
+
+def test_partial_hr(db):
+    """Töredékes pulzusból nem marad átlag; ha megjön a többi, kiszámolja."""
+    from runnerapp.core import run
+    from runnerapp.store import uid
+    st = Store(db)
+    pts = lambda a: run.pack([{"t": float(t), "lat": 47.5 + t * 2.7e-5, "lon": 19.05, "hr": 150.0 if t >= a else None} for t in range(0, 1681, 5)])
+    st.db.put("runs", {"id": "resz", "start_time": "2026-12-24T09:38:00Z", "end_time": "2026-12-24T10:06:00Z", "distance_m": 0.0, "duration_s": 0.0, "moving_time_s": 0.0, "run_type": "EASY", "source": "APP_GPS", "hr_matched": 0, "avg_hr": 134.0, "max_hr": 150.0, "note": ""})
+    for a, want in ((1320, None), (0, 150.0)):
+        st.db.put("run_points", {"id": uid("points", "resz"), "run_id": "resz", "data": pts(a)})
+        st.process_run("resz")
+        r = st.db.get("runs", "resz")
+        assert r["avg_hr"] == want and r["max_hr"] == want

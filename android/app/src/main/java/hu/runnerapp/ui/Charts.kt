@@ -76,11 +76,13 @@ private fun DrawScope.label(tm: TextMeasurer, s: String, x: Float, y: Float, sty
 fun LineChart(
     lines: List<Line>, modifier: Modifier = Modifier, height: Dp = 160.dp, yFmt: (Double) -> String = { num(it, 0) }, xFmt: (Double) -> String = { num(it) }, invertY: Boolean = false, seconds: Boolean = false,
     refs: List<Ref> = emptyList(), cursor: Double? = null, onCursor: ((Double?) -> Unit)? = null, title: String? = null, zeroBased: Boolean = false, unit: String = "", xDates: Boolean = false, band: Pair<Double, Double>? = null,
+    /** Az adat nélküli eleje és vége is látszik, így az egymás alatti grafikonok egy vonalba esnek. */ whole: Boolean = false,
 ) {
     val all = lines.flatMap { it.pts }.filter { it.second != null }
     if (all.isEmpty()) { Muted("Még nincs elég adat."); return }
-    val x0 = all.minOf { it.first }
-    val x1 = all.maxOf { it.first }.let { if (it - x0 < 1e-9) x0 + 1 else it }
+    val xs = if (whole) lines.flatMap { it.pts } else all
+    val x0 = xs.minOf { it.first }
+    val x1 = xs.maxOf { it.first }.let { if (it - x0 < 1e-9) x0 + 1 else it }
     var view by remember(x0, x1) { mutableStateOf(x0 to x1) }
     var own by remember { mutableStateOf<Double?>(null) }
     val cur = if (onCursor != null) cursor else own

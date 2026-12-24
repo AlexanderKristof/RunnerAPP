@@ -43,9 +43,14 @@ import retrofit2.http.POST
 @Serializable data class SyncRequest(val since: String, val changes: Map<String, List<JsonObject>>)
 @Serializable data class SyncResponse(val server_time: String, val changes: Map<String, List<JsonObject>>, val has_more: Boolean = false, val db: Long = 0, val urls: List<String> = emptyList())
 @Serializable data class Health(val status: String)
+@Serializable data class AskRequest(val text: String, val more: Boolean = false, val prev: String = "")
+@Serializable data class AskResponse(val answer: String, val doubt: Boolean = false)
+/** A PC-n futó modell válasza; text null, ha most nem ment, és error mondja meg, miért. */
+class Reply(val text: String?, val doubt: Boolean = false, val error: String? = null) { val shown get() = text + if (doubt) " (Ellenőrizd: olyan szám is van benne, amit nem találok az adataidban.)" else "" }
 
 interface SyncApi {
     @POST("api/sync") suspend fun sync(@Header("Authorization") auth: String, @Body body: SyncRequest): SyncResponse
+    @POST("api/ask") suspend fun ask(@Header("Authorization") auth: String, @Body body: AskRequest): AskResponse
     @GET("api/health") suspend fun health(@Header("Authorization") auth: String): Health
 }
 
@@ -73,7 +78,7 @@ class SyncClient(private val db: AppDb, private val settings: Settings, private 
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = true; encodeDefaults = true }
     private val http = OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
 
-    private fun api(url: String): SyncApi = Retrofit.Builder().baseUrl(normalize(url)).client(http)
+    private fun api(url: String, client: OkHttpClient = http): SyncApi = Retrofit.Builder().baseUrl(normalize(url)).client(client)
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(SyncApi::class.java)
 
     /** Párosítás a PC QR-kódjával: minden címet egyszerre próbálunk, és a listában legelső működő marad meg. */
@@ -101,6 +106,19 @@ class SyncClient(private val db: AppDb, private val settings: Settings, private 
         settings.update { it.copy(offline = r is SyncResult.Offline) }
         if (r is SyncResult.Offline && !online()) SyncResult.NoNetwork else r
     } finally { busy.value = false } } }
+
+    private val slow by lazy { http.newBuilder().readTimeout(240, TimeUnit.SECONDS).build() } // a modell betöltése és válasza percekig is tarthat
+
+    /** Kérdés a PC-n futó helyi modellhez. */
+    suspend fun ask(text: String, more: Boolean = false, prev: String = ""): Reply = withContext(Dispatchers.IO) {
+        if (settings.value.let { it.serverUrl.isBlank() || it.token.isBlank() }) return@withContext Reply(null, error = "Szabad kérdésre a PC-n futó modell válaszol. Előbb párosítsd a telefont a PC-vel a Beállításokban.")
+        suspend fun go() = settings.value.let { p -> api(p.serverUrl, slow).ask("Bearer ${p.token}", AskRequest(text.take(600), more, prev.take(4000))) }.let { Reply(it.answer, it.doubt) }
+        try {
+            try { go() } catch (e: java.net.ConnectException) { if (sync() !is SyncResult.Ok) throw e; go() } catch (e: java.net.SocketTimeoutException) { if (e.message?.contains("connect", true) != true || sync() !is SyncResult.Ok) throw e; go() }
+        } catch (e: HttpException) {
+            Reply(null, error = when (e.code()) { 503 -> runCatching { json.decodeFromString<Map<String, String>>(e.response()!!.errorBody()!!.string())["error"] }.getOrNull() ?: "A modell most nem elérhető a PC-n."; 404, 405 -> "Ehhez a PC-n is a legújabb RunnerAPP kell."; 401 -> "A token nem egyezik a PC-n lévővel."; else -> "A PC hibát jelzett (${e.code()})." })
+        } catch (_: java.net.SocketTimeoutException) { Reply(null, error = "A PC nem válaszolt időben. Lehet, hogy alszik, vagy a modell túl nagy neki.") } catch (_: IOException) { Reply(null, error = "A PC most nem érhető el, ezért erre nem tudok válaszolni.") } catch (_: IllegalArgumentException) { Reply(null, error = "A PC válasza hibás volt. Próbáld újra.") }
+    }
 
     /** Az app megnyitásakor: ha rég volt, magától szinkronizál. */
     suspend fun syncIfOld(minutes: Long = 2) {

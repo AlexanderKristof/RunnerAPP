@@ -21,7 +21,7 @@ def addresses() -> list[str]:
     return sorted((a for a in out if not a.startswith(("127.", "169.254."))), key=lambda a: (not ts(a), a))
 
 
-def create_app(db: Database, token: str, web_dir=None, port: int = 0) -> Flask:
+def create_app(db: Database, token: str, web_dir=None, port: int = 0, brain=None) -> Flask:
     app = Flask(__name__, static_folder=None)
     app.config["MAX_CONTENT_LENGTH"] = 64 * 1024 * 1024
 
@@ -53,6 +53,21 @@ def create_app(db: Database, token: str, web_dir=None, port: int = 0) -> Flask:
             return jsonify(out)
         except (ValueError, TypeError) as e:
             return jsonify(error=str(e)), 400
+
+    if brain:  # az asszisztens helyi modellje; a kérdés és a válasz nem naplózódik
+        from .brain import Busy
+
+        @app.post("/api/ask")
+        def ask():
+            b = request.get_json(silent=True)
+            b = b if isinstance(b, dict) else {}
+            text, prev = b.get("text"), b.get("prev", "")
+            if not isinstance(text, str) or not text.strip() or not isinstance(prev, str) or len(text) > 600 or len(prev) > 4000:
+                return jsonify(error="hibás kérés"), 400
+            try:
+                return jsonify(brain.ask(text.strip(), b.get("more") is True, prev))
+            except Busy as e:
+                return jsonify(error=str(e)), 503
 
     if web_dir:  # csak statikus sablonok (Leaflet/ECharts); adat nem érhető el rajta
         @app.get("/ui/<path:name>")

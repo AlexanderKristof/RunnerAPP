@@ -151,7 +151,7 @@ object Assistant {
 
     private fun question(low: String): Ask? {
         fun has(r: String) = Regex(r).containsMatchIn(low)
-        val asks = has("^(mi|mit|mik|milyen|mennyi|hogy|hogyan|mutasd|mutass|jelenítsd|nyisd|van|mondd|olvasd)$E") || low.endsWith("?")
+        val asks = has("^(mi|mit|mik|milyen|mennyi|mennyit|hogy|hogyan|mutasd|mutass|jelenítsd|nyisd|van|mondd|olvasd)$E") || low.endsWith("?")
         val order = has("emlékeztess|emlékeztetőt|értesíts|szólj|ébressz|jegyezd|naptár")
         if (!order && has("$B(?:meg)?(?:ettem|ittam)$E|szokásos (?:reggeli|tízórai|ebéd|uzsonn|vacsor)|^(?:naplózd|írd be).*(?:reggeli|ebéd|vacsor|uzsonn|tízórai)") && !low.endsWith("?") && !has("^(?:mi|mit|mennyi|hány|hogy)")) return Ask("meal")
         if (!order && !has("$B\\d")) {
@@ -166,11 +166,16 @@ object Assistant {
                 has("${B}(?:javasol|tanácsol|tanács|ajánl|mire figyelj|mit csinálj|hogy állok|formában)$L*") -> return Ask("advice")
             }
         }
+        // véleményt, magyarázatot kérő mondat: nem emlékeztető és nem a napi terv, a helyi modell felel rá
+        val open = !order && has("$B(?:miért|szerinted|mesélj|magyarázd|mit gondolsz|mennyire|halad|haladok|haladtam|menjek|fáradt vagyok|érdemes|elég)$E|^(?:hogyan|melyik|mikor|mennyi|mennyit|mit|mi|milyen|mire|hány)$E")
+        val why = open && has("$B(?:miért|szerinted|mesélj|magyarázd|mit gondolsz|mennyire|haladok|haladtam|menjek|fáradt vagyok|érdemes|elég)$E")
         return when {
+            why -> Ask()
             !asks -> null
             has("${B}(leg)?(utolsó|utóbbi|utolsó|utóbb)$L*\\s.*fut|tegnapi fut|legutóbbi fut") -> Ask("run")
             has("emlékeztető|ébresztő|teendő") && !has("$B\\d") -> Ask("list")
-            has("$B(terv|edzés|edzeni|futni|futás)") && !has("emlékeztess|szólj") -> Ask("plan", date = if (has("${B}holnap(ra|i)?$E")) "+1" else "+0")
+            has("$B(terv|edzés|edzeni|eddz|futni|futás|fussak)") && !has("emlékeztess|szólj") -> Ask("plan", date = if (has("${B}holnap(ra|i)?$E")) "+1" else "+0")
+            open -> Ask()
             else -> null
         }
     }

@@ -107,6 +107,19 @@ A **Ma** oldal mikrofonjával (vagy az app megnyitása nélkül, lásd lentebb) 
 - Ha a telefon beszédfelismerője internet nélkül nem megy, letölthető egy a telefonon futó felismerő (466 MB, kb. 1,3 GB szabad hely kell hozzá). Magyarul többet téveszt.
 - A beszédet a telefon beszédfelismerője írja le (ez a Google szolgáltatása is lehet), a mondat értelmezése a telefonon, szabályok alapján történik. Az emlékeztetők ezen a telefonon maradnak, a PC-re nem szinkronizálódnak.
 
+### Helyi modell és tanítás
+
+Szabad kérdésre („miért fontos a könnyű futás?”, „fáradt vagyok, menjek ma edzeni?”) egy nyelvi modell válaszol, ami **a saját PC-den fut**.
+
+1. PC: Beállítások → Az asszisztens helyi modellje → kapcsold be, majd **Letöltés**. A program megnézi a videokártyát és a memóriát, és ajánl egy modellt (5,2 vagy 7 GB).
+2. Telefon: Coach → **Tanítás**. Mondj egy kérdést (vagy írd be), a telefon visszakérdez: „Jól értettem?” Ha nem, kijavítod. Utána megmutatja a válaszát, te pedig értékeled: **Hasznos**, **Hasznos, de több kellene** vagy **Nem hasznos**.
+
+- **Mit tanul?** A pontosan ugyanúgy félreértett mondatot legközelebb magától javítja. A modell minden kérdésnél megkapja a hasonló értékelt válaszaidat mintának. Maga a modell nem változik, ezért a tanítás bármikor törölhető, és modellcsere után is megmarad.
+- **Mit lát?** Összesített adatokat: edzésterv, futások távja, ideje és pulzusa, erősítő edzések, alvás, étrend, testsúly, a Coach tanácsai. GPS-útvonalat, megjegyzést, sérülést, nevet, e-mail-címet és szinkronkulcsot nem kap.
+- **Mit nem tehet?** Nem ment, nem töröl és nem állít be semmit, csak szöveget ad. Az emlékeztetők továbbra is a kétlépéses megerősítéssel készülnek.
+- **Tévedhet.** Ha olyan szám van a válaszban, ami nincs az adataidban, a program újrakérdezi; ha akkor is marad, kiírja, hogy ellenőrizd.
+- **Mikor működik?** Ha a PC be van kapcsolva, fut rajta a RunnerAPP, és a telefon eléri (otthon vagy Tailscale-en). Enélkül a beépített válaszok és az emlékeztetők ugyanúgy mennek. Az első válasz lassabb, amíg a modell betöltődik; 10 perc tétlenség után elengedi a memóriát, így játék közben nem foglalja a videokártyát.
+
 ### 5. Frissítés
 
 1. Először a PC-t frissítsd: **Beállítások → Verzió és frissítés**. A program naponta kétszer magától is megnézi a GitHubon, van-e új kiadás (kikapcsolható), és gombnyomásra letölti, ellenőrzi és telepíti a mostani mappájába. A régi PC-program nem ismeri a testreszabás adatait, azzal az új telefonos app szinkronja hibát ad.
@@ -192,6 +205,7 @@ A Coach szabályai nem a kódban vannak: a `shared/coach/rules.json` tartalmazza
 - PySide6: LGPLv3. PySide6-Fluent-Widgets: GPLv3, a szerzője a kereskedelmi használatot külön licenchez köti. Ha a Windows-programot másnak is továbbadod, a GPLv3 feltételei vonatkoznak rá.
 - Leaflet (BSD-2), Apache ECharts (Apache-2.0), MapLibre (BSD-2).
 - Hang: [Piper](https://github.com/OHF-Voice/piper1-gpl) „imre” (magyar; a hangfelvételei CC0 licencűek). Lejátszó: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0). Internet nélküli beszédfelismerés: [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC BY 4.0). A „figyelsz” figyelése: a sherpa-onnx zh-en 3M jelszófigyelő modellje. Ezeket a telefon csak kérésre tölti le. Tömörítés: Apache Commons Compress (Apache-2.0).
+- Helyi modell: [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) és a Google [Gemma 4 E4B](https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf) vagy [12B](https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf) modellje (Apache-2.0). A PC csak kérésre tölti le, ellenőrző összeggel.
 - Térkép: © OpenStreetMap közreműködői (ODbL). Bolti termékek: [Open Food Facts](https://world.openfoodfacts.org) (ODbL). Időjárás: [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
 - segno (BSD-3) a QR-kódhoz.
 - A gyakorlatok leírása és animációja saját készítésű. A beépített ételek tápértékei közelítő értékek, az Ételek között átírhatók.

@@ -87,4 +87,10 @@ class AssistantTest {
             "milyen idő lesz délután?" to "weather", "esik az eső?" to "weather", "mennyit aludtam?" to "sleep", "hogy sikerült a futásom?" to "how", "mennyit futottam a héten?" to "week", "mit javasolsz?" to "advice", "mi a mai programom?" to "day",
             "mi a mai edzés?" to "plan", "holnap ötkor emlékeztess, hogy egyek" to "remind", "szólj délután 5-kor, hogy milyen idő van" to "remind", "ébressz fél hétkor" to "remind", "holnap nem edzek" to "rest", "mutasd a legutolsó futásomat" to "run").forEach { (t, want) -> assertEquals(t, want, k(t)) }
     }
+
+    @Test fun `szabad kerdesbol nem lesz emlekezteto`() {
+        val n = LocalDateTime.of(2026, 12, 24, 12, 0)
+        mapOf("miért jó a lassú kocogás nekem" to "", "hogy haladok a futással" to "", "Fáradt vagyok, menjek ma edzeni?" to "", "fáradt vagyok menjek ma edzeni" to "", "Miért fontos a könnyű futás?" to "", "miért fáj a lábam" to "", "mikor versenyezzek legközelebb" to "",
+            "mennyit fussak holnap" to "plan", "holnap mit eddzek?" to "plan", "mi a mai edzés?" to "plan", "mit egyek vacsorára" to "food", "vegyek tejet 5-kor" to "remind", "holnap vigyem el az autót" to "remind", "emlékeztess holnap, hogy érdemes korán kelni" to "remind").forEach { (q, k) -> assertEquals(q, k, Assistant.parse(q, n, null).kind) }
+    }
 }

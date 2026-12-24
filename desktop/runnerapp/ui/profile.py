@@ -1,12 +1,12 @@
 """Profil és célok, beállítások."""
 import datetime as dt
 
-from PySide6.QtCore import QDate, QEasingCurve, QPropertyAnimation, Qt, QUrl
+from PySide6.QtCore import QDate, QEasingCurve, QPropertyAnimation, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QFileDialog, QHBoxLayout, QVBoxLayout, QWidget
-from qfluentwidgets import BodyLabel, CaptionLabel, CardWidget, CheckBox, DateEdit, FluentIcon as I, FlowLayout, PasswordLineEdit, SmoothScrollArea, StrongBodyLabel, SwitchButton, ToolButton, TransparentPushButton
+from qfluentwidgets import BodyLabel, CaptionLabel, CardWidget, CheckBox, DateEdit, LineEdit, FluentIcon as I, FlowLayout, PasswordLineEdit, SmoothScrollArea, StrongBodyLabel, SwitchButton, ToolButton, TransparentPushButton
 
-from .. import autostart, backup, firewall, gate, paths, update, views
+from .. import autostart, backup, brain, firewall, gate, paths, update, views
 from ..core import conf
 from ..core.util import add_days, clock, num
 from ..db import uid
@@ -394,6 +394,34 @@ class SettingsPage(ScrollPage):
         self.button("Leírás másolása", lambda: (QApplication.clipboard().setText(gate.guide(self.tail.get("url"))), info(self, "Másolva. Illeszd be az asszisztensnek.")), I.CHAT, layout=row)
         self.button("Új kulcs", self.new_key, I.ROTATE, layout=row)
         self.tail, self.asked = {}, False
+        v = self.card("Az asszisztens helyi modellje", "Ezzel a telefonos asszisztens szabad kérdésekre is válaszol. Minden ezen a gépen fut, a kérdés és az adataid nem kerülnek az internetre. Csak akkor válaszol, ha a gép be van kapcsolva és fut a program. 10 perc tétlenség után elengedi a videokártyát.", True)
+        self.brain = SwitchButton(self.host)
+        self.brain.setOnText("Válaszolhat a telefonnak")
+        self.brain.setOffText("Kikapcsolva")
+        self.brain.setChecked(cfg["brain"])
+        self.brain.checkedChanged.connect(self.set_brain)
+        v.addWidget(self.brain)
+        self.brain_note = self.note(v, "")
+        self.brain_pick = combo(self.host, [(k, f"{m[0]} ({num(m[3] / 1e9)} GB)") for k, m in brain.MODELS.items()], cfg["brain_model"] or next(iter(brain.MODELS)), lambda _: self.show_brain())
+        self.grid(v, [("Modell", self.brain_pick)], 2)
+        row = Bar()
+        v.addLayout(row)
+        self.brain_get = self.button("Letöltés", self.get_brain, I.DOWNLOAD, True, layout=row)
+        self.brain_stop = self.button("Megszakítás", lambda: setattr(self.win.brain, "quit", True), I.CLOSE, layout=row)
+        self.brain_del = self.button("Törlés a gépről", self.del_brain, I.DELETE, layout=row)
+        row = QHBoxLayout()
+        v.addLayout(row)
+        self.brain_q = LineEdit(self.host)
+        self.brain_q.setPlaceholderText("Próbáld ki: Hogy haladok a futással?")
+        self.brain_q.setMaxLength(600)
+        self.brain_q.returnPressed.connect(self.try_brain)
+        row.addWidget(self.brain_q, 1)
+        self.brain_try = self.button("Kérdezek", self.try_brain, I.SEND, layout=row)
+        self.brain_a = self.note(v, "")
+        self.hw, self.brain_error, self.asking = None, "", False
+        self.brain_tick = QTimer(self, interval=1000)
+        self.brain_tick.timeout.connect(self.show_brain)
+        self.show_brain()
         v = self.card("Verzió és frissítés")
         self.version = self.note(v, "")
         row = QHBoxLayout()
@@ -413,6 +441,78 @@ class SettingsPage(ScrollPage):
         row.addStretch(1)
         self.note(self.col, DISCLAIMER)
         self.col.addStretch(1)
+
+    # --- helyi modell ---
+    def set_brain(self, on):
+        self.win.set_cfg(brain=on)
+        if on and not self.hw:
+            self.look_brain()
+        elif not on:
+            background(self.win.brain.rest, lambda r, e: None)
+        self.show_brain()
+
+    def look_brain(self, then=None):
+        self.brain_error, self.hw = "", None
+
+        def done(r, e):
+            self.hw, self.brain_error = r, f"A motort most nem sikerült letölteni: {e}" if e else ""
+            if r and r["best"] and not self.win.cfg["brain_model"]:
+                self.brain_pick.setCurrentIndex(list(brain.MODELS).index(r["best"]))
+            self.show_brain()
+            if r and then:
+                then()
+        background(self.win.brain.look, done)
+        self.brain_note.setText("Megnézem, mit bír a géped…")
+
+    def get_brain(self):
+        if not self.hw:
+            return self.look_brain(self.get_brain)
+        code = self.brain_pick.currentData()
+
+        def done(_, e):
+            self.brain_error = "" if not e or self.win.brain.quit else f"Nem sikerült letölteni: {e}"
+            self.win.set_cfg()  # a kiválasztott modell mentése
+            self.show_brain()
+        self.brain_error = ""
+        background(lambda: self.win.brain.get(code), done)
+        self.brain_tick.start()
+
+    def del_brain(self):
+        if confirm(self, "Törlöd a modellt a gépről?", "Az értékeléseid megmaradnak, a modellt később újra letöltheted.", "Törlés"):
+            self.win.set_cfg(brain_model="")
+            background(self.win.brain.delete, lambda r, e: self.show_brain())
+
+    def try_brain(self):
+        q = self.brain_q.text().strip()
+        if not q or self.asking:
+            return
+
+        def done(r, e):
+            self.asking = False
+            self.brain_a.setText(e or r["answer"] + ("\nEllenőrizd: olyan szám is van benne, amit nem találok az adataidban." if r["doubt"] else ""))
+            self.show_brain()
+        self.asking = True
+        self.brain_a.setText("Gondolkodik…")
+        self.show_brain()
+        background(lambda: self.win.brain.ask(q), done)
+
+    def show_brain(self):
+        b, c = self.win.brain, self.win.cfg
+        ready, pct, pick = b.ready(), b.pct, self.brain_pick.currentData()
+        if pct is None:
+            self.brain_tick.stop()
+        hw = ""
+        if self.hw:
+            g = max(self.hw["gpus"], key=lambda x: x[1], default=None)
+            hw = (f"Videokártya: {g[0]} ({num(g[1] / 1024, 0)} GB)" if g else "Videokártyát nem találtam, a processzoron lassabb lesz") + f", memória: {num(self.hw['ram'] / 1024, 0)} GB. "
+            hw += f"Ajánlott: {brain.MODELS[self.hw['best']][0]}. " if self.hw["best"] else "Ehhez a géphez ezek a modellek túl nagyok lehetnek. "
+        n = len(brain.cards(self.win.st.db))
+        s = self.brain_error or (f"Letöltés: {pct}%" if pct is not None else f"Kész: {brain.MODELS[c['brain_model']][0]}." if ready else "A modell még nincs letöltve.")
+        self.brain_note.setText(f"{hw}{s}" + (f" {n} értékelt válaszból tanul." if n else " A telefonon a Coach → Tanítás fülön taníthatod."))
+        self.brain_get.setVisible(pct is None and not (ready and pick == c["brain_model"]))
+        self.brain_stop.setVisible(pct is not None)
+        self.brain_del.setVisible(pct is None and ready)
+        self.brain_try.setEnabled(ready and c["brain"] and not self.asking)
 
     # --- kapu ---
     def set_gate(self, on):

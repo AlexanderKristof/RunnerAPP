@@ -21,8 +21,8 @@ import kotlinx.coroutines.launch
 /** 7 napos mozgóátlag a megadott napokra (hiányzó napokat kihagyva). */
 fun movingAverage(xs: List<Pair<String, Double>>, n: Int = 7): List<Pair<String, Double>> = xs.map { (d, _) -> d to xs.filter { daysBetween(it.first, d) in 0 until n }.map { it.second }.average() }
 
-private val TABS = listOf("Áttekintés", "Állóképesség", "Gyorsaság", "Erő", "Fogyás")
-private val TAB_GOAL = listOf(null, "endurance", "speed", "strength", "fat_loss")
+private val TABS = listOf("Áttekintés", "Állóképesség", "Gyorsaság", "Erő", "Fogyás", "Tanítás")
+private val TAB_GOAL = listOf(null, "endurance", "speed", "strength", "fat_loss", null)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -35,7 +35,7 @@ fun CoachScreen(first: Int = 0) {
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { i ->
             CardGrid(Modifier.fillMaxSize(), padding = PaddingValues(16.dp, 12.dp, 16.dp, 32.dp)) {
                 if (s == null) return@CardGrid
-                when (i) { 0 -> overview(s); 1 -> endurance(s); 2 -> speed(s); 3 -> strength(s); 4 -> fatLoss(s) }
+                when (i) { 0 -> overview(s); 1 -> endurance(s); 2 -> speed(s); 3 -> strength(s); 4 -> fatLoss(s); 5 -> { item { TeachTile() }; item { TaughtTile() } } }
             }
         }
     }

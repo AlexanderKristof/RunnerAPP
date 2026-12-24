@@ -11,6 +11,7 @@ from qfluentwidgets import (Action, FluentIcon as I, FluentWindow, InfoBar, Info
                             SystemThemeListener, SystemTrayMenu, Theme, setCustomStyleSheet, setTheme, setThemeColor)
 
 from .. import backup, config, gate, paths, update, views
+from ..brain import Brain
 from ..core.util import num
 from ..store import Store, local_date, monday, today
 from . import life, theme
@@ -190,7 +191,7 @@ class MainWindow(FluentWindow):
     def setMicaEffectEnabled(self, isEnabled):
         """Az áttetsző Windows 11-háttér helyett mindig tömör színt rajzolunk: sötét rendszeren a világos téma alatt fekete maradna."""
 
-    def __init__(self, st: Store, cfg: dict, server_error=""):
+    def __init__(self, st: Store, cfg: dict, server_error="", brain=None):
         super().__init__()
         self.st, self.cfg, self.server_error, self.last_sync, self.told = st, cfg, server_error, cfg["synced"], False
         if sys.platform.startswith("linux"):  # az alkalmazásszintű eseményszűrő ott összeomlasztja a WebEngine-t (Windowson nincs ilyen)
@@ -200,6 +201,7 @@ class MainWindow(FluentWindow):
         self.apply_theme()
         self.moved = QTimer(self, singleShot=True, interval=800)
         self.moved.timeout.connect(self.keep_place)
+        self.brain = brain or Brain(st.db, cfg)
         self.gate = gate.Gate(st.db, cfg)
         self.gate.start()
         self.pages = {p.objectName(): p for p in (HomePage(self), RunsPage(self, "runs", RunList), ComparePage(self), TrendsPage(self), TrainingPage(self), FoodPage(self), SleepPage(self), CoachPage(self), ProfilePage(self), CustomPage(self), SettingsPage(self))}

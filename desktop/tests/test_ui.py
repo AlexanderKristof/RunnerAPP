@@ -543,3 +543,30 @@ def test_kapu(win, monkeypatch):
         urllib.request.urlopen(req)
     fold.set_open(False, True)
     win.gate.stop()
+
+
+def test_helyi_modell_kartya(win):
+    win.show_page("settings")
+    p = win.pages["settings"]
+    assert "nincs letöltve" in p.brain_note.text() and not p.brain_try.isEnabled() and p.brain_del.isHidden()
+    p.hw = {"gpus": [("NVIDIA GeForce RTX 3080", 10240)], "ram": 32000, "best": "g12b"}
+    p.show_brain()
+    assert "RTX 3080 (10 GB)" in p.brain_note.text() and "12B" in p.brain_note.text()
+    win.brain.pct = 42
+    p.show_brain()
+    assert "Letöltés: 42%" in p.brain_note.text() and not p.brain_stop.isHidden() and p.brain_get.isHidden()
+    win.brain.pct = None
+    win.brain.ready, win.brain.ask = lambda: True, lambda q: {"answer": "Jól haladsz.", "doubt": True}
+    win.cfg.update(brain=True, brain_model="g12b")
+    p.brain_pick.setCurrentIndex(1)
+    p.show_brain()
+    assert "Kész:" in p.brain_note.text() and p.brain_try.isEnabled()
+    p.brain_q.setText("Hogy haladok?")
+    p.try_brain()
+    pump(win, lambda: "Jól" in p.brain_a.text())
+    assert "Ellenőrizd" in p.brain_a.text()
+    from PySide6.QtWidgets import QApplication, QScrollArea
+    next(f for f in p.folds if f.title == "Az asszisztens helyi modellje").set_open(True)
+    QApplication.processEvents()
+    p.findChild(QScrollArea).ensureWidgetVisible(p.brain_a, 0, 60)
+    shot(win, "brain")

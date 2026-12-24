@@ -95,6 +95,7 @@ fun AssistScreen(calls: Int, close: () -> Unit, go: (String) -> Unit) {
                 if (hint.isNotEmpty()) Text(hint, color = MaterialTheme.colorScheme.tertiary)
                 val a = brain.ask
                 if (a == null) {
+                    if (brain.thinking) LinearProgressIndicator(Modifier.fillMaxWidth())
                     if (brain.reply.isNotEmpty()) Text(brain.reply, style = MaterialTheme.typography.bodyLarge)
                     else Muted("Például: „Holnap délután ötkor emlékeztess, hogy vigyem el az autót”, „Ébressz fél hétkor”, „Mi a mai edzés?”, „Mit javasolsz?”, „Mennyi fehérje van hátra?”, „Két tojást ettem reggelire”")
                     val list = remember(p.alarms) { brain.waiting() }

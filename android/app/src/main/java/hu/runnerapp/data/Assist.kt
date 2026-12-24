@@ -14,13 +14,23 @@ import java.util.UUID
 import kotlinx.coroutines.flow.first
 
 /** Egy beszélgetés az asszisztenssel. Semmit nem ment el, amíg kétszer jóvá nem hagyták (mehet, biztosan). */
-class Assist(private val app: App, /** Háttérben, képernyő nélkül: oldalt nem nyit, az értesítés visz oda. */ private val far: Boolean = false) {
+class Assist(private val app: App, /** Háttérben, képernyő nélkül: oldalt nem nyit, az értesítés visz oda. */ private val far: Boolean = false, /** Próba a Tanítás fülön. */ private val trial: Boolean = false) {
     var heard by mutableStateOf(""); private set
     /** A jóváhagyásra váró kérés. */ var ask by mutableStateOf<Ask?>(null); private set
     /** Már egyszer jóváhagyta, a megerősítésre várunk. */ var sure by mutableStateOf(false); private set
     /** Amit az app válaszol: ez látszik, és ha szabad, el is hangzik. */ var reply by mutableStateOf(""); private set
     /** Megnyitandó oldal, például a kért futás. */ var route by mutableStateOf<String?>(null); private set
     /** Naptárengedély nélkül: a naptár app kitöltött lapja. */ var open by mutableStateOf<Intent?>(null)
+
+    /** A modell épp dolgozik. */ var thinking by mutableStateOf(false); private set
+    /** Mi válaszolt: a beépített válasz kódja, vagy "" a helyi modellnél. */ var kind = ""; private set
+    /** Nem született válasz, a reply csak az okot mondja. */ var failed = false; private set
+
+    /** A PC-n futó helyi modell; semmit nem tud elmenteni, csak szöveget ad. */
+    private suspend fun model(text: String, more: Boolean = false, spare: (suspend () -> String)? = null) {
+        thinking = true; reply = "Gondolkodom…"
+        try { val r = app.sync.ask(text, more); if (r.text != null) { reply = r.shown; kind = "" } else if (spare != null) reply = spare() else { reply = r.error.orEmpty(); failed = true } } finally { thinking = false }
+    }
 
     private fun day(d: String) = when (d) { today() -> "ma"; addDays(today(), 1) -> "holnap, ${huDate(d, true)}"; else -> huDate(d, true) + if (d.take(4) != today().take(4)) " (${d.take(4)})" else "" }
 
@@ -40,9 +50,9 @@ class Assist(private val app: App, /** Háttérben, képernyő nélkül: oldalt 
 
     suspend fun hear(text: String, now: LocalDateTime = LocalDateTime.now()) {
         if (text.isBlank()) return
-        heard = text.trim(); route = null; val old = ask; val a = Assistant.parse(heard, now, old)
+        heard = text.trim(); route = null; val old = ask; val known = app.repo.taught(); if (old == null) heard = known.fix(heard); val a = Assistant.parse(heard, now, old); kind = a.kind; failed = false
         when (a.kind) {
-            in ANSWERS -> { ask = null; sure = false; reply = Answers.of(app, a.kind) }
+            in ANSWERS -> { ask = null; sure = false; val w = known.wish(a.kind); if (w == null) reply = Answers.of(app, a.kind) else model(heard, w == MORE) { Answers.of(app, a.kind) } }
             "meal" -> { ask = null; sure = false; reply = if (far) "Értettem. Az étkezést az értesítésből nyisd meg, ott tudod jóváhagyni." else "Megnyitom, ott jóváhagyhatod."; route = "meal_voice?text=" + java.net.URLEncoder.encode(heard, "UTF-8").replace("+", "%20") }
             "yes" -> if (old != null) yes(now) else reply = "Mit jegyezzek meg?"
             "no" -> no()
@@ -57,7 +67,7 @@ class Assist(private val app: App, /** Háttérben, képernyő nélkül: oldalt 
                 "${if (a.date == "+1") "Holnap" else "Ma"}: ${p.title(app.repo.dao.templates().first())}${run?.let { ", " + num(it.distanceKm) + " kilométer" }.orEmpty()}${if (p.status == "done") ". Már megvan, szép munka" else ""}." } ?: "Erre a napra még nincs terv."); ask = null; route = null }
             "list" -> { ask = null; val l = waiting(); reply = if (l.isEmpty()) "Nincs várakozó emlékeztetőd." else l.take(5).joinToString(" ") { "${it.text}: ${day(it.date).substringBefore(',')}, ${Assistant.spoken(it.at)}." } }
             "run" -> { ask = null; val r = app.repo.dao.runs().first().filter { it.run_type != "WALK" }.maxByOrNull { it.start_time }; reply = if (r == null) "Még nincs rögzített futásod." else "A legutóbbi futásod: ${num(r.distance_m / 1000)} kilométer.${if (far) "" else " Megnyitom."}"; route = r?.let { "run/${it.id}" } }
-            else -> reply = "Ezt nem értettem. Mondd például így: „Holnap délután ötkor emlékeztess, hogy vigyem el az autót.”"
+            else -> if (old == null && (trial || app.settings.value.serverUrl.isNotBlank())) model(heard) else reply = "Ezt nem értettem. Mondd például így: „Holnap délután ötkor emlékeztess, hogy vigyem el az autót.”"
         }
     }
 

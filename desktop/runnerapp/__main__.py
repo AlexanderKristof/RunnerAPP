@@ -46,6 +46,7 @@ def main():
     from PySide6.QtWidgets import QApplication
 
     from . import backup, config
+    from .brain import Brain
     from .db import Database
     from .paths import data_dir
     from .server import ServerThread, create_app
@@ -77,9 +78,9 @@ def main():
     cfg = config.load()
     backup.apply_staged(data_dir())
     db = Database(f"sqlite:///{data_dir() / 'runnerapp.db'}")
-    err, server = "", None
+    err, server, brain = "", None, Brain(db, cfg)
     try:
-        server = ServerThread(create_app(db, cfg["token"], port=cfg["port"]), cfg["host"], cfg["port"])
+        server = ServerThread(create_app(db, cfg["token"], port=cfg["port"], brain=brain), cfg["host"], cfg["port"])
         server.start()
     except OSError as e:
         err = f"A szinkronszerver nem indult el, a(z) {cfg['port']}-es port foglalt vagy tiltott ({e.strerror or e})."
@@ -90,7 +91,7 @@ def main():
     from .ui.common import Web
     from .ui.window import MainWindow, ThemeWatch
     Web.base = f"http://127.0.0.1:{ui.srv.effective_port}/ui/index.html"
-    win = MainWindow(Store(db), cfg, err)
+    win = MainWindow(Store(db), cfg, err, brain)
     win.add_tray()
     single.newConnection.connect(lambda: (single.nextPendingConnection(), win.bring_up()))
     watch = ThemeWatch(win)
@@ -103,7 +104,7 @@ def main():
     win.keep_place()
     watch.terminate()
     watch.wait(1000)
-    for x in (server, ui, win.gate):
+    for x in (server, ui, win.gate, brain):
         if x:
             x.stop()
     lock.unlock()

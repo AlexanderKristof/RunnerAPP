@@ -7,7 +7,7 @@ import time
 from .paths import data_dir
 
 DEFAULTS = {"host": "0.0.0.0", "port": 5000, "token": "", "autostart": False, "theme": "dark", "update_check": True,
-            "scheme": "blue_purple", "look": 1, "keep_days": 30, "backup_dir": "", "backup_done": "", "place": None, "notify": True, "synced": "", "window": None, "told": {}, "gate": False, "gate_port": 5001, "gate_key": "", "gate_parts": [], "open": ["Személyes adatok", "Cél"]}
+            "scheme": "blue_purple", "look": 1, "keep_days": 30, "backup_dir": "", "backup_done": "", "place": None, "notify": True, "synced": "", "window": None, "told": {}, "gate": False, "gate_port": 5001, "gate_key": "", "gate_parts": [], "brain": False, "brain_model": "", "open": ["Személyes adatok", "Cél"]}
 
 
 def config_path():

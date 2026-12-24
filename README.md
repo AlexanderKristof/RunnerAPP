@@ -112,8 +112,9 @@ A **Ma** oldal mikrofonjával (vagy az app megnyitása nélkül, lásd lentebb) 
 Szabad kérdésre („miért fontos a könnyű futás?”, „fáradt vagyok, menjek ma edzeni?”) egy nyelvi modell válaszol, ami **a saját PC-den fut**.
 
 1. PC: Beállítások → Az asszisztens helyi modellje → kapcsold be, majd **Letöltés**. A program megnézi a videokártyát és a memóriát, és ajánl egy modellt (5,2 vagy 7 GB).
-2. Telefon: Coach → **Tanítás**. Mondj egy kérdést (vagy írd be), a telefon visszakérdez: „Jól értettem?” Ha nem, kijavítod. Utána megmutatja a válaszát, te pedig értékeled: **Hasznos**, **Hasznos, de több kellene** vagy **Nem hasznos**.
+2. Telefonon vagy PC-n: Coach → **Tanítás**. Nyomd meg a mikrofont, mondj egy kérdést (vagy írd be), és visszakérdez: „Jól értettem?” Ha nem, kijavítod. Utána megmutatja a válaszát, te pedig értékeled: **Hasznos**, **Hasznos, de több kellene** vagy **Nem hasznos**.
 
+- **Mikrofon a PC-n:** az első „Beszélek” gombnál egyszer letölti a felismerőt (487 MB). Ezen a gépen fut, a hangot nem menti és nem küldi sehová. A Windows alapértelmezett mikrofonját használja; ha a sáv nem mozog beszéd közben, nézd meg a Gépház → Rendszer → Hang → Bemenet részt. Emlékeztetőt felvenni továbbra is csak a telefonon lehet.
 - **Mit tanul?** A pontosan ugyanúgy félreértett mondatot legközelebb magától javítja. A modell minden kérdésnél megkapja a hasonló értékelt válaszaidat mintának. Maga a modell nem változik, ezért a tanítás bármikor törölhető, és modellcsere után is megmarad.
 - **Mit lát?** Összesített adatokat: edzésterv, futások távja, ideje és pulzusa, erősítő edzések, alvás, étrend, testsúly, a Coach tanácsai. GPS-útvonalat, megjegyzést, sérülést, nevet, e-mail-címet és szinkronkulcsot nem kap.
 - **Mit nem tehet?** Nem ment, nem töröl és nem állít be semmit, csak szöveget ad. Az emlékeztetők továbbra is a kétlépéses megerősítéssel készülnek.
@@ -204,7 +205,7 @@ A Coach szabályai nem a kódban vannak: a `shared/coach/rules.json` tartalmazza
 
 - PySide6: LGPLv3. PySide6-Fluent-Widgets: GPLv3, a szerzője a kereskedelmi használatot külön licenchez köti. Ha a Windows-programot másnak is továbbadod, a GPLv3 feltételei vonatkoznak rá.
 - Leaflet (BSD-2), Apache ECharts (Apache-2.0), MapLibre (BSD-2).
-- Hang: [Piper](https://github.com/OHF-Voice/piper1-gpl) „imre” (magyar; a hangfelvételei CC0 licencűek). Lejátszó: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0). Internet nélküli beszédfelismerés: [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC BY 4.0). A „figyelsz” figyelése: a sherpa-onnx zh-en 3M jelszófigyelő modellje. Ezeket a telefon csak kérésre tölti le. Tömörítés: Apache Commons Compress (Apache-2.0).
+- Hang: [Piper](https://github.com/OHF-Voice/piper1-gpl) „imre” (magyar; a hangfelvételei CC0 licencűek). Lejátszó: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0). Internet nélküli beszédfelismerés: [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC BY 4.0). A „figyelsz” figyelése: a sherpa-onnx zh-en 3M jelszófigyelő modellje. Ezeket a telefon csak kérésre tölti le. A PC-s mikrofon ugyanezt a Parakeet felismerőt használja; a felvétel: [python-sounddevice](https://github.com/spatialaudio/python-sounddevice) és PortAudio (MIT). Tömörítés: Apache Commons Compress (Apache-2.0).
 - Helyi modell: [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) és a Google [Gemma 4 E4B](https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf) vagy [12B](https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf) modellje (Apache-2.0). A PC csak kérésre tölti le, ellenőrző összeggel.
 - Térkép: © OpenStreetMap közreműködői (ODbL). Bolti termékek: [Open Food Facts](https://world.openfoodfacts.org) (ODbL). Időjárás: [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
 - segno (BSD-3) a QR-kódhoz.

@@ -17,6 +17,7 @@ import kotlin.coroutines.resume
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -36,14 +37,18 @@ object Ear {
     /** Teszthez: a mikrofon helyett ez válaszol. */ var fake: (suspend ((String) -> Unit) -> Heard)? = null
     @Volatile private var done: (() -> Unit)? = null
 
+    enum class Phase { OFF, START, LISTEN, READ }
+    /** Hol tart: indul a mikrofon, hallgat, vagy már a szöveget írja. */ val phase = MutableStateFlow(Phase.OFF)
+    /** A hangerő 0…1 között, hogy látszódjon, hall-e. */ val level = MutableStateFlow(0f)
+
     /** A beszéd vége: amit eddig hallott, azt értelmezi. */
     fun finish() { done?.invoke() }
 
     /** Egy kimondott gondolat. part: az élő, részleges szöveg (főszálon). */
     suspend fun hear(ctx: Context, local: Boolean, part: (String) -> Unit = {}): Heard {
-        fake?.let { return it(part) }
-        if (!allowed(ctx)) return Heard("", "A mikrofon nincs engedélyezve.")
-        return try { if (local && pack.check(ctx)) own(ctx) else if (system(ctx)) phone(ctx, part) else if (pack.check(ctx)) own(ctx) else Heard("", "Ezen a telefonon nincs beszédfelismerő.", true) } finally { done = null }
+        level.value = 0f; phase.value = Phase.START
+        fake?.let { f -> phase.value = Phase.LISTEN; return try { f(part) } finally { phase.value = Phase.OFF } }
+        return try { if (!allowed(ctx)) Heard("", "A mikrofon nincs engedélyezve.") else if (local && pack.check(ctx)) own(ctx) else if (system(ctx)) phone(ctx, part) else if (pack.check(ctx)) own(ctx) else Heard("", "Ezen a telefonon nincs beszédfelismerő.", true) } finally { done = null; phase.value = Phase.OFF }
     }
 
     private suspend fun phone(ctx: Context, part: (String) -> Unit): Heard = withContext(Dispatchers.Main) {
@@ -51,16 +56,19 @@ object Ear {
         try {
             withTimeoutOrNull(60_000) { suspendCancellableCoroutine { c ->
                 fun end(h: Heard) { if (c.isActive) c.resume(h) }
+                // van telefon, ahol a felismerő szó nélkül nem indul el: ne várjunk rá egy percet
+                val wait = Runnable { if (phase.value == Phase.START) end(Heard("", "A telefon beszédfelismerője nem indult el.", true)) }
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(wait, 6000)
                 fun best(b: Bundle?) = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                 r.setRecognitionListener(object : RecognitionListener {
                     override fun onPartialResults(b: Bundle?) { best(b).takeIf { it.isNotBlank() }?.let { last = it; part(it) } }
                     override fun onResults(b: Bundle?) { val t = best(b).ifBlank { last }; end(if (t.isBlank()) Heard("", QUIET) else Heard(t)) }
                     override fun onError(e: Int) = end(failed(e, last))
-                    override fun onReadyForSpeech(b: Bundle?) = Unit
-                    override fun onBeginningOfSpeech() = Unit
-                    override fun onRmsChanged(v: Float) = Unit
+                    override fun onReadyForSpeech(b: Bundle?) { phase.value = Phase.LISTEN }
+                    override fun onBeginningOfSpeech() { phase.value = Phase.LISTEN }
+                    override fun onRmsChanged(v: Float) { level.value = ((v + 2) / 12).coerceIn(0f, 1f) }
                     override fun onBufferReceived(b: ByteArray?) = Unit
-                    override fun onEndOfSpeech() = Unit
+                    override fun onEndOfSpeech() { phase.value = Phase.READ }
                     override fun onEvent(t: Int, b: Bundle?) = Unit
                 })
                 done = { ctx.mainExecutor.execute { runCatching { r.stopListening() } } }
@@ -95,14 +103,15 @@ object Ear {
         var stop = false; done = { stop = true }
         val all = ArrayList<FloatArray>(); val m = mic() ?: return@withContext Heard("", "A mikrofont most más használja.")
         try {
-            m.startRecording(); val buf = ShortArray(RATE / 10); var floor = 1.0; var spoke = 0; var quiet = 0
+            m.startRecording(); phase.value = Phase.LISTEN; val buf = ShortArray(RATE / 10); var floor = 1.0; var spoke = 0; var quiet = 0
             while (currentCoroutineContext().isActive && !stop && all.size < 450) {
-                val x = read(m, buf) ?: break; all += x; val l = loud(x); floor = minOf(floor * 1.02 + 1e-5, l.coerceAtLeast(1e-4))
+                val x = read(m, buf) ?: break; all += x; val l = loud(x); level.value = (l * 6).toFloat().coerceIn(0f, 1f); floor = minOf(floor * 1.02 + 1e-5, l.coerceAtLeast(1e-4))
                 if (l > maxOf(floor * 3, 0.006)) { spoke++; quiet = 0 } else quiet++
                 if (spoke >= 3 && quiet >= 20 || spoke < 3 && all.size > 80) break
             }
             if (spoke < 3 && !stop) return@withContext Heard("", QUIET)
         } finally { runCatching { m.stop() }; m.release() }
+        phase.value = Phase.READ
         val t = runCatching { decode(ctx, all) }.getOrNull() ?: return@withContext Heard("", "Az internet nélküli felismerő ezen a telefonon nem indult el.")
         if (t.isBlank()) Heard("", QUIET) else Heard(t)
     }

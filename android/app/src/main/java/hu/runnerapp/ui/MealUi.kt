@@ -61,7 +61,7 @@ fun MealVoiceScreen(date: String, slot: String, text: String) {
         wide { Tile {
             Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
                 FilledIconButton({ mic() }, Modifier.size(96.dp), colors = if (on) IconButtonDefaults.filledIconButtonColors(MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.onTertiary) else IconButtonDefaults.filledIconButtonColors()) { Icon(if (on) Icons.Rounded.Stop else Icons.Rounded.Mic, if (on) "Kész, ennyi" else "Mondom", Modifier.size(44.dp)) }
-                Text(if (on) live.ifEmpty { "Hallgatlak…" } else if (raw.isEmpty()) "Koppints, és mondd el, mit ettél." else "Újramondom", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium)
+                if (on) Listening(live) else Text(if (raw.isEmpty()) "Koppints, és mondd el, mit ettél." else "Újramondom", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium)
                 if (!on && raw.isEmpty()) Muted("Például: „Reggelire két tojást és két szelet kenyeret ettem, meg egy kávét tejjel”, vagy „a szokásos reggelim”.")
             }
             error?.let { e ->
@@ -126,6 +126,14 @@ private fun MacroSheet(l: MealLine, close: () -> Unit, ok: (Food) -> Unit) = She
     val x = v.map { it.dbl() ?: -1.0 }; val good = name.isNotBlank() && x.all { it >= 0 } && x[1] + x[2] + x[3] <= 105 && x[0] <= 950
     BigButton("Kész", enabled = good) { ok(f.copy(name = name.trim(), kcal_100g = x[0], protein_100g = x[1], carbs_100g = x[2], fat_100g = x[3])) }
     if (!good) Muted("A fehérje, szénhidrát és zsír együtt legfeljebb 100 gramm lehet.")
+}
+
+/** Mit csinál épp a mikrofon, és hogy tényleg hall-e: a sáv a hangerővel mozog. */
+@Composable
+fun Listening(live: String) {
+    val ph by Ear.phase.collectAsStateWithLifecycle(); val lv by Ear.level.collectAsStateWithLifecycle()
+    if (ph == Ear.Phase.READ) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator({ lv }, Modifier.fillMaxWidth())
+    Text(when { ph == Ear.Phase.READ -> "Leírom, amit mondtál…"; live.isNotEmpty() -> live; ph == Ear.Phase.LISTEN -> "Hallgatlak, beszélj!"; else -> "Bekapcsolom a mikrofont…" }, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium)
 }
 
 /** Egy letölthető beszédcsomag állapota. */

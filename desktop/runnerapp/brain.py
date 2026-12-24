@@ -182,6 +182,17 @@ def cards(db) -> list[dict]:
     return sorted(out, key=lambda c: str(c.get("t", "")), reverse=True)
 
 
+def _plain(s):
+    s = "".join(c for c in unicodedata.normalize("NFD", s.lower()) if not unicodedata.combining(c))
+    return " ".join(re.sub(r"(.)\1+", r"\1", w) if not w.isdigit() else w for w in re.findall(r"[^\W_]+", s))
+
+
+def fix(db, text) -> str:
+    """Amit egyszer már kijavítottál, azt legközelebb magától javítja; csak a teljesen egyező mondatot."""
+    k = _plain(text)
+    return next((c["meant"] for c in cards(db) if c.get("meant") and c.get("heard") != c["meant"] and _plain(str(c.get("heard", ""))) == k), text)
+
+
 def like(a, b) -> float:
     x, y = _stems(a), _stems(b)
     return len(x & y) / max(1, min(len(x), len(y))) if x and y else 0.0

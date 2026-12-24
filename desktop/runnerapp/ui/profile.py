@@ -4,7 +4,7 @@ import datetime as dt
 from PySide6.QtCore import QDate, QEasingCurve, QPropertyAnimation, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QFileDialog, QHBoxLayout, QVBoxLayout, QWidget
-from qfluentwidgets import BodyLabel, CaptionLabel, CardWidget, CheckBox, DateEdit, LineEdit, FluentIcon as I, FlowLayout, PasswordLineEdit, SmoothScrollArea, StrongBodyLabel, SwitchButton, ToolButton, TransparentPushButton
+from qfluentwidgets import BodyLabel, CaptionLabel, CardWidget, CheckBox, DateEdit, FluentIcon as I, FlowLayout, PasswordLineEdit, SmoothScrollArea, StrongBodyLabel, SwitchButton, ToolButton, TransparentPushButton
 
 from .. import autostart, backup, brain, firewall, gate, paths, update, views
 from ..core import conf
@@ -13,6 +13,7 @@ from ..db import uid
 from ..server import addresses
 from ..store import dumps, js, today
 from . import life, theme
+from .ask import AskBox
 from .common import Bar, Fields, Page, background, combo, confirm, dbl, info, line, seconds
 from .life import MODES
 
@@ -394,7 +395,7 @@ class SettingsPage(ScrollPage):
         self.button("Leírás másolása", lambda: (QApplication.clipboard().setText(gate.guide(self.tail.get("url"))), info(self, "Másolva. Illeszd be az asszisztensnek.")), I.CHAT, layout=row)
         self.button("Új kulcs", self.new_key, I.ROTATE, layout=row)
         self.tail, self.asked = {}, False
-        v = self.card("Az asszisztens helyi modellje", "Ezzel a telefonos asszisztens szabad kérdésekre is válaszol. Minden ezen a gépen fut, a kérdés és az adataid nem kerülnek az internetre. Csak akkor válaszol, ha a gép be van kapcsolva és fut a program. 10 perc tétlenség után elengedi a videokártyát.", True)
+        v = self.card("Az asszisztens helyi modellje", "Ezzel a telefonos asszisztens szabad kérdésekre is válaszol, és itt a PC-n is kérdezheted. Minden ezen a gépen fut, a kérdés és az adataid nem kerülnek az internetre. Csak akkor válaszol, ha a gép be van kapcsolva és fut a program. 10 perc tétlenség után elengedi a videokártyát.", True)
         self.brain = SwitchButton(self.host)
         self.brain.setOnText("Válaszolhat a telefonnak")
         self.brain.setOffText("Kikapcsolva")
@@ -409,16 +410,10 @@ class SettingsPage(ScrollPage):
         self.brain_get = self.button("Letöltés", self.get_brain, I.DOWNLOAD, True, layout=row)
         self.brain_stop = self.button("Megszakítás", lambda: setattr(self.win.brain, "quit", True), I.CLOSE, layout=row)
         self.brain_del = self.button("Törlés a gépről", self.del_brain, I.DELETE, layout=row)
-        row = QHBoxLayout()
-        v.addLayout(row)
-        self.brain_q = LineEdit(self.host)
-        self.brain_q.setPlaceholderText("Próbáld ki: Hogy haladok a futással?")
-        self.brain_q.setMaxLength(600)
-        self.brain_q.returnPressed.connect(self.try_brain)
-        row.addWidget(self.brain_q, 1)
-        self.brain_try = self.button("Kérdezek", self.try_brain, I.SEND, layout=row)
-        self.brain_a = self.note(v, "")
-        self.hw, self.brain_error, self.asking = None, "", False
+        self.ear_del = self.button("Beszédfelismerő törlése", self.del_ear, I.DELETE, layout=row)
+        self.box_ask = AskBox(win, self.host)
+        v.addWidget(self.box_ask)
+        self.hw, self.brain_error = None, ""
         self.brain_tick = QTimer(self, interval=1000)
         self.brain_tick.timeout.connect(self.show_brain)
         self.show_brain()
@@ -482,19 +477,9 @@ class SettingsPage(ScrollPage):
             self.win.set_cfg(brain_model="")
             background(self.win.brain.delete, lambda r, e: self.show_brain())
 
-    def try_brain(self):
-        q = self.brain_q.text().strip()
-        if not q or self.asking:
-            return
-
-        def done(r, e):
-            self.asking = False
-            self.brain_a.setText(e or r["answer"] + ("\nEllenőrizd: olyan szám is van benne, amit nem találok az adataidban." if r["doubt"] else ""))
-            self.show_brain()
-        self.asking = True
-        self.brain_a.setText("Gondolkodik…")
-        self.show_brain()
-        background(lambda: self.win.brain.ask(q), done)
+    def del_ear(self):
+        if confirm(self, "Törlöd a beszédfelismerőt a gépről?", "Beírva továbbra is kérdezhetsz, és később újra letöltheted.", "Törlés"):
+            background(self.win.ear.delete, lambda r, e: self.show_brain())
 
     def show_brain(self):
         b, c = self.win.brain, self.win.cfg
@@ -508,11 +493,12 @@ class SettingsPage(ScrollPage):
             hw += f"Ajánlott: {brain.MODELS[self.hw['best']][0]}. " if self.hw["best"] else "Ehhez a géphez ezek a modellek túl nagyok lehetnek. "
         n = len(brain.cards(self.win.st.db))
         s = self.brain_error or (f"Letöltés: {pct}%" if pct is not None else f"Kész: {brain.MODELS[c['brain_model']][0]}." if ready else "A modell még nincs letöltve.")
-        self.brain_note.setText(f"{hw}{s}" + (f" {n} értékelt válaszból tanul." if n else " A telefonon a Coach → Tanítás fülön taníthatod."))
+        self.brain_note.setText(f"{hw}{s}" + (f" {n} értékelt válaszból tanul." if n else " A Coach → Tanítás fülön taníthatod, itt és a telefonon is."))
         self.brain_get.setVisible(pct is None and not (ready and pick == c["brain_model"]))
         self.brain_stop.setVisible(pct is not None)
         self.brain_del.setVisible(pct is None and ready)
-        self.brain_try.setEnabled(ready and c["brain"] and not self.asking)
+        self.ear_del.setVisible(self.win.ear.ready())
+        self.box_ask.show_state()
 
     # --- kapu ---
     def set_gate(self, on):

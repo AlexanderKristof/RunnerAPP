@@ -546,9 +546,11 @@ def test_kapu(win, monkeypatch):
 
 
 def test_helyi_modell_kartya(win):
+    from PySide6.QtWidgets import QApplication, QScrollArea
     win.show_page("settings")
     p = win.pages["settings"]
-    assert "nincs letöltve" in p.brain_note.text() and not p.brain_try.isEnabled() and p.brain_del.isHidden()
+    a = p.box_ask
+    assert "nincs letöltve" in p.brain_note.text() and not a.send.isEnabled() and not a.mic.isEnabled() and p.brain_del.isHidden()
     p.hw = {"gpus": [("NVIDIA GeForce RTX 3080", 10240)], "ram": 32000, "best": "g12b"}
     p.show_brain()
     assert "RTX 3080 (10 GB)" in p.brain_note.text() and "12B" in p.brain_note.text()
@@ -556,17 +558,70 @@ def test_helyi_modell_kartya(win):
     p.show_brain()
     assert "Letöltés: 42%" in p.brain_note.text() and not p.brain_stop.isHidden() and p.brain_get.isHidden()
     win.brain.pct = None
-    win.brain.ready, win.brain.ask = lambda: True, lambda q: {"answer": "Jól haladsz.", "doubt": True}
+    asked = []
+    win.brain.ready, win.brain.ask = lambda: True, lambda q, more=False, prev="": (asked.append((q, more, prev)), {"answer": "Bővebben is jól." if more else f"Jól haladsz {len(asked)}.", "doubt": len(asked) == 1})[1]
     win.cfg.update(brain=True, brain_model="g12b")
     p.brain_pick.setCurrentIndex(1)
     p.show_brain()
-    assert "Kész:" in p.brain_note.text() and p.brain_try.isEnabled()
-    p.brain_q.setText("Hogy haladok?")
-    p.try_brain()
-    pump(win, lambda: "Jól" in p.brain_a.text())
-    assert "Ellenőrizd" in p.brain_a.text()
-    from PySide6.QtWidgets import QApplication, QScrollArea
+    assert "Kész:" in p.brain_note.text()
+    # felismerő nélkül a mikrofon a letöltést ajánlja fel
+    a.talk()
+    assert "le kell tölteni" in a.note.text() and not a.get_row.isHidden()
+    a.q.setText("Hogy haladok?")
+    a.go()
+    pump(win, lambda: "Jól" in a.out.text())
+    assert "Ellenőrizd" in a.out.text() and not a.rate_row.isHidden()
     next(f for f in p.folds if f.title == "Az asszisztens helyi modellje").set_open(True)
     QApplication.processEvents()
-    p.findChild(QScrollArea).ensureWidgetVisible(p.brain_a, 0, 60)
+    p.findChild(QScrollArea).ensureWidgetVisible(a, 0, 60)
     shot(win, "brain")
+
+
+def test_tanitas_mikrofonnal(win):
+    """A telefon Tanítás fülének párja: felmondás, visszakérdezés, javítás, értékelés."""
+    from runnerapp import brain
+    from runnerapp.ear import Deaf
+    asked = []
+    win.brain.ready, win.brain.ask = lambda: True, lambda q, more=False, prev="": (asked.append((q, more, prev)), {"answer": "Bővebben is jól." if more else f"Jól haladsz {len(asked)}.", "doubt": False})[1]
+    win.cfg.update(brain=True, brain_model="g12b")
+    says, hold = ["hogy haladok a fúrással"], [True]
+
+    def hear():
+        win.ear.state, win.ear.level = "listen", 0.1
+        while hold[0]:
+            time.sleep(0.02)
+        win.ear.state = ""
+        if not says[0]:
+            raise Deaf("Nem hallottam semmit.")
+        return says[0]
+    win.ear.ready, win.ear.hear = lambda: True, hear
+    win.show_page("coach")
+    win.pages["coach"].select("teach")
+    a = win.pages["coach"].body.currentWidget().ask
+    a.talk()
+    assert pump(win, lambda: "Hallgatlak" in a.note.text()) and a.mic.text() == "Kész, ennyi" and not a.bar.isHidden()
+    shot(win, "teach_listen")
+    hold[0] = False
+    assert pump(win, lambda: not a.sure_row.isHidden()) and "Jól értettem?" in a.note.text() and a.q.text() == says[0]
+    shot(win, "teach_sure")
+    a.no()
+    assert a.sure_row.isHidden() and not asked
+    a.q.setText("hogy haladok a futással")
+    a.go()
+    assert pump(win, lambda: not a.rate_row.isHidden()) and a.out.text() == "Jól haladsz 1."
+    shot(win, "teach_answer")
+    a.rate("more")
+    assert pump(win, lambda: "Bővebben" in a.out.text()) and asked[-1] == ("hogy haladok a futással", True, "Jól haladsz 1.")
+    a.rate("yes")
+    c = brain.cards(win.st.db)[0]
+    assert (c["heard"], c["meant"], c["rate"], c["ok"], c["answer"]) == ("hogy haladok a fúrással", "hogy haladok a futással", "more", True, "Bővebben is jól.") and a.rate_row.isHidden()
+    # a kijavított félrehallást már tudja; a nem hasznos válasz helyett másikat ad
+    a.talk()
+    assert pump(win, lambda: not a.sure_row.isHidden()) and a.q.text() == "hogy haladok a futással"
+    a.yes()
+    assert pump(win, lambda: not a.rate_row.isHidden())
+    a.rate("no")
+    assert not a.other_row.isHidden() and len(brain.cards(win.st.db)) == 2
+    says[0] = ""
+    a.talk()
+    assert pump(win, lambda: "Nem hallottam" in a.note.text()) and a.sure_row.isHidden()

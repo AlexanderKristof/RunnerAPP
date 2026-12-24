@@ -27,11 +27,12 @@ private enum class Step { START, UNDERSTOOD, FIX, THINK, ANSWER, DONE }
 fun TeachTile() = Tile(title = "Tanítsd az asszisztenst") {
     val app = app(); val repo = app.repo; val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     var step by remember { mutableStateOf(Step.START) }; var on by remember { mutableStateOf(false) }; var live by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }
+    var other by remember { mutableStateOf(false) }; val p by app.settings.flow.collectAsState()
     var heard by remember { mutableStateOf("") }; var meant by remember { mutableStateOf("") }; var answer by remember { mutableStateOf("") }; var kind by remember { mutableStateOf("") }; var card by remember { mutableStateOf<Taught?>(null) }
 
-    fun listen() { on = true; error = ""; live = ""; Wake.hold("teachtab", true); scope.launch { try {
+    fun listen() { on = true; error = ""; other = false; live = ""; Wake.hold("teachtab", true); scope.launch { try {
         Wake.free(); val h = Ear.hear(ctx, app.settings.value.earLocal) { live = it }
-        if (h.text.isNotBlank()) { if (step != Step.FIX || heard.isBlank()) heard = h.text; meant = repo.taught().fix(h.text); step = Step.UNDERSTOOD } else error = h.error.orEmpty()
+        if (h.text.isNotBlank()) { if (step != Step.FIX || heard.isBlank()) heard = h.text; meant = repo.taught().fix(h.text); step = Step.UNDERSTOOD } else { error = h.error.orEmpty(); other = h.local }
     } finally { on = false; Wake.hold("teachtab", false) } } }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) listen() else error = "A mikrofon nincs engedélyezve, de be is írhatod." }
     fun mic() { if (on) Ear.finish() else if (Ear.allowed(ctx) || Ear.fake != null) listen() else ask.launch(Manifest.permission.RECORD_AUDIO) }
@@ -79,9 +80,12 @@ fun TeachTile() = Tile(title = "Tanítsd az asszisztenst") {
         }
     }
     if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.tertiary)
+    // ha a mostani felismerő nem megy, a másik még segíthet
+    if (other && !p.earLocal) LocalEar()
+    if (other && p.earLocal) TextButton({ app.settings.update { it.copy(earLocal = false) }; other = false }) { Text("Vissza a telefon felismerőjére") }
     if (step == Step.START || step == Step.FIX || step == Step.DONE || step == Step.UNDERSTOOD) Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
         FilledIconButton({ if (!on && step == Step.DONE) step = Step.START; mic() }, Modifier.size(72.dp), colors = if (on) IconButtonDefaults.filledIconButtonColors(MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.onTertiary) else IconButtonDefaults.filledIconButtonColors()) { Icon(if (on) Icons.Rounded.Stop else Icons.Rounded.Mic, if (on) "Kész, ennyi" else "Mondom", Modifier.size(34.dp)) }
-        Muted(if (on) live.ifEmpty { "Hallgatlak…" } else if (step == Step.START) "Mondom" else if (step == Step.DONE) "Következő kérdés" else "Újramondom")
+        if (on) Listening(live) else Muted(if (step == Step.START) "Koppints, és beszélj" else if (step == Step.DONE) "Következő kérdés" else "Újramondom")
     }
 }
 

@@ -32,6 +32,9 @@ def selftest(app, win, out: pathlib.Path):
             try:  # Imre hangjának motorja is benne van-e a csomagban
                 import sherpa_onnx
                 sherpa_onnx.GenerationConfig()
+                sherpa_onnx.OfflineRecognizer.from_transducer
+                import sounddevice
+                sounddevice.query_hostapis()
             except Exception as e:
                 state["bad"].append(f"hang: {e}")
             (out / "eredmeny.txt").write_text(f"hibás oldalak: {state['bad']}\nszerver: {win.server_error or 'fut'}\n", "utf-8")
@@ -104,7 +107,7 @@ def main():
     win.keep_place()
     watch.terminate()
     watch.wait(1000)
-    for x in (server, ui, win.gate, brain):
+    for x in (server, ui, win.gate, brain, win.ear):
         if x:
             x.stop()
     lock.unlock()

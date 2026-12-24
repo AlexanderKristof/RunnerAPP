@@ -7,15 +7,17 @@ import sys
 from PySide6.QtCore import QObject, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QFileDialog, QLineEdit, QSystemTrayIcon, QTextEdit
-from qfluentwidgets import (Action, FluentIcon as I, FluentWindow, InfoBar, InfoBarIcon, InfoBarPosition, NavigationItemPosition, PrimaryPushButton, PushButton, SearchLineEdit,
+from qfluentwidgets import (Action, FluentIcon as I, FluentWindow, InfoBar, InfoBarIcon, InfoBarPosition, NavigationItemPosition, PrimaryPushButton, PushButton, SearchLineEdit, CaptionLabel, StrongBodyLabel,
                             SystemThemeListener, SystemTrayMenu, Theme, setCustomStyleSheet, setTheme, setThemeColor)
 
 from .. import backup, config, gate, paths, update, views
 from ..brain import Brain
+from ..ear import Ear
 from ..core.util import num
 from ..store import Store, local_date, monday, today
 from . import life, theme
-from .common import Form, Page, Tabs, WebPage, WebTab, background, combo, confirm, dbl, info, line, settle
+from .ask import AskBox
+from .common import Form, Page, Tab, Tabs, WebPage, WebTab, background, combo, confirm, dbl, info, line, settle
 from .custom import CustomPage
 from .food import FoodPage
 from ..server import addresses
@@ -157,11 +159,26 @@ class SleepPage(WebPage):
         super().refresh(keep)
 
 
+class TeachTab(Tab):
+    def __init__(self, page, win):
+        super().__init__(page)
+        self.box.addWidget(StrongBodyLabel("Tanítsd az asszisztenst", self))
+        n = CaptionLabel("Kérdezz, értékeld a választ, és legközelebb ehhez igazodik. A kiejtésedből is tanul: a kijavított félrehallást megjegyzi. A telefonnal közös a tudása.", self)
+        n.setWordWrap(True)
+        self.box.addWidget(n)
+        self.ask = AskBox(win, self)
+        self.box.addWidget(self.ask)
+        self.box.addStretch(1)
+
+    def refresh(self, keep=False):
+        self.ask.refresh()
+
+
 class CoachPage(Tabs):
     title, icon = "Coach", I.ROBOT
 
     def __init__(self, win):
-        super().__init__(win, "coach", [(k, t, lambda k=k: WebTab(self, "coach", k)) for k, t in views.TABS])
+        super().__init__(win, "coach", [(k, t, lambda k=k: WebTab(self, "coach", k)) for k, t in views.TABS] + [("teach", "Tanítás", lambda: TeachTab(self, win))])
 
 
 class Bus(QObject):
@@ -201,7 +218,7 @@ class MainWindow(FluentWindow):
         self.apply_theme()
         self.moved = QTimer(self, singleShot=True, interval=800)
         self.moved.timeout.connect(self.keep_place)
-        self.brain = brain or Brain(st.db, cfg)
+        self.brain, self.ear = brain or Brain(st.db, cfg), Ear()
         self.gate = gate.Gate(st.db, cfg)
         self.gate.start()
         self.pages = {p.objectName(): p for p in (HomePage(self), RunsPage(self, "runs", RunList), ComparePage(self), TrendsPage(self), TrainingPage(self), FoodPage(self), SleepPage(self), CoachPage(self), ProfilePage(self), CustomPage(self), SettingsPage(self))}

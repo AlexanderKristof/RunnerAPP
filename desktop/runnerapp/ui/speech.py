@@ -120,7 +120,6 @@ def voice() -> bool:
 
 
 def say(text) -> bool:
-    global _turn
     stop()
     my = _turn
     if sys.platform != "win32":

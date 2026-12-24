@@ -71,7 +71,7 @@ class RunScreensTest {
             assertEquals(before.runs.size, s.runs.size); assertEquals(1, s.walks.size); assertEquals(before.est5k(), s.est5k(), 0.0); assertEquals(before.loads().size + 1, s.loads().size)
             assertNull(parse<RunReport>(testApp.repo.dao.report(uid("report", "RUN:seta")).first()!!.findings)!!.next)
         }
-        assertEquals("WALK", hu.runnerapp.health.Health.runType(79)); assertEquals("EASY", hu.runnerapp.health.Health.runType(56)); assertNull(hu.runnerapp.health.Health.runType(8))
+        assertEquals("WALK", hu.runnerapp.health.Health.runType(79)); assertEquals("EASY", hu.runnerapp.health.Health.runType(56)); assertEquals(listOf("TREADMILL", "BIKE", "BIKE", "SWIM", "SWIM"), listOf(57, 8, 9, 74, 73).map { hu.runnerapp.health.Health.runType(it) }); assertNull(hu.runnerapp.health.Health.runType(2))
         open("run/seta"); wait("5,9 km/h"); wait("Számok"); shot("walk")
     }
 

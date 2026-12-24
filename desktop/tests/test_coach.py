@@ -57,7 +57,7 @@ def test_futas(name):
     check(r["findings"], [r["title"], *(x["text"] for x in r["numbers"]), *(x["why"] for x in r["numbers"])])
     main = {f["section"] for f in r["findings"] if f["main"]}
     assert r["title"] and r["numbers"] and main & {"good", "improve", "next"}
-    walk = RUNS[name]["type"] == "WALK"
+    walk = RUNS[name]["type"] in ("WALK", "BIKE", "SWIM") or name == "too_fast"
     assert (r["next"] is None) == walk and {"week", "food"} <= main
     n = r["next"]
     if n and n["type"] != "REST":
@@ -97,7 +97,7 @@ def test_regiszter():
     ids = [r["id"] for r in rules.RULES]
     assert len(ids) == len(set(ids))
     for r in rules.RULES:
-        assert r["severity"] in rules.ORDER and r["text"] and set(r["scope"].split()) <= {"run", "walk", "workout", "daily", "food", "foodweek", "period"}, r["id"]
+        assert r["severity"] in rules.ORDER and r["text"] and set(r["scope"].split()) <= {"run", "walk", "sport", "workout", "daily", "food", "foodweek", "period"}, r["id"]
         assert set(r.get("unless", "").split()) <= set(ids), r["id"]
         for k in re.findall(r"cfg\.(\w+)", json.dumps(r, ensure_ascii=False)):
             assert k in conf.SPEC["values"], (r["id"], k)

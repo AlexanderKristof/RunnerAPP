@@ -72,7 +72,7 @@ data class PeriodMetrics(
 
 /** Performance Coach: a tényeket a RunFacts/DayFacts számolja, a megállapításokat a közös szabálymotor adja, rangsorolva; minden tételnél ott a miért. */
 object Coach {
-    const val VERSION = 4 // ennél régebbi tárolt jelentést az app újraszámol
+    const val VERSION = 5 // ennél régebbi tárolt jelentést az app újraszámol
 
     fun seedOf(date: String) = daysBetween("2020-01-01", date)
 
@@ -94,9 +94,12 @@ object Coach {
     fun runReport(inp: RunReportInput): RunReport = runReport(inp.toObj())
 
     fun runReport(i: Obj): RunReport {
-        val walk = Conf.isWalk(i.s("type")!!)
         val f = RunFacts.facts(i)
-        val r = Rules.split(Rules.run(if (walk) "walk" else "run", f, seedOf(i.s("date")!!)))
+        val type = i.s("type")!!
+        val bare = Conf.sport(type) == "treadmill" && i.o("metrics")!!.d("distance_m")!! < 10 // futópad, aminek még nem tudjuk a sebességét
+        val other = f.o("m")!!.b("odd") || bare || !(Conf.isWalk(type) || Conf.isRun(type)) // kerékpár, úszás vagy autós mérés: a futás tanácsai itt félrevezetnének
+        val walk = other || Conf.isWalk(type)
+        val r = Rules.split(Rules.run(if (other) "sport" else if (walk) "walk" else "run", f, seedOf(i.s("date")!!)))
         val n = f.o("next")!!
         fun pair(a: String, b: String) = n.d("km")?.let { listOf(n.d(a)!!.toInt(), n.d(b)!!.toInt()) }
         val change = if (walk) null else f.o("week")?.o("change")?.let { CoreJson.decodeFromJsonElement(PlanChange.serializer(), toJson(it)) }

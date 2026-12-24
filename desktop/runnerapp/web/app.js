@@ -101,6 +101,7 @@ function mkMap(e, h) {
 function runView(card, c) {
   const wrap = el("div", "run"), e = el("div"), side = el("div"); wrap.append(e, side); card.append(wrap); card.classList.add("wide");
   const p = c.pts, n = p.lat.length, k = C(dark), ll = p.lat.map((a, i) => [a, p.lon[i]]), m = mkMap(e, 0), tools = el("div", "tools"), leg = el("div"), read = el("div", "tools"); let lines = [], mode = "pace", byKm = true, cur = 0, cs = [], quiet = false;
+  if (c.kmh) p.pace = p.pace.map(x => x && 3600 / x); const fp = c.kmh ? x => num(x) : clock, up = c.kmh ? " km/h" : " /km", TP = c.kmh ? "Sebesség" : "Tempó";
   const at = km => { let i = p.d.findIndex(x => x >= km); return i < 0 ? n - 1 : i; };
   const under = [[c.fast, "good", "leggyorsabb km"], [c.slow, "warn", "leglassabb km"]].filter(x => x[0] && c.fast !== c.slow); under.forEach(([km, col]) => L.polyline(ll.slice(at(km - 1), at(km) + 1), {color: k[col], weight: 13, opacity: .8}).addTo(m));
   const group = L.layerGroup().addTo(m); for (let i = 1; i <= Math.floor(p.d[n - 1]); i++) L.marker(ll[at(i)], {interactive: false, icon: L.divIcon({className: "km", html: i})}).addTo(m);
@@ -109,14 +110,14 @@ function runView(card, c) {
     let col, L2; const v = {pace: p.pace, hr: p.hr, cad: p.cad, grade: p.grade}[mode];
     if (mode === "hr") { col = x => ZONES[Math.max(0, [1, 2, 3, 4].filter(i => x >= c.bounds[i]).length)]; L2 = ZONES.map((z, i) => [z, `Z${i + 1}`]); }
     else if (mode === "grade") { const g = ["#1757ac", "#6aabf1", "#9a9a9a", "#f47230", "#b02a2b"]; col = x => g[x < -4 ? 0 : x < -1.5 ? 1 : x <= 1.5 ? 2 : x <= 4 ? 3 : 4]; L2 = g.map((z, i) => [z, ["lejtő >4%", "enyhe lejtő", "sík", "enyhe emelkedő", "emelkedő >4%"][i]]); }
-    else { const s = v.filter(x => x != null).sort((a, b) => a - b), q = [1, 2, 3, 4].map(i => s[Math.floor(s.length * i / 5)]), inv = mode === "pace"; col = x => { const i = q.filter(y => x > y).length; return RAMP[inv ? 4 - i : i]; }; const f = inv ? clock : x => num(x, 0); L2 = [[RAMP[0], inv ? `lassabb: ${f(q[3])}+` : `alacsony: <${f(q[0])}`], [RAMP[4], inv ? `gyorsabb: ${f(q[0])} alatt` : `magas: ${f(q[3])}+`]]; }
+    else { const s = v.filter(x => x != null).sort((a, b) => a - b), q = [1, 2, 3, 4].map(i => s[Math.floor(s.length * i / 5)]), inv = mode === "pace" && !c.kmh; col = x => { const i = q.filter(y => x > y).length; return RAMP[inv ? 4 - i : i]; }; const f = mode === "pace" ? fp : x => num(x, 0); L2 = [[RAMP[0], inv ? `lassabb: ${f(q[3])}+` : `alacsony: <${f(q[0])}`], [RAMP[4], inv ? `gyorsabb: ${f(q[0])} alatt` : `magas: ${f(q[3])}+`]]; }
     group.clearLayers(); let a = 0, last = null; const seg = (i, j, x) => L.polyline(ll.slice(i, j + 1), {color: x, weight: 6}).addTo(group);
     for (let i = 1; i < n; i++) { const gap = p.seg[i] !== p.seg[i - 1], x = v[i] == null ? "#9a9a9a" : col(v[i]); if (last !== null && (x !== last || gap)) { seg(a, i - 1, last); a = gap ? i : i - 1; } last = x; } if (last) seg(a, n - 1, last); dot.bringToFront();
     leg.replaceChildren(legend(L2.concat(under.map(u => [k[u[1]], u[2]])))); [...tools.children].forEach(b => b.classList.toggle("on", b.dataset.m === mode));
   }
-  [["pace", "Tempó"], ["hr", "Pulzus"], ["cad", "Kadencia"], ["grade", "Emelkedés"]].filter(([q]) => p[q].some(x => x != null)).forEach(([q, t]) => { const b = el("button", "", t); b.dataset.m = q; b.onclick = () => { mode = q; paint(); }; tools.append(b); });
+  [["pace", TP], ["hr", "Pulzus"], ["cad", "Kadencia"], ["grade", "Emelkedés"]].filter(([q]) => p[q].some(x => x != null)).forEach(([q, t]) => { const b = el("button", "", t); b.dataset.m = q; b.onclick = () => { mode = q; paint(); }; tools.append(b); });
   e.append(leg, tools); const play = el("button", "", "▶ Visszajátszás"), sl = el("input"); sl.type = "range"; sl.max = n - 1; sl.value = 0; sl.setAttribute("aria-label", "Hely a futásban"); const info = el("span", "muted"); read.append(play, sl, info); e.append(read);
-  function set(i, from) { cur = i; dot.setLatLng(ll[i]); sl.value = i; info.textContent = `${num(p.d[i], 2)} km · ${clock(p.t[i] * 60)}` + (p.pace[i] ? ` · ${clock(p.pace[i])} /km` : "") + (p.hr[i] ? ` · ${num(p.hr[i], 0)} bpm` : "") + (p.cad[i] ? ` · ${num(p.cad[i], 0)} lépés/perc` : "");
+  function set(i, from) { cur = i; dot.setLatLng(ll[i]); sl.value = i; info.textContent = `${num(p.d[i], 2)} km · ${clock(p.t[i] * 60)}` + (p.pace[i] ? ` · ${fp(p.pace[i])}${up}` : "") + (p.hr[i] ? ` · ${num(p.hr[i], 0)} bpm` : "") + (p.cad[i] ? ` · ${num(p.cad[i], 0)} lépés/perc` : "");
     if (from !== "chart") { quiet = true; cs.forEach(q => q.dispatchAction({type: "showTip", seriesIndex: 0, dataIndex: i})); quiet = false; } }
   sl.oninput = () => set(+sl.value); play.onclick = () => { if (timer) { clearInterval(timer); timer = null; play.textContent = "▶ Visszajátszás"; return; } if (cur >= n - 1) set(0); play.textContent = "❚❚ Megállítás"; timer = setInterval(() => { const i = Math.min(n - 1, cur + Math.max(1, Math.round(n / 400))); set(i); if (i === n - 1) play.click(); }, 50); };
   const near = q => { let b = 0, bd = 1e9; ll.forEach((x, i) => { const d = (x[0] - q.lat) ** 2 + ((x[1] - q.lng) * Math.cos(q.lat * Math.PI / 180)) ** 2; if (d < bd) { bd = d; b = i; } }); return b; };
@@ -124,8 +125,8 @@ function runView(card, c) {
   const box = el("div"), sw = el("div", "tools"); [[true, "Táv szerint"], [false, "Idő szerint"]].forEach(([q, t]) => { const b = el("button", "", t); b.onclick = () => { byKm = q; draw(); }; sw.append(b); }); side.append(sw, box);
   function draw() {
     cs.forEach(q => { q.dispose(); charts = charts.filter(z => z !== q); }); cs = []; box.replaceChildren(); [...sw.children].forEach((b, i) => b.classList.toggle("on", (i === 0) === byKm)); const xs = byKm ? p.d : p.t, z = v => xs.map((x, i) => [x, v[i]]);
-    [["Tempó", p.pace.map(x => x && Math.min(x, c.cap)), "blue", "pace", true, " /km"], ["Pulzus", p.hr, "red", "num0", false, " bpm"], ["Kadencia", p.cad, "aqua", "num0", false, " lépés/perc"], ["Magasság", p.alt, "gray", "num0", false, " m"]].filter(q => q[1].some(x => x != null)).forEach(([t, v, col, fmt, invert, unit]) => {
-      box.append(el("h3", "", t)); const q = mkChart(box, {series: [{name: t, data: z(v), color: col, area: t === "Magasság"}], x: "num", xunit: byKm ? "km" : "perc", fmt, invert, unit, height: t === "Tempó" ? 190 : 140}); if (q) { q.group = "run"; cs.push(q); } });
+    [[TP, p.pace.map(x => x && (c.kmh ? x : Math.min(x, c.cap))), "blue", c.kmh ? "num" : "pace", !c.kmh, up], ["Pulzus", p.hr, "red", "num0", false, " bpm"], ["Kadencia", p.cad, "aqua", "num0", false, " lépés/perc"], ["Magasság", p.alt, "gray", "num0", false, " m"]].filter(q => q[1].some(x => x != null)).forEach(([t, v, col, fmt, invert, unit]) => {
+      box.append(el("h3", "", t)); const q = mkChart(box, {series: [{name: t, data: z(v), color: col, area: t === "Magasság"}], x: "num", xunit: byKm ? "km" : "perc", fmt, invert, unit, height: t === TP ? 190 : 140}); if (q) { q.group = "run"; cs.push(q); } });
     echarts.connect("run"); if (area) shade(); cs.forEach(q => q.on("updateAxisPointer", ev => { const i = ev.dataIndex ?? ev.seriesDataIndices?.[0]?.dataIndex; if (!quiet && !timer && i != null && i !== cur) set(i, "chart"); }));
   }
   let hit = null, area = null;

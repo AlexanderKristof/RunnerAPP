@@ -109,7 +109,7 @@ def basics(i, f):
     hist = [r for r in i.get("history") or [] if 0 <= days_between(r["date"], i["date"]) <= v("baseline_days")]
     return {"distance_m": dist, "km": dist / 1000, "duration_s": dur, "moving_s": moving, "pace": moving / dist * 1000, "raw_pace": dur / dist * 1000, "kmh": dist / moving * 3.6, "hr": m.get("avg_hr"), "max_hr": m.get("max_hr"),
             "cadence": m.get("avg_cadence"), "stride": m.get("stride_m") or (dist / (m["avg_cadence"] * moving / 60) if m.get("avg_cadence") else None), "gain": m.get("elevation_gain_m"), "kcal": m.get("kcal"), "eff": dist / moving * 60 / m["avg_hr"] if m.get("avg_hr") else None,
-            "decoupling": m.get("decoupling"), "z2_pace": m.get("z2_pace"), "walk_share": m.get("walk_s", 0) / dur * 100, "walk_s": m.get("walk_s", 0), "has_route": bool(i.get("has_route", True)), "splits": len(full_splits(m)), "hist": len(hist)}
+            "decoupling": m.get("decoupling"), "z2_pace": m.get("z2_pace"), "walk_share": m.get("walk_s", 0) / dur * 100, "walk_s": m.get("walk_s", 0), "top": m.get("top_kmh"), "odd": bool(m.get("odd")), "has_route": bool(i.get("has_route", True)), "splits": len(full_splits(m)), "hist": len(hist)}
 
 
 # --- 1. futástípus felismerése (a terv-összevetés ezt használja, ezért fut előbb) ---
@@ -124,7 +124,7 @@ def run_type(i, f):
     kms = [r["metrics"]["distance_m"] for r in i.get("history") or [] if 0 <= days_between(r["date"], i["date"]) <= v("baseline_days") and not conf.run_type(r["type"])["hard"]]
     long = len(kms) >= v("baseline_min") and m["distance_m"] >= v("long_factor") * mean(kms)
     basis, t = "saved", saved
-    if conf.run_type(saved)["walk"]:
+    if not conf.is_run(saved) or m.get("odd"):
         pass
     elif walk > 80:
         basis, t = "pace", "WALK"
@@ -433,9 +433,23 @@ def missing(i, f):
             "sleep": f["body"]["sleep"] is None, "hr_partial": bool(m.get("avg_hr")) and f["zones"].get("coverage") is not None and f["zones"]["coverage"] < 70, "food": not (i.get("food") or {}).get("kcal_target")}
 
 
+def sport(i, f):
+    """Kerékpár, úszás és a futásnak túl gyors mérés: táv nélkül is értelmes, csak a saját fajtájával mérhető össze."""
+    m, ms = f["m"], [r["metrics"] for r in i.get("history") or []]
+    far, top = max([x["distance_m"] for x in ms], default=None), max([x["top_kmh"] for x in ms if x.get("top_kmh")], default=None)
+    has = m["distance_m"] >= 10
+    return {"name": rules_name(i["type"]), "km": m["km"] if has else None, "kmh": m["kmh"] if has else None, "far": bool(far) and has and m["distance_m"] > far * 1.01, "far_km": far / 1000 if far else None,
+            "belt": conf.sport(i["type"]) == "treadmill" and not has, "top_new": top is not None and m["top"] is not None and m["top"] > top, "top_old": top}
+
+
+def rules_name(code):
+    n = conf.run_type(code)["name"]
+    return n[:1].upper() + n[1:]
+
+
 # új elemző: egy függvény és egy sor ide; a szabályai a rules.json-ba kerülnek
 REGISTRY = [("m", basics), ("type", run_type), ("plan", plan_check), ("zones", zones), ("pacing", pacing), ("fatigue", fatigue), ("stops", stops), ("walks", warmup), ("compare", compare), ("reps", reps), ("hills", hills),
-            ("body", body), ("records", records), ("week", week), ("food", food), ("next", next_run), ("missing", missing)]
+            ("body", body), ("records", records), ("week", week), ("food", food), ("next", next_run), ("missing", missing), ("sport", sport)]
 
 
 def facts(i, only=None):

@@ -49,7 +49,7 @@ private class Axis {
  * Élő futásrögzítés logikája Android-függőség nélkül: pontatlan és ugráló pontok kiszűrése, simítás,
  * automatikus szünet, km-jelzés. A kimenő pontokból az elemző ugyanazt a távot számolja.
  */
-class Tracker(private val autoPause: Boolean = true) {
+class Tracker(private val autoPause: Boolean = true, private val maxSpeed: Double = MAX_SPEED) {
     var state = TrackState()
         private set
     private var startMs: Long? = null // újraindítás utáni visszaállításnál negatív is lehet
@@ -122,7 +122,7 @@ class Tracker(private val autoPause: Boolean = true) {
         val dt = t - prev.t
         if (dt <= 0) return null to null
         val raw = RunAnalysis.haversine(prev.lat, prev.lon, f.lat, f.lon)
-        if (raw / dt > MAX_SPEED) {
+        if (raw / dt > maxSpeed) {
             // Ugrás. Ha tartósan az új helyen vagyunk (pl. alagút után), ott új szegmens kezdődik.
             if (++jumps >= 5) { jumps = 0; newSegment = true }
             return null to null
@@ -168,6 +168,7 @@ class Tracker(private val autoPause: Boolean = true) {
     companion object {
         const val MAX_ACCURACY = 25.0
         const val MAX_SPEED = 9.0 // m/s
+        const val MAX_BIKE_SPEED = 25.0
         const val STILL_MS = 6000L
         const val STILL_MS_SPEED = 0.45
     }

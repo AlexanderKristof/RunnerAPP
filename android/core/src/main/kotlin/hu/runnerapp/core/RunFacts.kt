@@ -106,7 +106,7 @@ object RunFacts {
         return mapOf(
             "distance_m" to dist, "km" to dist / 1000, "duration_s" to dur, "moving_s" to moving, "pace" to moving / dist * 1000, "raw_pace" to dur / dist * 1000, "kmh" to dist / moving * 3.6, "hr" to m.d("avg_hr"), "max_hr" to m.d("max_hr"),
             "cadence" to m.d("avg_cadence"), "stride" to (m.nz("stride_m") ?: m.nz("avg_cadence")?.let { dist / (it * moving / 60) }), "gain" to m.d("elevation_gain_m"), "kcal" to m.d("kcal"), "eff" to hr?.let { dist / moving * 60 / it },
-            "decoupling" to m.d("decoupling"), "z2_pace" to m.d("z2_pace"), "walk_share" to walk / dur * 100, "walk_s" to walk, "has_route" to (i["has_route"] != false), "splits" to fullSplits(m).size, "hist" to f.list("hist").size,
+            "decoupling" to m.d("decoupling"), "z2_pace" to m.d("z2_pace"), "walk_share" to walk / dur * 100, "walk_s" to walk, "top" to m.d("top_kmh"), "odd" to m.b("odd"), "has_route" to (i["has_route"] != false), "splits" to fullSplits(m).size, "hist" to f.list("hist").size,
         )
     }
 
@@ -129,7 +129,7 @@ object RunFacts {
         val long = kms.size >= v("baseline_min") && m.dist() >= v("long_factor") * mean(kms)!!
         val zones = zonesIn(i)
         val (basis, t) = when {
-            Conf.isWalk(saved) -> "saved" to saved
+            !Conf.isRun(saved) || m.b("odd") -> "saved" to saved
             walk > 80 -> "pace" to "WALK"
             reps.isNotEmpty() && !walkRun && (hard == null || hard >= 20) -> "intervals" to "INTERVAL"
             hard != null -> "zones" to when {
@@ -482,9 +482,21 @@ object RunFacts {
     }
 
     // új elemző: egy függvény és egy sor ide; a szabályai a rules.json-ba kerülnek
+    /** Kerékpár, úszás és a futásnak túl gyors mérés: táv nélkül is értelmes, csak a saját fajtájával mérhető össze. */
+    private fun sport(i: Obj, f: Obj): Obj {
+        val m = f.f("m")
+        val ms = i.list("history").map { it.f("metrics") }
+        val far = ms.maxOfOrNull { it.dist() }.nz()
+        val best = ms.mapNotNull { it.nz("top_kmh") }.maxOrNull()
+        val top = m.d("top")
+        val has = m.dist() >= 10
+        return mapOf("name" to Conf.runType(i.type()).s("name")!!.replaceFirstChar { it.uppercase() }, "km" to m.d("km").takeIf { has }, "kmh" to m.d("kmh").takeIf { has }, "far" to (far != null && has && m.dist() > far * 1.01), "far_km" to far?.let { it / 1000 },
+            "belt" to (Conf.sport(i.type()) == "treadmill" && !has), "top_new" to (best != null && top != null && top > best), "top_old" to best)
+    }
+
     private val REGISTRY: List<Pair<String, (Obj, Obj) -> Obj>> = listOf(
         "m" to ::basics, "type" to ::runType, "plan" to ::planCheck, "zones" to ::zones, "pacing" to ::pacing, "fatigue" to ::fatigue, "stops" to ::stops, "walks" to ::warmup, "compare" to ::compare, "reps" to ::reps, "hills" to ::hills,
-        "body" to ::body, "records" to ::records, "week" to ::week, "food" to ::food, "next" to ::nextRun, "missing" to ::missing,
+        "body" to ::body, "records" to ::records, "week" to ::week, "food" to ::food, "next" to ::nextRun, "missing" to ::missing, "sport" to ::sport,
     )
 
     /** Minden tény egy futásról. A `hist` a személyes alapszinthez használt, időben közeli futások listája. */

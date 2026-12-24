@@ -110,6 +110,72 @@ def best_effort(at, d, dist):
     return best
 
 
+def _windows(points, at, d, length):
+    """Csúszó ablakok legalább `length` mp-cel: [(kezdet, vég, átlag, a közepes lépés sebessége)] m/s-ban. Szünet és hosszú kiesés fölött nem lép át."""
+    out, j = [], 0
+    for i in range(len(points)):
+        j = max(j, i)
+        while j + 1 < len(points) and (at[j] - at[i] < length or j - i < 3):
+            j += 1
+        span = at[j] - at[i]
+        if span < length or j - i < 3:
+            break
+        if span > max(30.0, 1.5 * length) or (points[i].get("seg") or 0) != (points[j].get("seg") or 0):
+            continue
+        steps = sorted((d[k] - d[k - 1]) / (at[k] - at[k - 1]) for k in range(i + 1, j + 1) if at[k] > at[k - 1]) if length <= 10 else []
+        mean_v = (d[j] - d[i]) / span
+        out.append((at[i], at[j], mean_v, steps[len(steps) // 2] if steps else mean_v))
+    return out
+
+
+SETTLE_S = 15.0  # mp; a rögzítő szűrője indulás után utoléri a valódi helyet, és ez addig a valósnál gyorsabbnak látszik
+
+
+def top_speed(points, at, d, sport="run"):
+    """(legnagyobb elért sebesség km/h-ban vagy None, gyanúsan gyors-e). Az 5 mp-ig tartott sebesség számít; egy-egy GPS-ugrás nem,
+    a futva nem hihető, tartósan gyors szakasz (kerékpár, autó) pedig az egész mérést gyanússá teszi."""
+    if sport in ("treadmill", "swim"):
+        return None, False
+    lim = conf.v("top_bike_kmh" if sport == "bike" else "top_run_kmh") / 3.6
+    n, step = len(points), [0.0] + [b - a for a, b in zip(d, d[1:])]
+    over = lambda i: at[i] > at[i - 1] and step[i] / (at[i] - at[i - 1]) > lim
+    for i in range(1, n - 1):  # egyetlen kiugró GPS-pont (oda és vissza): az egyenes út számít helyette
+        if over(i) and over(i + 1):
+            a, b = points[i - 1], points[i + 1]
+            x = haversine(a["lat"], a["lon"], b["lat"], b["lon"])
+            if x / (at[i + 1] - at[i - 1]) <= lim:
+                step[i] = step[i + 1] = x / 2
+    d, slow = [0.0], [0.0]
+    for i in range(1, n):
+        d.append(d[-1] + step[i])
+        slow.append(slow[-1] + (0.0 if over(i) else step[i]))  # a hosszabb ablakokat egy ugrás ne húzza fel
+    ws = _windows(points, at, d, 5.0)
+    bad = [(a, b) for a, b, m, s in ws if min(m, s) > lim]
+    odd, t, end = False, 0.0, -1.0
+    for a, b in bad:  # mennyi ideig ment a határ fölött
+        t += b - max(a, end)
+        end = b
+    odd = t >= 20
+    if sport != "bike":
+        for length, key in ((60.0, "top_run_min_kmh"), (600.0, "top_run_long_kmh")):
+            odd = odd or any(m > conf.v(key) / 3.6 for _, _, m, _ in _windows(points, at, slow, length))
+    if odd:
+        return None, True
+    jumps = [((at[i - 1] + at[i]) / 2) for i in range(1, n) if over(i)]
+    starts = [at[i] for i in range(n) if i == 0 or (points[i].get("seg") or 0) != (points[i - 1].get("seg") or 0)]
+    best, k, z = 0.0, 0, 0
+    for a, b, m, s in ws:  # az ugrást érintő ablak nem mérvadó, és indulás vagy szünet után a GPS-simításnak is be kell állnia
+        while z + 1 < len(starts) and starts[z + 1] <= a:
+            z += 1
+        if a - starts[z] < SETTLE_S:
+            continue
+        while k < len(jumps) and jumps[k] < a:
+            k += 1
+        if not (k < len(jumps) and jumps[k] <= b):
+            best = max(best, min(m, s))
+    return (rnd(best * 3.6, 1) if best > 0 else None), False
+
+
 def climb(alts):
     """Összes emelkedés; ellentett magasságokkal az összes lejtés."""
     alts = [a for a in alts if a is not None]
@@ -208,7 +274,7 @@ def hr_coverage(points, at=None):
     return sum(at[i] - at[i - 1] for i in range(1, len(points)) if points[i].get("hr")) / at[-1] if len(points) > 1 and at[-1] > 0 else 0.0
 
 
-def analyze(points, bounds, weight_kg=75.0, steps=None, kcal_factor=1.036):
+def analyze(points, bounds, weight_kg=75.0, steps=None, kcal_factor=1.036, sport="run"):
     """Minden mutató egy futásról. bounds: a hat pulzuszóna-határ."""
     if len(points) < 2:
         return None
@@ -254,6 +320,7 @@ def analyze(points, bounds, weight_kg=75.0, steps=None, kcal_factor=1.036):
     slow = max(full, key=lambda s: (s["duration_s"], -s["km"]), default=None)
     be = {str(int(e)): rnd(best_effort(at, d, e), 1) for e in sorted(x["distance_m"] for x in conf.items("race_distances")) if 0 < e <= d[-1]}
     alts = [p.get("alt") for p in points]
+    top, odd = top_speed(points, at, d, sport)
     return {
         "distance_m": rnd(dist, 1), "duration_s": rnd(dur, 1), "moving_time_s": rnd(moving, 1),
         "avg_pace": rnd(dur / dist * 1000, 1), "avg_hr": rnd(avg_hr, 1), "max_hr": max(hrs) if hrs else None,
@@ -266,7 +333,7 @@ def analyze(points, bounds, weight_kg=75.0, steps=None, kcal_factor=1.036):
         "efficiency": rnd(dist / dur * 60 / avg_hr, 4) if avg_hr else None,  # m/perc szívverésenként
         "walk_s": rnd(walk, 1), "stand_s": rnd(stand, 1), "splits": sp, "best_efforts": be,
         "fastest_km": fast["km"] if fast else None, "slowest_km": slow["km"] if slow else None,
-        "segments": segments(at, d, v),
+        "segments": segments(at, d, v), "top_kmh": top, "odd": odd,
     }
 
 
@@ -289,7 +356,7 @@ def summary_only(run, bounds=None):
             "elevation_gain_m": run.get("elevation_gain_m"), "kcal": run.get("kcal"), "zones_s": None, "decoupling": None, "z2_pace": None,
             "efficiency": rnd(dist / dur * 60 / run["avg_hr"], 4) if run.get("avg_hr") else None, "walk_s": 0.0, "stand_s": 0.0,
             "elevation_loss_m": None, "moving_pace": rnd((run.get("moving_time_s") or dur) / dist * 1000, 1), "intervals": [], "pauses": [],
-            "splits": [], "best_efforts": {}, "fastest_km": None, "slowest_km": None, "segments": []}
+            "splits": [], "best_efforts": {}, "fastest_km": None, "slowest_km": None, "segments": [], "top_kmh": None, "odd": False}
 
 
 def pace_at_hr(avg_pace, avg_hr, hr, resting_hr=None):
@@ -311,13 +378,15 @@ def predict(efforts):
 
 
 def records(runs):
-    """runs: [{id, start_time, metrics}] -> rekordok távonként és a leghosszabb futás."""
+    """runs: [{id, start_time, metrics}] -> rekordok távonként, a leghosszabb futás (longest) és a legnagyobb sebesség (top)."""
     out = {}
     for r in runs:
         m = r["metrics"]
         for k, v in m["best_efforts"].items():
             if k not in out or v < out[k]["value"]:
                 out[k] = {"value": v, "run_id": r["id"], "date": r["start_time"][:10]}
+        if m.get("top_kmh") and ("top" not in out or m["top_kmh"] > out["top"]["value"]):
+            out["top"] = {"value": m["top_kmh"], "run_id": r["id"], "date": r["start_time"][:10]}
         if "longest" not in out or m["distance_m"] > out["longest"]["value"]:
             out["longest"] = {"value": m["distance_m"], "run_id": r["id"], "date": r["start_time"][:10]}
     return out

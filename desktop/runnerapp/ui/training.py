@@ -176,7 +176,7 @@ class PlanTab(Tab):
         tn, rp = sorted(views.templates(self.st).items(), key=lambda x: x[1]), js(d["run_plan"]) or {}
         s = self.st.snapshot()
         zones, clock = profile.pace_zones(s.est_5k()), lambda p: f"{views.pace(p[0])}–{views.pace(p[1])}"
-        kinds = [("REST:", "Pihenő")] + [(f"RUN:{k}", n) for k, n in views.run_types() if not conf.is_walk(k)] + [(f"WORKOUT:{k}", n) for k, n in tn]
+        kinds = [("REST:", "Pihenő")] + [(f"RUN:{k}", n) for k, n in views.run_types() if conf.sport(k) == "run"] + [(f"WORKOUT:{k}", n) for k, n in tn]
         kind = combo(None, kinds, f"RUN:{rp.get('kind')}" if d["type"] == "RUN" else f"WORKOUT:{d['template_id']}" if d["type"] == "WORKOUT" else "REST:")
         km = spin(None, rp.get("distance_km") or 5.0, 1, 60, 1, 0.5, " km")
         pace, hr = line(clock(rp["pace"]) if rp.get("pace") else "", "6:30–6:50"), line("–".join(str(rint(x)) for x in rp.get("hr") or []), "125–145")

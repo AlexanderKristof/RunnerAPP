@@ -95,7 +95,7 @@ class Health(private val ctx: Context, private val repo: Repo, private val recor
     suspend fun completeRuns(): Int = lock.withLock {
         if (!ready()) return 0
         val from = ISO_UTC.format(Instant.now().minus(Duration.ofDays(7)))
-        repo.dao.runs().first().filter { it.source == "HEALTH_CONNECT" && it.start_time >= from && (it.hr_matched == 0 || it.avg_cadence == null) }.count { r ->
+        repo.dao.runs().first().filter { (it.source == "HEALTH_CONNECT" || (it.source == "MANUAL" && it.avg_hr == null)) && it.start_time >= from && (it.hr_matched == 0 || it.avg_cadence == null) }.count { r ->
             val x = body(parseInstant(r.start_time), parseInstant(r.end_time)); val hr = HrMatch.inside(x.hr, r.duration_s); val new = HrMatch.fill(r, hr, x.steps)
             val better = new.avg_hr != r.avg_hr || new.steps != r.steps
             if (better) {
@@ -123,8 +123,10 @@ class Health(private val ctx: Context, private val repo: Repo, private val recor
             val route = (e.exerciseRouteResult as? ExerciseRouteResult.Data)?.exerciseRoute
             val pts = route?.let { points(it, e.startTime, x) }.orEmpty()
             val dist = agg[DistanceRecord.DISTANCE_TOTAL]?.inMeters ?: 0.0
-            if (pts.size < 2 && dist < 200) continue
-            val dur = Duration.between(e.startTime, e.endTime).seconds.toDouble(); val hr = HrMatch.inside(x.hr, dur)
+            val dur = Duration.between(e.startTime, e.endTime).seconds.toDouble()
+            // futópadnál, szobakerékpárnál és úszásnál gyakran nincs táv: ott az idő számít
+            if (pts.size < 2 && dist < 200 && (Conf.sport(type).let { it == "run" || it == "walk" } || dur < 300)) continue
+            val hr = HrMatch.inside(x.hr, dur)
             repo.saveRun(HrMatch.fill(Run(start_time = a, end_time = b, distance_m = dist, duration_s = dur, moving_time_s = dur,
                 kcal = agg[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories?.let { rnd(it) }, run_type = type, source = "HEALTH_CONNECT", source_id = e.metadata.id, hr_matched = 0, note = e.title.orEmpty()), hr, x.steps), pts, hr)
             n++
@@ -202,7 +204,10 @@ class Health(private val ctx: Context, private val repo: Repo, private val recor
 
         /** Az óra edzéstípusából a sajátunk; null, amit nem veszünk át. */
         fun runType(t: Int): String? = when (t) {
-            ExerciseSessionRecord.EXERCISE_TYPE_RUNNING, ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> "EASY"
+            ExerciseSessionRecord.EXERCISE_TYPE_RUNNING -> "EASY"
+            ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> "TREADMILL"
+            ExerciseSessionRecord.EXERCISE_TYPE_BIKING, ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY -> "BIKE"
+            ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL, ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER -> "SWIM"
             ExerciseSessionRecord.EXERCISE_TYPE_WALKING, ExerciseSessionRecord.EXERCISE_TYPE_HIKING -> "WALK"
             else -> null
         }

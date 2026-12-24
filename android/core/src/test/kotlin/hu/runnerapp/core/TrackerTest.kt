@@ -24,6 +24,26 @@ class TrackerTest {
         assertEquals(t.state.distanceM, RunAnalysis.analyze(pts, Profile.hrBounds(198))!!.distanceM, 0.2)
     }
 
+    @Test fun bikeSpeedNeedsBikeLimit() {
+        fun km(t: Tracker) = t.apply { for (s in 0..300) add(fix(s, s * 11.0)) }.state.distanceM
+        assertTrue(km(Tracker()) < 500); assertEquals(3300.0, km(Tracker(maxSpeed = Tracker.MAX_BIKE_SPEED)), 40.0)
+    }
+
+    @Test fun startDoesNotInflateTopSpeed() {
+        val t = Tracker(); val p = mutableListOf<Point>()
+        for (s in 0..200) t.add(fix(s, s * 3.0)).first?.let(p::add)
+        t.pause(); t.resume()
+        for (s in 230..400) t.add(fix(s, s * 3.0)).first?.let(p::add)
+        assertEquals(10.8, RunAnalysis.analyze(p, Profile.hrBounds(198))!!.topKmh!!, 0.15)
+    }
+
+    @Test fun beltDistanceFromSpeed() {
+        val x = listOf(BeltStep(0, 9.0), BeltStep(600_000, 12.0), BeltStep(1_200_000, 0.0), BeltStep(1_500_000, 6.0))
+        val (t, d) = Belt.sum(x, 2_100_000)
+        assertEquals(1800.0, t, 0.0); assertEquals(1500.0 + 2000.0 + 1000.0, d, 0.01)
+        assertEquals(x, Belt.parse(Belt.format(x))); assertTrue(Belt.parse("").isEmpty()); assertEquals(5000.0, Belt.distance(10.0, 1800.0), 0.0)
+    }
+
     @Test fun noisyGpsDoesNotInflateDistance() {
         val r = Random(1)
         val t = Tracker()

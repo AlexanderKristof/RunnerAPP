@@ -69,6 +69,10 @@ def cases():
         yield "analyze", n, dict(points=run.pack([{**p, "hr": p["hr"] if j >= len(ps) * k else None} for j, p in enumerate(ps)]), bounds=B, weight_kg=90)
     yield "analyze", "partial_steps", dict(points=P["easy_ok"], bounds=B, weight_kg=90, steps=185)
     yield "analyze", "partial_cadence", dict(points=run.pack([{**p, "cad": 6.0} for p in run.unpack(P["easy_ok"])]), bounds=B, weight_kg=90, steps=185)
+    jump = [{**p, "lat": p["lat"] + 0.002} if j == 200 else p for j, p in enumerate(ps)]
+    for n, pts, sp in (("top_gps_jump", jump, "run"), ("top_sprint", make(20, lambda m: 400 if int(m * 12) % 60 > 5 else 150, None, step=1), "run"), ("top_car", make(12, lambda m: 80 if 3 < m < 8 else 400, None, step=1), "run"), ("top_bike", make(20, lambda m: 170 if m < 15 else 100, None, cad=None), "bike"),
+                       ("top_bike_as_run", make(20, lambda m: 170, None, cad=None), "run"), ("top_belt", ps, "treadmill")):
+        yield "analyze", n, dict(points=run.pack(pts), bounds=B, weight_kg=90, sport=sp)
     yield "predict", "mixed", dict(efforts={"400": 98, "1000": 285.4, "3000": 930, "5000": 1610.2})
     yield "predict", "only_1k", dict(efforts={"400": 98, "1000": 285.4})
     yield "same_route", "same", dict(a=P["easy_ok"], b=run.pack(make(39.5, lambda m: 412, None)))

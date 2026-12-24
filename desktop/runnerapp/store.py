@@ -47,16 +47,22 @@ def dumps(x) -> str:
     return json.dumps(x, ensure_ascii=False, separators=(",", ":"))
 
 
+def belt_m(kmh: float, seconds: float) -> float:
+    """Futópad: a beállított sebességből és az időből becsült táv méterben."""
+    return round(kmh / 3.6 * seconds, 1)
+
+
 class Snapshot:
     def __init__(self, db: Database):
         self.profile = next(iter(db.rows("profile")), None)
         goals = sorted(db.rows("goals"), key=lambda g: (g["valid_from"] or "", g["updated_at"]))
         self.goal = goals[-1] if goals else None
         every = db.rows("runs", "-start_time")
-        self.runs = [r for r in every if not conf.is_walk(r["run_type"])]  # a séta nem torzíthatja a futások átlagait, rekordjait és a tervet
-        self.walks = [r for r in every if conf.is_walk(r["run_type"])]
-        self.runs_asc = self.runs[::-1]
         self._m = {r["ref_id"]: js(r["metrics"]) for r in db.rows("coach_reports", scope="RUN")}
+        self.runs = [r for r in every if self.counts(r)]  # más mozgás és hibás mérés nem torzíthatja a futások átlagait, rekordjait és a tervet
+        self.walks = [r for r in every if conf.is_walk(r["run_type"])]
+        self.others = [r for r in every if not self.counts(r) and not conf.is_walk(r["run_type"])]  # kerékpár, úszás, táv nélküli futópad, futásnak túl gyors mérés
+        self.runs_asc = self.runs[::-1]
         self.sessions = db.rows("workout_sessions", "-start_time")
         self.sets = {}
         for s in db.rows("workout_sets", "set_no"):
@@ -69,6 +75,10 @@ class Snapshot:
         self.bounds = profile.hr_bounds(self.max_hr, self.resting_hr)
         self.weight = next((d["weight_kg"] for d in reversed(self.daily) if d["weight_kg"]), conf.v("default_weight"))
 
+    def counts(self, r) -> bool:
+        """Futásnak számít-e: kinti futás vagy megadott sebességű futópad, hihető tempóval."""
+        return conf.is_run(r["run_type"]) and not (self._m.get(r["id"]) or {}).get("odd") and (conf.sport(r["run_type"]) == "run" or (r["distance_m"] or 0) >= 10)
+
     def metrics(self, r) -> dict:
         return self._m.get(r["id"]) or run.summary_only({**r, "distance_m": max(1.0, r["distance_m"] or 0), "duration_s": max(1.0, r["duration_s"] or 0)})
 
@@ -77,7 +87,7 @@ class Snapshot:
         return (self._m.get(r["id"]) or {}).get("actual_type") or r["run_type"]
 
     def loads(self):
-        return [{"date": local_date(r["start_time"]), "load": run.load(self.metrics(r), self.actual(r))} for r in self.walks[::-1] + self.runs_asc] + \
+        return [{"date": local_date(r["start_time"]), "load": run.load(self.metrics(r), self.actual(r))} for r in self.others[::-1] + self.walks[::-1] + self.runs_asc] + \
                [{"date": s["date"], "load": len(self.sets[s["id"]]) * conf.v("set_load")} for s in self.sessions if s["id"] in self.sets]
 
     def workout_days(self):
@@ -218,8 +228,9 @@ class Store:
     def build_run_report(self, run_id: str, s: Snapshot | None = None):
         """(futás, mérőszámok, jelentés) a mostani adatokból, mentés nélkül. Hiányzó adatnál is elkészül."""
         r, gone = self.db.get("runs", run_id), False
-        pts, s = self.points(run_id), s or self.snapshot()
-        m = run.analyze(pts, s.bounds, s.weight, r["steps"], conf.run_type(r["run_type"])["kcal"]) if len(pts) >= 2 else None
+        kind = conf.sport(r["run_type"])
+        pts, s = [] if kind == "treadmill" else self.points(run_id), s or self.snapshot()  # futópadon a GPS csak zajt mér
+        m = run.analyze(pts, s.bounds, s.weight, r["steps"], conf.run_type(r["run_type"])["kcal"], kind) if len(pts) >= 2 else None
         if m:
             r = {**r, **{k: m[k] for k in ("distance_m", "duration_s", "moving_time_s")}, **{k: m[k] if m[k] is not None else r[k] for k in ("avg_hr", "max_hr", "avg_cadence", "elevation_gain_m")}, "kcal": r["kcal"] or m["kcal"]}
             if m["avg_hr"] is None and r["source"] in ("APP_GPS", "GPX"):  # itt a pulzus csak a pontokból jöhet: a korábbi töredékes átlag ne maradjon
@@ -230,7 +241,8 @@ class Store:
             m = {**run.summary_only({**r, "distance_m": max(1.0, r["distance_m"] or 0), "duration_s": max(1.0, r["duration_s"] or 0)}), "zones_s": s.metrics(r).get("zones_s") if r["avg_hr"] else None}
         r["avg_cadence"] = run.real_cadence(r["distance_m"] or 0, r["moving_time_s"] or r["duration_s"], r["avg_cadence"])
         m["kcal"] = r["kcal"] or m.get("kcal")  # amit a karkötő mért, az az igazság
-        date, walk, t0 = local_date(r["start_time"]), conf.is_walk(r["run_type"]), parse_time(r["start_time"])
+        date, walk, t0 = local_date(r["start_time"]), not conf.is_run(r["run_type"]) or m.get("odd") or (kind == "treadmill" and m["distance_m"] < 10), parse_time(r["start_time"])
+        past = [] if m.get("odd") else s.walks[::-1] if kind == "walk" else [x for x in s.others[::-1] if x["run_type"] == r["run_type"]] if walk else s.runs_asc
         before = [x for x in s.runs_asc if x["start_time"] < r["start_time"]]
         recs = run.records([{"id": x["id"], "start_time": x["start_time"], "metrics": s.metrics(x)} for x in before])
         days = [{"date": d["date"], "type": d["type"], "run_plan": js(d["run_plan"]), "done": d["status"] == "done"} for d in self.db.rows("plan_days", "date") if date <= d["date"] <= add_days(date, 7)]
@@ -242,8 +254,8 @@ class Store:
             food = {"kcal_target": float(kt), "protein_target": float(g["protein_g"]), "train_bonus": float(max(0, g["kcal_train"] - g["kcal_rest"])) if kt == g["kcal_train"] else 0.0,
                     **next(({"kcal": f["kcal"], "protein": f["protein"]} for f in self.food_days(date) if f["date"] == date), {})}
         rep = coach.run_report({"type": r["run_type"], "date": date, "metrics": m, "bounds": s.bounds, "resting_hr": s.resting_hr, "max_hr": s.max_hr,
-                                "history": [{"id": x["id"], "date": local_date(x["start_time"]), "type": s.actual(x), "metrics": s.metrics(x)} for x in (s.walks[::-1] if walk else before) if x["start_time"] < r["start_time"]],
-                                "records": {} if walk else {k: v["value"] for k, v in recs.items() if k != "longest"}, "unwell": s.unwell(date), "loads": [x for x in s.loads() if x["date"] <= date], "goal": g.get("primary_goal", ""),
+                                "history": [{"id": x["id"], "date": local_date(x["start_time"]), "type": s.actual(x), "metrics": s.metrics(x)} for x in past if x["start_time"] < r["start_time"]],
+                                "records": {} if walk else {k: v["value"] for k, v in recs.items() if k not in ("longest", "top")}, "unwell": s.unwell(date), "loads": [x for x in s.loads() if x["date"] <= date], "goal": g.get("primary_goal", ""),
                                 "plan": next((d["run_plan"] for d in days if d["date"] == date and d["type"] == "RUN" and d["run_plan"]), None) if not walk and main["id"] == run_id else None,
                                 "plan_days": [d for d in days if d["date"] > date], "walks": [] if walk else self._walks_near(s, r), "food": food, "weight_kg": s.weight, "daily": [d for d in s.daily if d["date"] <= date],
                                 "zones": profile.pace_zones(s.est_5k()) if s.runs or (s.profile or {}).get("last_run") else None, "has_route": len(pts) > 1 or bool(gone), "start_min": t0.hour * 60 + t0.minute})
@@ -343,6 +355,27 @@ class Store:
         self.process_run(rid)
         return rid
 
+    def add_run(self, kind: str, start: dt.datetime, minutes: float, km: float | None = None, kmh: float | None = None, hr: float | None = None, note="") -> str:
+        """Kézzel felvitt mozgás; futópadnál a távot a szalag sebességéből számolja."""
+        a, b, dur = iso(start), iso(start + dt.timedelta(minutes=minutes)), minutes * 60.0
+        if any(r["start_time"] < b and r["end_time"] > a for r in self.db.rows("runs")):
+            raise ValueError("Erre az időre már van felvett mozgás.")
+        dist = km * 1000 if km else belt_m(kmh, dur) if kmh else 0.0
+        rid = str(uuid.uuid4())
+        self.db.put("runs", {"id": rid, "start_time": a, "end_time": b, "distance_m": dist, "duration_s": dur, "moving_time_s": dur, "avg_hr": hr, "kcal": self._kcal(kind, dist), "run_type": kind, "source": "MANUAL", "hr_matched": 0, "note": note})
+        self.process_run(rid)
+        return rid
+
+    def set_belt(self, run_id: str, kmh: float) -> None:
+        """A futópad beállított sebességéből a megtett táv."""
+        r = self.db.get("runs", run_id)
+        dist = belt_m(kmh, r["duration_s"])
+        self.db.put("runs", {"id": run_id, "distance_m": dist, "moving_time_s": r["duration_s"], **({} if r["source"] == "HEALTH_CONNECT" and r["kcal"] else {"kcal": self._kcal(r["run_type"], dist)})})
+        self.process_run(run_id)
+
+    def _kcal(self, kind, dist):
+        return round(conf.run_type(kind)["kcal"] * self.snapshot().weight * dist / 1000) or None
+
     def export_gpx(self, run_id: str) -> str:
         r = self.db.get("runs", run_id)
         return gpx.export(r["start_time"], self.points(run_id), f"Futás {local_date(r['start_time'])}")
@@ -364,7 +397,7 @@ class Store:
     def past_weather(self) -> list[dict]:
         """A korábbi futások időjárása és hőérzete, időrendben."""
         by = {x["run_id"]: x for x in self.db.rows("run_info")}
-        return [{"date": local_date(r["start_time"]), "temp": x["temp_c"], "feels": x["feels_c"], "feel": x["feel"]} for r in self.db.rows("runs", "start_time") if not conf.is_walk(r["run_type"]) and (x := by.get(r["id"])) and x["temp_c"] is not None]
+        return [{"date": local_date(r["start_time"]), "temp": x["temp_c"], "feels": x["feels_c"], "feel": x["feel"]} for r in self.db.rows("runs", "start_time") if conf.sport(r["run_type"]) == "run" and (x := by.get(r["id"])) and x["temp_c"] is not None]
 
     def outfit(self, now: dict, plan_line: str | None = None) -> dict:
         return life.outfit({"now": now, "past": self.past_weather(), "today": today(), "name": None, "plan": plan_line, "day": now.get("day")})
@@ -374,13 +407,13 @@ class Store:
         by = {x["run_id"]: x["shoe_id"] for x in self.db.rows("run_info") if x["shoe_id"]}
         rs, out = self.db.rows("runs", "start_time"), []
         for x in self.db.rows("shoes", "name"):
-            mine = [{"date": local_date(r["start_time"]), "distance_m": r["distance_m"], "duration_s": r["duration_s"], "walk": conf.is_walk(r["run_type"])} for r in rs if by.get(r["id"]) == x["id"]]
+            mine = [{"date": local_date(r["start_time"]), "distance_m": r["distance_m"], "duration_s": r["duration_s"], "walk": conf.is_walk(r["run_type"])} for r in rs if by.get(r["id"]) == x["id"] and conf.sport(r["run_type"]) not in ("bike", "swim")]
             out.append({**x, "stats": life.shoe({"name": x["name"], "start_km": x["start_km"], "runs": mine}), "last": mine[-1]["date"] if mine else ""})
         return sorted(out, key=lambda x: (-(x["retired"] or 0), x["last"]), reverse=True)
 
     def same_route(self, r: dict, limit=60) -> list[dict]:
         pts = self.points(r["id"])
-        near = [x for x in self.db.rows("runs", "-start_time") if x["id"] != r["id"] and conf.is_walk(x["run_type"]) == conf.is_walk(r["run_type"]) and abs(x["distance_m"] - r["distance_m"]) <= 0.1 * max(x["distance_m"], r["distance_m"])]
+        near = [x for x in self.db.rows("runs", "-start_time") if x["id"] != r["id"] and conf.sport(x["run_type"]) == conf.sport(r["run_type"]) and abs(x["distance_m"] - r["distance_m"]) <= 0.1 * max(x["distance_m"], r["distance_m"])]
         return [x for x in near[:limit] if run.same_route(pts, self.points(x["id"]))] if len(pts) > 1 else []
 
     # --- terv ---
@@ -458,7 +491,7 @@ class Store:
         s = self.snapshot()
         if not s.goal:
             return []
-        moves = [local_date(r["start_time"]) for r in s.runs + s.walks] + [x["date"] for x in s.sessions if x["id"] in s.sets]
+        moves = [local_date(r["start_time"]) for r in s.runs + s.walks + s.others] + [x["date"] for x in s.sessions if x["id"] in s.sets]
         return life.questions({"today": today(), "freq": self.setting("s:plan_freq", "month"), "answered": [r["key"][2:] for r in self.db.rows("settings") if (r["key"] or "").startswith("q:")], "last": max(moves, default=None), "breaks": self.breaks(),
                                "plan": [{"date": d["date"], "type": d["type"], "done": d["status"] in ("done", "missed")} for d in self.db.rows("plan_days", "date") if add_days(today(), -7) <= d["date"] <= add_days(today(), 14)], "since": min(moves + [g["valid_from"] for g in self.db.rows("goals") if g["valid_from"]], default=None)})
 
@@ -645,7 +678,7 @@ class Store:
             t = nutrition.total(by.get(x["code"], []))
             x.update(kcal=t["kcal"], protein=t["protein"], n=len(by.get(x["code"], [])))
         g = s.goal or {}
-        burn = sum(r["kcal"] or 0 for r in s.runs + s.walks if local_date(r["start_time"]) == date)
+        burn = sum(r["kcal"] or 0 for r in s.runs + s.walks + s.others if local_date(r["start_time"]) == date)
         return coach.food_report({"date": date, "slots": ss, "totals": nutrition.total([i for v in by.values() for i in v]), "kcal_target": self.kcal_target(date, g) if g else None, "protein_target": g.get("protein_g"), "burn": burn or None, "goal": g.get("primary_goal", "")})
 
     def food_week(self, date: str) -> list[dict]:

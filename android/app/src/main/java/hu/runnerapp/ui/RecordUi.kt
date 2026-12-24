@@ -77,7 +77,9 @@ fun RecordScreen() {
     val live by app.recorder.flow.collectAsStateWithLifecycle()
     val act = LocalActivity.current
     DisposableEffect(Unit) { act?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); onDispose { act?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }
-    if (live.state == RecState.IDLE) StartPane() else LivePane(live) { id -> nav.popBackStack(); if (id != null) nav.navigate("run/$id") }
+    val prefs by app.settings.flow.collectAsStateWithLifecycle()
+    if (prefs.belt.isNotEmpty()) BeltPane(prefs) { id -> nav.popBackStack(); if (id != null) nav.navigate("run/$id") }
+    else if (live.state == RecState.IDLE) StartPane() else LivePane(live) { id -> nav.popBackStack(); if (id != null) nav.navigate("run/$id") }
 }
 
 @Composable
@@ -88,10 +90,11 @@ private fun StartPane() {
     val plan = day.firstOrNull()?.takeIf { it.type == "RUN" && it.status != "done" }?.let { parse<RunPlan>(it.run_plan) }
     var loc by remember { mutableStateOf(ctx.has(Manifest.permission.ACCESS_FINE_LOCATION)) }
     var battery by remember { mutableStateOf(ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)) }
-    var ask by remember { mutableStateOf(false) }
-    val gps = gpsAccuracy(loc)
+    var ask by remember { mutableStateOf(false) }; val nav = LocalNav.current
+    var kind by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }; val sport = if (kind.isEmpty()) "run" else Conf.sport(kind); val out = sport != "treadmill" && sport != "swim"
+    val gps = gpsAccuracy(loc && out)
     val exempt = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { battery = ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName) }
-    fun go() { if (app.recorder.interrupted) RunService.resume(ctx) else RunService.start(ctx) }
+    fun go() { if (app.recorder.interrupted) RunService.resume(ctx) else RunService.start(ctx, kind) }
     val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         loc = r[Manifest.permission.ACCESS_FINE_LOCATION] == true || ctx.has(Manifest.permission.ACCESS_FINE_LOCATION)
         if (loc) go() else snack("Pontos helyadat nélkül nem tudjuk rögzíteni a futást.")
@@ -100,7 +103,21 @@ private fun StartPane() {
         val need = listOfNotNull(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null).filter { !ctx.has(it) }
         if (need.isEmpty() || (loc && need == listOf(Manifest.permission.POST_NOTIFICATIONS) && ask)) go() else { ask = true; perms.launch(need.toTypedArray()) }
     }
-    Screen("Új futás vagy séta", bottom = { Box(Modifier.navigationBarsPadding().padding(16.dp, 8.dp)) { BigButton(if (app.recorder.interrupted) "Folytatás" else "Start", icon = Icons.Rounded.PlayArrow) { tryStart() } } }) {
+    Screen("Új mozgás", bottom = { Box(Modifier.navigationBarsPadding().padding(16.dp, 8.dp)) { BigButton(if (sport == "swim") "Úszás felvitele" else if (app.recorder.interrupted && out) "Folytatás" else "Start", icon = if (sport == "swim") Icons.Rounded.Edit else Icons.Rounded.PlayArrow, enabled = sport != "treadmill" || (p.beltKmh.dbl() ?: 0.0) in 1.0..30.0) {
+        if (sport == "swim") { nav.popBackStack(); nav.navigate("manual_run?type=$kind") }
+        else if (sport == "treadmill") app.settings.update { it.copy(belt = Belt.format(listOf(BeltStep(System.currentTimeMillis(), it.beltKmh.dbl()!!)))) }
+        else tryStart()
+    } } }) {
+        item { ChipFlow(listOf("" to "Futás kint", "TREADMILL" to "Futópad", "WALK" to "Séta", "BIKE" to "Kerékpár", "SWIM" to "Úszás"), { kind == it }) { kind = it } }
+        if (sport == "treadmill") { item {
+            Tile(title = "Futópad") {
+                Text("Mekkora km/órára állítod a futópadot?")
+                NumField(p.beltKmh, "Sebesség", Modifier.fillMaxWidth(), "km/h", true) { v -> app.settings.update { it.copy(beltKmh = v) } }
+                Muted("Beltérben nincs GPS, ezért a sebességből és az időből számolom ki, nagyjából mennyit futottál. Futás közben átállíthatod. A pulzust az óra adja hozzá, ha ott is elindítod.")
+                TextButton({ nav.popBackStack(); nav.navigate("manual_run?type=TREADMILL") }) { Text("Már lefutottam, utólag viszem fel") }
+            }
+        }; return@Screen }
+        if (sport == "swim") { item { Tile(title = "Úszás") { Text("A medencében a telefon nem tud mérni. Az órán elindított úszás magától átjön, vagy a gombbal felviheted az időt és a távot."); } }; return@Screen }
         item { RouteMap(Modifier.fillMaxWidth().height(260.dp).clip(MaterialTheme.shapes.medium), emptyList(), cursor = gps, follow = true) }
         item {
             val a = gps?.alt
@@ -111,16 +128,16 @@ private fun StartPane() {
             }
         }
         if (app.recorder.interrupted) item { Tile(color = MaterialTheme.colorScheme.tertiaryContainer) { Text("Van egy megszakadt rögzítésed. Folytathatod onnan, ahol abbamaradt."); TextButton({ scope.launch { app.recorder.discard(); snack("Elvetve.") } }) { Text("Elvetés") } } }
-        if (plan != null) item {
+        if (plan != null && sport == "run") item {
             Tile(title = "Mai terv: ${typeHu(plan.kind)}") {
                 Text(plan.summary()); if (plan.note.isNotEmpty()) Muted(plan.note)
                 if (p.paceFast != plan.pace[0] || p.paceSlow != plan.pace[1]) TextButton({ app.settings.update { it.copy(paceFast = plan.pace[0], paceSlow = plan.pace[1]) } }) { Text("Szóljon, ha kilépek a tervezett tempóból") }
             }
         }
         item {
-            Tile(title = "Tempófigyelmeztetés") {
-                SwitchRow("Hangos jelzés", if (p.paceFast > 0) "${pace(p.paceFast.toDouble())}–${pace(p.paceSlow.toDouble())} /km között" else "Kikapcsolva", p.paceFast > 0) { on -> app.settings.update { if (on) it.copy(paceFast = plan?.pace?.get(0) ?: 360, paceSlow = plan?.pace?.get(1) ?: 420) else it.copy(paceFast = 0, paceSlow = 0) } }
-                if (p.paceFast > 0) RangeSlider(p.paceFast.toFloat()..p.paceSlow.toFloat(), { r -> app.settings.update { it.copy(paceFast = (r.start / 5).toInt() * 5, paceSlow = maxOf((r.endInclusive / 5).toInt() * 5, (r.start / 5).toInt() * 5 + 5)) } }, valueRange = 180f..600f)
+            Tile(title = if (sport == "run") "Tempófigyelmeztetés" else "Rögzítés") {
+                if (sport == "run") SwitchRow("Hangos jelzés", if (p.paceFast > 0) "${pace(p.paceFast.toDouble())}–${pace(p.paceSlow.toDouble())} /km között" else "Kikapcsolva", p.paceFast > 0) { on -> app.settings.update { if (on) it.copy(paceFast = plan?.pace?.get(0) ?: 360, paceSlow = plan?.pace?.get(1) ?: 420) else it.copy(paceFast = 0, paceSlow = 0) } }
+                if (sport == "run" && p.paceFast > 0) RangeSlider(p.paceFast.toFloat()..p.paceSlow.toFloat(), { r -> app.settings.update { it.copy(paceFast = (r.start / 5).toInt() * 5, paceSlow = maxOf((r.endInclusive / 5).toInt() * 5, (r.start / 5).toInt() * 5 + 5)) } }, valueRange = 180f..600f)
                 SwitchRow("Hangbemondás", "Minden kilométernél", p.voice) { v -> app.settings.update { it.copy(voice = v) } }
                 SwitchRow("Automatikus szünet", null, p.autoPause) { v -> app.settings.update { it.copy(autoPause = v) } }
             }
@@ -157,8 +174,9 @@ fun LivePane(live: Live, onDone: (String?) -> Unit) {
     }
     val numbers: @Composable ColumnScope.() -> Unit = {
         big(String.format(java.util.Locale.ROOT, "%.2f", t.distanceM / 1000).replace('.', ','), "km", Modifier.fillMaxWidth(), if (low) 52 else 76)
-        Row { big(clock(t.activeS), "idő", Modifier.weight(1f), if (low) 32 else 40); big(t.currentPace?.let { pace(it) } ?: "–", "tempó most", Modifier.weight(1f), if (low) 32 else 40) }
-        Row { big(t.avgPace?.let { pace(it) } ?: "–", "átlagtempó", Modifier.weight(1f), if (low) 24 else 30); big(t.kmPace?.let { pace(it) } ?: "–", "${t.km + 1}. km tempója", Modifier.weight(1f), if (low) 24 else 30) }
+        val bike = Conf.sport(live.type.ifEmpty { "EASY" }) == "bike"; val f = { x: Double? -> x?.let { if (bike) num(3600 / it) else pace(it) } ?: "–" }
+        Row { big(clock(t.activeS), "idő", Modifier.weight(1f), if (low) 32 else 40); big(f(t.currentPace), if (bike) "km/h most" else "tempó most", Modifier.weight(1f), if (low) 32 else 40) }
+        Row { big(f(t.avgPace), if (bike) "átlag km/h" else "átlagtempó", Modifier.weight(1f), if (low) 24 else 30); big(f(t.kmPace), if (bike) "${t.km + 1}. km, km/h" else "${t.km + 1}. km tempója", Modifier.weight(1f), if (low) 24 else 30) }
     }
     val buttons: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
@@ -178,7 +196,7 @@ fun LivePane(live: Live, onDone: (String?) -> Unit) {
         map(Modifier.fillMaxWidth().weight(1f))
         Column(Modifier.padding(16.dp, 12.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(gap)) { numbers(); buttons() }
     }
-    if (save) SaveSheet(live, { save = false }) { type, note, feel -> scope.launch { val id = app.recorder.finish(type, note); if (id != null && feel != null) app.repo.editRunInfo(id) { it.copy(feel = feel) }; onDone(id); if (id != null) app.scope.launch { WeatherApi.attach(app.repo, id) }; if (id != null) hu.runnerapp.health.HrWorker.schedule(app) } }
+    if (save) SaveSheet(live, { save = false }) { type, note, feel -> scope.launch { val id = app.recorder.finish(type, note); if (id != null && feel != null) app.repo.editRunInfo(id) { it.copy(feel = feel) }; onDone(id); if (id != null && Conf.sport(type) != "treadmill") app.scope.launch { WeatherApi.attach(app.repo, id) }; if (id != null) hu.runnerapp.health.HrWorker.schedule(app) } }
 }
 
 @Composable
@@ -187,7 +205,7 @@ private fun SaveSheet(live: Live, onDismiss: () -> Unit, onSave: (String, String
     val day by remember { app.repo.dao.planDays(today(), today()) }.collectAsStateWithLifecycle(emptyList())
     var type by remember { mutableStateOf<String?>(null) }
     // a gyaloglás határánál lassabb átlagnál a séta a valószínűbb
-    val t = type ?: Conf.items("run_types").firstOrNull { it.b("walk") }?.s("code")?.takeIf { (live.track.avgPace ?: 0.0) > 3600 / Conf.v("walk_kmh") } ?: day.firstOrNull()?.let { parse<RunPlan>(it.run_plan)?.kind }?.takeIf { it in runTypes() } ?: "EASY"
+    val t = type ?: live.type.ifEmpty { null } ?: Conf.items("run_types").firstOrNull { it.b("walk") }?.s("code")?.takeIf { (live.track.avgPace ?: 0.0) > 3600 / Conf.v("walk_kmh") } ?: day.firstOrNull()?.let { parse<RunPlan>(it.run_plan)?.kind }?.takeIf { it in runTypes() } ?: "EASY"
     var feel by remember { mutableStateOf<Int?>(null) }; var note by remember { mutableStateOf("") }; var drop by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }
     Sheet(onDismiss) {
         Text("Mentés", style = MaterialTheme.typography.titleLarge)
@@ -200,6 +218,52 @@ private fun SaveSheet(live: Live, onDismiss: () -> Unit, onSave: (String, String
         Row { TextButton({ scope.launch { app.recorder.resume() }; onDismiss() }) { Text("Folytatom") }; Spacer(Modifier.weight(1f)); TextButton({ drop = true }) { Text("Elvetés", color = MaterialTheme.colorScheme.error) } }
     }
     if (drop) Confirm("Elveted a rögzítést?", "A rögzített útvonal végleg elvész.", "Elvetés", { drop = false }) { scope.launch { app.recorder.discard() } }
+}
+
+/** Futópad: óra és a szalag sebességéből számolt táv; a sebesség menet közben állítható. Az app bezárása után is folytatódik. */
+@Composable
+private fun BeltPane(p: Prefs, onDone: (String?) -> Unit) {
+    val app = app(); val scope = rememberCoroutineScope(); val snack = LocalSnack.current
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }; var drop by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(p.belt) { while (true) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(500) } }
+    val steps = remember(p.belt) { Belt.parse(p.belt) }; val (t, d) = Belt.sum(steps, now); val paused = steps.lastOrNull()?.kmh == 0.0
+    val kmh = steps.lastOrNull { it.kmh > 0 }?.kmh ?: 10.0
+    fun set(v: Double) = app.settings.update { it.copy(belt = Belt.format(Belt.parse(it.belt) + BeltStep(System.currentTimeMillis(), v)), beltKmh = if (v > 0) num(v) else it.beltKmh) }
+    androidx.activity.compose.BackHandler { onDone(null) }
+    Screen("Futópad", bottom = {
+        Column(Modifier.navigationBarsPadding().padding(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BigButton(if (paused) "Folytatás" else "Szünet", icon = if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, tonal = true) { set(if (paused) kmh else 0.0) }
+            BigButton("Befejezés és mentés", icon = Icons.Rounded.Check, enabled = !busy && t >= 10) {
+                busy = true
+                scope.launch {
+                    val end = System.currentTimeMillis(); val (s, m) = Belt.sum(steps, end); val iso = { x: Long -> ISO_UTC.format(java.time.Instant.ofEpochMilli(x)) }
+                    val id = app.repo.saveRun(Run(start_time = iso(steps.first().atMs), end_time = iso(end), distance_m = rnd(m, 1), duration_s = rnd(s, 1), moving_time_s = rnd(s, 1), kcal = app.repo.beltKcal("TREADMILL", m), run_type = "TREADMILL", source = "MANUAL"), emptyList())
+                    app.settings.update { it.copy(belt = "") }
+                    hu.runnerapp.health.HrWorker.schedule(app)
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { onDone(id) }
+                }
+            }
+        }
+    }) {
+        item {
+            Tile {
+                Text(clock(t), Modifier.fillMaxWidth(), fontSize = 64.sp, lineHeight = 70.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
+                StatGrid(listOf("${num(d / 1000, 2)} km" to "számolt táv", (if (t > 0) "${num(d / t * 3.6)} km/h" else "–") to "átlag"), 2)
+            }
+        }
+        item {
+            Tile(title = if (paused) "Szünet" else "A szalag sebessége") {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    FilledTonalIconButton({ set(maxOf(1.0, kmh - 0.5)) }, Modifier.size(64.dp), enabled = !paused) { Icon(Icons.Rounded.Remove, "Lassabb fél km/h-val") }
+                    Text("${num(kmh)} km/h", style = MaterialTheme.typography.headlineMedium)
+                    FilledTonalIconButton({ set(minOf(30.0, kmh + 0.5)) }, Modifier.size(64.dp), enabled = !paused) { Icon(Icons.Rounded.Add, "Gyorsabb fél km/h-val") }
+                }
+                Muted("Amikor a gépen átállítod, itt is állítsd át, így pontosabb lesz a táv.")
+            }
+        }
+        item { TextButton({ drop = true }) { Text("Elvetés", color = MaterialTheme.colorScheme.error) } }
+    }
+    if (drop) Confirm("Elveted a mérést?", "A futópados idő és táv elvész.", "Elvetés", { drop = false }) { app.settings.update { it.copy(belt = "") }; snack("Elvetve."); onDone(null) }
 }
 
 /** Csak 1 mp nyomva tartás után állít le. */

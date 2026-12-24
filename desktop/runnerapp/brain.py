@@ -21,7 +21,8 @@ import urllib.error
 import urllib.request
 import zipfile
 
-from . import gate
+from . import gate, views
+from .core import conf
 from .core.util import add_days, num
 from .paths import data_dir
 from .store import js, today
@@ -148,10 +149,10 @@ def context(st) -> str:
     line = lambda d: f"{d['date']}: {d['title']}" + (f" ({d['detail']})" if d["detail"] else "") + (" – kész" if d["status"] == "done" else "")
     o += ["Edzésterv:"] + [line(d) for d in tr["plan"] if add_days(t, -3) <= d["date"] <= add_days(t, 7)]
     runs = gate._runs(st, add_days(t, -42))
-    o += ["Utóbbi futások és séták:"] + [", ".join(x for x in (f"{r['date']} {r['type']}", f"{num(r['distance_km'], 2)} km", r["duration"], f"tempó {r['pace_per_km']}/km" if r["pace_per_km"] else "", f"átlagpulzus {r['avg_hr']}" if r["avg_hr"] else "", f"lépésszám {r['avg_cadence']}/perc" if r["avg_cadence"] else "") if x) for r in runs[:10]]
-    walk = lambda r: r["type"] == "Séta"
+    o += ["Utóbbi futások és séták:"] + [", ".join(x for x in (f"{r['date']} {r['type']}", f"{num(r['distance_km'], 2)} km", r["duration"], f"tempó {r['pace_per_km']}/km" if r["pace_per_km"] else "", f"átlagpulzus {r['avg_hr']}" if r["avg_hr"] else "", f"legnagyobb sebesség {num(r['max_speed_kmh'])} km/h" if r["max_speed_kmh"] else "", f"lépésszám {r['avg_cadence']}/perc" if r["avg_cadence"] else "") if x) for r in runs[:10]]
+    real = {views.type_name(x["code"]) for x in conf.items("run_types") if conf.is_run(x["code"])}
     for name, a, b in (("Az utolsó 7 nap", 6, 0), ("Az előző 7 nap", 13, 7)):
-        w = [r for r in runs if not walk(r) and add_days(t, -a) <= r["date"] <= add_days(t, -b)]
+        w = [r for r in runs if r["type"] in real and add_days(t, -a) <= r["date"] <= add_days(t, -b)]
         o.append(f"{name}: {len(w)} futás, {num(sum(r['distance_km'] for r in w), 1)} km")
     o += ["Elvégzett erősítő edzések:"] + [f"{w['date']}: {w['workout']} ({', '.join(e['name'] for e in w['exercises'])})" for w in tr["workouts"][-5:]]
     o += ["Alvás és nyugalmi pulzus:"] + [", ".join(x for x in (d["date"], f"{d['sleep_min'] // 60} óra {d['sleep_min'] % 60} perc alvás" if d["sleep_min"] else "", f"alváspont {d['sleep_score']}" if d["sleep_score"] else "", f"nyugalmi pulzus {d['resting_hr']}" if d["resting_hr"] else "", f"{d['steps']} lépés" if d["steps"] else "") if x) for d in gate._sleep(st, add_days(t, -6))]

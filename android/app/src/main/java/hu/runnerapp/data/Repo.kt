@@ -62,9 +62,14 @@ class Snapshot(
     val profile: ProfileRow?, val goal: Goal?, all: List<Run>, val metrics: Map<String, RunMetrics>, val sessions: List<WorkoutSession>, val sets: List<WorkoutSet>,
     val exercises: Map<String, Exercise>, val daily: List<Daily>,
 ) {
-    /** A séta nem torzíthatja a futások átlagait, rekordjait és a tervet, ezért külön lista. */
-    val runs = all.filter { !Conf.isWalk(it.run_type) }
+    /** Más mozgás és hibás mérés nem torzíthatja a futások átlagait, rekordjait és a tervet, ezért külön listák. */
+    val runs = all.filter { counts(it) }
     val walks = all.filter { Conf.isWalk(it.run_type) }
+    /** Kerékpár, úszás, táv nélküli futópad és a futásnak túl gyors mérés. */
+    val others = all.filter { !counts(it) && !Conf.isWalk(it.run_type) }
+
+    /** Futásnak számít-e: kinti futás vagy megadott sebességű futópad, hihető tempóval. */
+    fun counts(r: Run) = Conf.isRun(r.run_type) && metrics[r.id]?.odd != true && (Conf.sport(r.run_type) == "run" || r.distance_m >= 10)
     val maxHr get() = profile?.max_hr ?: profile?.takeIf { it.birth_year > 0 }?.let { Profile.estMaxHr(LocalDate.now().year - it.birth_year) } ?: Conf.n("default_max_hr")
     val bounds get() = Profile.hrBounds(maxHr, profile?.resting_hr)
     val weight get() = daily.lastOrNull { (it.weight_kg ?: 0.0) > 0 }?.weight_kg ?: Conf.v("default_weight")
@@ -77,7 +82,7 @@ class Snapshot(
     /** Futások időrendben. */
     val runsAsc = runs.sortedBy { it.start_time }
 
-    fun loads(): List<LoadDay> = (walks + runsAsc).map { LoadDay(localDate(it.start_time), RunAnalysis.load(metricsOf(it).zonesS, metricsOf(it).durationS, actual(it))) } +
+    fun loads(): List<LoadDay> = (others + walks + runsAsc).map { LoadDay(localDate(it.start_time), RunAnalysis.load(metricsOf(it).zonesS, metricsOf(it).durationS, actual(it))) } +
         sessions.mapNotNull { s -> setsBySession[s.id]?.size?.let { LoadDay(s.date, it * Conf.v("set_load")) } }
 
     fun workoutDays(): List<WorkoutDay> = sessions.mapNotNull { s -> setsBySession[s.id]?.let { ss -> WorkoutDay(s.date, ss.size, ss.sumOf { (it.reps ?: 0) * (it.weight_kg ?: 0.0) }) } }
@@ -190,8 +195,9 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
     /** Futás, mérőszámok és jelentés a mostani adatokból, mentés nélkül. Hiányzó adatnál is elkészül. */
     suspend fun buildReport(runId: String, s: Snapshot, hr: List<hu.runnerapp.health.Sample> = emptyList()): Analysis? = withContext(Dispatchers.Default) {
         val old = dao.run(runId).first() ?: return@withContext null
-        val pts = points(runId)
-        var m = RunAnalysis.analyze(pts, s.bounds, s.weight, old.steps, Conf.runType(old.run_type).d("kcal")!!)
+        val kind = Conf.sport(old.run_type)
+        val pts = if (kind == "treadmill") emptyList() else points(runId) // futópadon a GPS csak zajt mér
+        var m = RunAnalysis.analyze(pts, s.bounds, s.weight, old.steps, Conf.runType(old.run_type).d("kcal")!!, kind)
         val run = (if (m == null) old else old.copy(
             distance_m = m.distanceM, duration_s = m.durationS, moving_time_s = m.movingTimeS, avg_hr = m.avgHr ?: old.avg_hr, max_hr = m.maxHr ?: old.max_hr,
             avg_cadence = m.avgCadence ?: old.avg_cadence, elevation_gain_m = m.elevationGainM ?: old.elevation_gain_m, kcal = old.kcal ?: m.kcal)
@@ -203,9 +209,9 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
         if (m == null) m = kept ?: summary(old).copy(zonesS = if (old.avg_hr == null) null else hu.runnerapp.health.HrMatch.zones(hr, s.bounds) ?: s.metrics[runId]?.zonesS)
         m = m.copy(kcal = run.kcal ?: m.kcal) // amit az óra mért, az az igazság
         val date = localDate(run.start_time)
-        val walk = Conf.isWalk(run.run_type)
+        val walk = !Conf.isRun(run.run_type) || m.odd || (kind == "treadmill" && m.distanceM < 10)
         val before = s.runsAsc.filter { it.start_time < run.start_time }
-        val past = if (walk) s.walks.filter { it.start_time < run.start_time }.sortedBy { it.start_time } else before
+        val past = if (m.odd) emptyList() else if (walk) (if (kind == "walk") s.walks else s.others.filter { it.run_type == run.run_type }).filter { it.start_time < run.start_time }.sortedBy { it.start_time } else before
         val days = dao.planDays(date, addDays(date, 7)).first()
         val main = s.runs.filter { localDate(it.start_time) == date }.maxByOrNull { it.distance_m }?.id ?: runId
         val g = s.goal
@@ -217,7 +223,7 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
         val loads = s.loads().filter { it.date <= date }
         val rep = Coach.runReport(RunReportInput(
             run.run_type, date, m, s.bounds, s.profile?.resting_hr, s.maxHr, past.map { x -> PastRun(x.id, localDate(x.start_time), s.actual(x), s.metricsOf(x).copy(segments = emptyList(), pauses = emptyList(), intervals = emptyList())) },
-            if (walk) emptyMap() else RunAnalysis.records(before.map { Triple(it.id, it.start_time, s.metricsOf(it)) }).filterKeys { it != "longest" }.mapValues { it.value.value },
+            if (walk) emptyMap() else RunAnalysis.records(before.map { Triple(it.id, it.start_time, s.metricsOf(it)) }).filterKeys { it != "longest" && it != "top" }.mapValues { it.value.value },
             s.unwell(date), if (s.runs.any { it.id == runId } || walk) loads else loads + LoadDay(date, RunAnalysis.load(m.zonesS, m.durationS, run.run_type)), g?.primary_goal.orEmpty(),
             days.firstOrNull { it.date == date && it.type == "RUN" }?.takeIf { !walk && main == runId }?.core()?.runPlan, days.filter { it.date > date }.map { PlannedDay(it.date, it.type, it.core().runPlan, it.status == "done") },
             if (walk) emptyList() else s.walksNear(run), food, s.weight, s.dailyData().filter { it.date <= date }, if (s.runs.isNotEmpty() || !s.profile?.last_run.isNullOrBlank()) Profile.paceZones(s.est5k()) else null, pts.size > 1 || kept != null,
@@ -274,11 +280,24 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
 
     suspend fun saveRun(run: Run, points: List<Point>, hr: List<hu.runnerapp.health.Sample> = emptyList()): String {
         if (points.size >= 2) save(run, RunPoint(uid("points", run.id), run.id, RunAnalysis.pack(points))) else save(run)
-        lastShoe()?.takeIf { dao.runInfo(uid("run_info", run.id)).first() == null }?.let { id -> editRunInfo(run.id) { it.copy(shoe_id = id) } }
+        val kind = Conf.sport(run.run_type)
+        if (kind != "bike" && kind != "swim") lastShoe()?.takeIf { dao.runInfo(uid("run_info", run.id)).first() == null }?.let { id -> editRunInfo(run.id) { it.copy(shoe_id = id) } }
         processRun(run.id, hr)
-        if (!Conf.isWalk(run.run_type)) markPlanDone(localDate(run.start_time), "RUN")
+        if (Conf.isRun(run.run_type) && (kind == "treadmill" || snapshot().runs.any { it.id == run.id })) markPlanDone(localDate(run.start_time), "RUN")
         return run.id
     }
+
+    suspend fun beltKcal(type: String, distanceM: Double) = rnd(Conf.runType(type).d("kcal")!! * snapshot().weight * distanceM / 1000).takeIf { it > 0 }
+
+    /** A futópad beállított sebességéből a megtett táv. */
+    suspend fun setBelt(runId: String, kmh: Double) {
+        val r = dao.run(runId).first() ?: return
+        val d = Belt.distance(kmh, r.duration_s)
+        save(r.copy(distance_m = d, moving_time_s = r.duration_s, kcal = r.kcal.takeIf { r.source == "HEALTH_CONNECT" } ?: beltKcal(r.run_type, d)))
+        processRun(runId)
+    }
+
+    suspend fun setType(runId: String, type: String) { dao.run(runId).first()?.let { save(it.copy(run_type = type)); processRun(runId) } }
 
     suspend fun runView(id: String): RunView? = freshReport(id)?.let { RunView(it.run, it.points, it.metrics, it.report) }
 
@@ -455,7 +474,7 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
         fun slot(code: String, name: String, main: Boolean) = Nutrition.total(by[code].orEmpty()).let { SlotTotal(code, name, main, it.kcal, it.protein, by[code].orEmpty().size) }
         val slots = known.map { slot(it.s("code")!!, it.s("name")!!, it.b("main")) } + (by.keys - known.map { it.s("code")!! }.toSet()).map { slot(it, "egyéb", false) }
         val g = s.goal
-        val burn = (s.runs + s.walks).filter { localDate(it.start_time) == date }.sumOf { it.kcal ?: 0.0 }
+        val burn = (s.runs + s.walks + s.others).filter { localDate(it.start_time) == date }.sumOf { it.kcal ?: 0.0 }
         return Coach.foodReport(FoodInput(date, slots, Nutrition.total(by.values.flatten()), g?.let { kcalTarget(it, dao.planDays(date, date).first().firstOrNull()).toDouble() }, g?.protein_g?.toDouble(), g?.primary_goal.orEmpty(), burn.takeIf { it > 0 }))
     }
 

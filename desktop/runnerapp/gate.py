@@ -55,8 +55,8 @@ def _runs(st, since):
         splits.setdefault(x["run_id"], []).append({"km": x["km"], "distance_m": _r(x["distance_m"]), "duration_s": _r(x["duration_s"]), "avg_hr": _r(x["avg_hr"])})
     return [{"date": local_date(r["start_time"]), "start": f"{parse_time(r['start_time']):%H:%M}", "type": views.type_name(r["run_type"]), "distance_km": _r((r["distance_m"] or 0) / 1000, 2), "duration": clock(r["duration_s"] or 0),
              "pace_per_km": pace(r["duration_s"] / r["distance_m"] * 1000) if r["distance_m"] and r["duration_s"] else None, "avg_hr": _r(r["avg_hr"]), "max_hr": _r(r["max_hr"]), "avg_cadence": _r(r["avg_cadence"]),
-             "elevation_gain_m": _r(r["elevation_gain_m"]), "kcal": _r(r["kcal"]), "splits": splits.get(r["id"], [])}
-            for r in sorted(s.runs + s.walks, key=lambda r: r["start_time"], reverse=True) if local_date(r["start_time"]) >= since]
+             "elevation_gain_m": _r(r["elevation_gain_m"]), "max_speed_kmh": s.metrics(r).get("top_kmh"), "kcal": _r(r["kcal"]), "splits": splits.get(r["id"], [])}
+            for r in sorted(s.runs + s.walks + s.others, key=lambda r: r["start_time"], reverse=True) if local_date(r["start_time"]) >= since]
 
 
 def _training(st, since):

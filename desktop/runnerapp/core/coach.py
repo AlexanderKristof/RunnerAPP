@@ -4,7 +4,7 @@ from . import conf, dayfacts, rules, runfacts
 from .runfacts import acwr  # noqa: F401
 from .util import days_between, rnd
 
-VERSION = 4  # ennél régebbi tárolt jelentést az app újraszámol
+VERSION = 5  # ennél régebbi tárolt jelentést az app újraszámol
 
 
 def seed_of(date):
@@ -17,7 +17,10 @@ def run_report(i):
     weight_kg, daily [{date, resting_hr, sleep_min, bloat_1_5, weight_kg}], zones (tempózónák), has_route, start_min, temp_c"""
     walk = conf.is_walk(i["type"])
     f = runfacts.facts(i)
-    title, numbers, fs = rules.split(rules.run("walk" if walk else "run", f, seed_of(i["date"])))
+    bare = conf.sport(i["type"]) == "treadmill" and i["metrics"]["distance_m"] < 10  # futópad, aminek még nem tudjuk a sebességét
+    other = f["m"]["odd"] or bare or not (walk or conf.is_run(i["type"]))  # kerékpár, úszás vagy autós mérés: a futás tanácsai itt félrevezetnének
+    walk = walk or other
+    title, numbers, fs = rules.split(rules.run("sport" if other else "walk" if walk else "run", f, seed_of(i["date"])))
     n, ch = f["next"], None if walk else f["week"]["change"]
     return {"v": VERSION, "title": title, "numbers": numbers, "findings": fs, "actual": f["type"]["actual"], "change": ch,
             "next": None if walk else {"type": n["type"], "distance_km": n["km"], "pace": [n["pace_lo"], n["pace_hi"]] if n["km"] else None, "hr": [n["hr_lo"], n["hr_hi"]] if n["km"] else None}}

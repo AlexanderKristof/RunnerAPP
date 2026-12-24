@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.navArgument
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -95,7 +96,7 @@ private fun Main(start: String, goto: MutableState<String?>) {
                 composable("compare/{id}?other={other}") { CompareScreen(it.arg("id"), it.arg("other")) }
                 composable("trends") { TrendsScreen() }
                 composable("heatmap") { HeatmapScreen() }
-                composable("manual_run") { ManualRunScreen() }
+                composable("manual_run?type={type}", listOf(navArgument("type") { defaultValue = "EASY" })) { ManualRunScreen(it.arguments?.getString("type") ?: "EASY") }
                 composable("meal_voice?date={date}&slot={slot}&text={text}") { MealVoiceScreen(it.arg("date"), it.arg("slot"), it.arg("text")) }
                 composable("foods") { FoodsScreen() }
                 composable("food_edit/{id}") { FoodEditScreen(it.arg("id")) }

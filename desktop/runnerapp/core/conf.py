@@ -71,3 +71,14 @@ def run_type(code):
 
 def is_walk(code):
     return bool(run_type(code)["walk"])
+
+
+def sport(code):
+    """run, treadmill, walk, bike vagy swim"""
+    t = run_type(code)
+    return "walk" if t["walk"] else t.get("sport") or "run"
+
+
+def is_run(code):
+    """Kinti futás vagy futópad: csak ez számít a futások átlagaiba, rekordjaiba és a tervbe."""
+    return sport(code) in ("run", "treadmill")

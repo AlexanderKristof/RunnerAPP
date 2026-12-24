@@ -39,7 +39,7 @@ private fun SideButton(text: String, onClick: () -> Unit) = OutlinedButton(onCli
 // --- összegzés ---
 /** Hány egymást követő héten volt mozgás; a még üres mostani hét nem szakítja meg. */
 fun streak(s: Snapshot): Int {
-    val ws = ((s.runs + s.walks).map { localDate(it.start_time) } + s.sessions.filter { it.id in s.setsBySession }.map { it.date }).map { monday(it) }.toSet()
+    val ws = ((s.runs + s.walks + s.others).map { localDate(it.start_time) } + s.sessions.filter { it.id in s.setsBySession }.map { it.date }).map { monday(it) }.toSet()
     var w = if (monday() in ws) monday() else addDays(monday(), -7); var n = 0
     while (w in ws) { n++; w = addDays(w, -7) }
     return n
@@ -60,12 +60,12 @@ fun SummaryTile(s: Snapshot, days: Int, onDays: (Int) -> Unit) {
     }) {
         fun of(xs: List<Run>, from: String) = xs.filter { localDate(it.start_time) in from..addDays(from, n - 1) }
         fun km(xs: List<Run>) = xs.sumOf { it.distance_m } / 1000
-        val runs = of(s.runs, a); val walks = of(s.walks, a); val ses = s.sessions.filter { it.id in s.setsBySession && it.date in a..t }
-        val moved = (runs + walks).sumOf { it.duration_s } + ses.sumOf { x -> x.end_time?.let { Duration.between(parseInstant(x.start_time), parseInstant(it)).seconds.toDouble().coerceIn(0.0, 4 * 3600.0) } ?: 0.0 } // nyitva felejtett edzés ne torzítson
+        val runs = of(s.runs, a); val walks = of(s.walks, a); val others = of(s.others, a); val ses = s.sessions.filter { it.id in s.setsBySession && it.date in a..t }
+        val moved = (runs + walks + others).sumOf { it.duration_s } + ses.sumOf { x -> x.end_time?.let { Duration.between(parseInstant(x.start_time), parseInstant(it)).seconds.toDouble().coerceIn(0.0, 4 * 3600.0) } ?: 0.0 } // nyitva felejtett edzés ne torzítson
         fun weight(from: String) = s.daily.filter { it.date in from..addDays(from, n - 1) }.mapNotNull { x -> x.weight_kg?.takeIf { it > 0 } }.takeIf { it.isNotEmpty() }?.average()
-        val kg = weight(a); val kg0 = weight(b); val kcal = (runs + walks).sumOf { it.kcal ?: 0.0 }
-        val active = ((runs + walks).map { localDate(it.start_time) } + ses.map { it.date }).toSet().size
-        StatGrid(listOfNotNull("${num(km(runs))} km" to "${runs.size} futás", "${num(km(walks))} km" to "${walks.size} séta", "${ses.size}" to "edzés", clock(moved) to "mozgás", "$active" to "aktív nap", if (kcal > 0) num(kcal, 0) to "elégetett kcal" else null,
+        val kg = weight(a); val kg0 = weight(b); val kcal = (runs + walks + others).sumOf { it.kcal ?: 0.0 }
+        val active = ((runs + walks + others).map { localDate(it.start_time) } + ses.map { it.date }).toSet().size
+        StatGrid(listOfNotNull("${num(km(runs))} km" to "${runs.size} futás", "${num(km(walks))} km" to "${walks.size} séta", *others.filter { !Conf.isRun(it.run_type) || it.sport == "treadmill" }.groupBy { it.run_type }.map { (k, v) -> val n = typeHu(k).lowercase(); if (km(v) >= 0.05) "${num(km(v))} km" to "${v.size} $n" else "${v.size}" to n }.toTypedArray(), "${ses.size}" to "edzés", clock(moved) to "mozgás", "$active" to "aktív nap", if (kcal > 0) num(kcal, 0) to "elégetett kcal" else null,
             food.takeIf { it.isNotEmpty() }?.let { f -> num(f.map { it.kcal }.average(), 0) to "átlag kcal" }, food.takeIf { it.isNotEmpty() }?.let { f -> "${num(f.map { it.protein }.average(), 0)} g" to "átlag fehérje" },
             kg?.let { "${num(it)} kg" to "átlagsúly" }, if (kg != null && kg0 != null) "${signed(kg - kg0)} kg" to "súlyváltozás" else null))
         if (runs.isNotEmpty()) {
@@ -242,7 +242,7 @@ fun RecordsTile(s: Snapshot) {
     val runs = remember(s) { RunAnalysis.records(s.runsAsc.map { Triple(it.id, localDate(it.start_time), s.metricsOf(it)) }) }; val lift = remember(s) { lifts(repo, s) }
     if (runs.isEmpty() && lift.isEmpty()) return
     Tile(title = "Egyéni rekordjaid") {
-        (distances("record").map { it.first to it.second } + ("longest" to "Leghosszabb")).forEach { (k, l) -> runs[k]?.let { r -> ListRow(l, huDate(r.date), { Icon(Icons.Rounded.EmojiEvents, null, tint = LocalData.current.warn) }, { Text(if (k == "longest") "${num(r.value / 1000, 2)} km" else clock(r.value), style = MaterialTheme.typography.titleMedium) }) { nav.navigate("run/${r.runId}") } } }
+        (distances("record").map { it.first to it.second } + ("longest" to "Leghosszabb") + ("top" to "Legnagyobb sebesség")).forEach { (k, l) -> runs[k]?.let { r -> ListRow(l, huDate(r.date), { Icon(Icons.Rounded.EmojiEvents, null, tint = LocalData.current.warn) }, { Text(if (k == "longest") "${num(r.value / 1000, 2)} km" else if (k == "top") "${num(r.value)} km/h" else clock(r.value), style = MaterialTheme.typography.titleMedium) }) { nav.navigate("run/${r.runId}") } } }
         lift.forEach { (_, e, b) -> ListRow(e.name, huDate(b.first), { Icon(Icons.Rounded.FitnessCenter, null, tint = MaterialTheme.colorScheme.secondary) }, { Text("${b.second} ${b.third}", style = MaterialTheme.typography.titleMedium) }) { nav.navigate("exercise/${e.id}") } }
     }
 }
@@ -337,14 +337,15 @@ val FEEL = listOf(1 to "Melegem volt", 0 to "Jó volt", -1 to "Fáztam")
 fun RunExtraTile(r: Run) {
     val repo = repo(); val scope = rememberCoroutineScope(); val x by remember(r.id) { repo.dao.runInfo(uid("run_info", r.id)) }.collectAsStateWithLifecycle(null)
     val shoes = rememberShoes().filter { it.shoe.retired == 0 || it.shoe.id == x?.shoe_id }; var add by remember { mutableStateOf(false) }
-    Tile(title = "Milyen volt a ruhád?") {
+    val belt = r.sport == "treadmill"
+    Tile(title = if (belt) "Cipő" else "Milyen volt a ruhád?") {
         val w = listOfNotNull(x?.temp_c?.let { "${num(it, 0)} °C" to "hőmérséklet" }, x?.feels_c?.let { "${num(it, 0)} °C" to "hőérzet" }, x?.wind_kmh?.let { "${num(it, 0)} km/h" to "szél" })
-        if (w.isNotEmpty()) StatGrid(w)
-        ChipFlow(FEEL, { x?.feel == it }) { v -> scope.launch { repo.editRunInfo(r.id) { it.copy(feel = v) } } }
-        Muted("Ebből tanulja meg az öltözési tanács, mi való neked.")
+        if (!belt && w.isNotEmpty()) StatGrid(w)
+        if (!belt) ChipFlow(FEEL, { x?.feel == it }) { v -> scope.launch { repo.editRunInfo(r.id) { it.copy(feel = v) } } }
+        if (!belt) Muted("Ebből tanulja meg az öltözési tanács, mi való neked.")
         if (shoes.isEmpty()) TextButton({ add = true }) { Icon(Icons.Rounded.Add, null); Text(" Melyik cipőben futottál?") }
         else {
-            Text("Cipő", style = MaterialTheme.typography.titleSmall)
+            if (!belt) Text("Cipő", style = MaterialTheme.typography.titleSmall)
             ChipFlow(shoes.map { it.shoe.id to it.shoe.name }, { x?.shoe_id == it }) { v -> scope.launch { repo.editRunInfo(r.id) { it.copy(shoe_id = v.takeIf { _ -> it.shoe_id != v }) } } }
             shoes.firstOrNull { it.shoe.id == x?.shoe_id }?.stats?.lines?.forEach { Text(it) }
         }

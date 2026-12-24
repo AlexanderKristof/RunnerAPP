@@ -100,6 +100,10 @@
   "default_5k_s": {"group": "model", "label": "5 km-es idő, ha még nincs futás", "unit": "mp", "value": 1950, "min": 900, "max": 3600},
   "stand_kmh": {"group": "model", "label": "Állásnak számít ez alatt", "unit": "km/h", "value": 1.8, "min": 0.5, "max": 3},
   "walk_kmh": {"group": "model", "label": "Sétának számít ez alatt", "unit": "km/h", "value": 6.666666666666667, "min": 4, "max": 8.5},
+  "top_run_kmh": {"group": "model", "label": "Futva ennél nagyobb pillanatnyi sebesség nem hihető", "unit": "km/h", "value": 32, "min": 20, "max": 45},
+  "top_run_min_kmh": {"group": "model", "label": "Futva egy teljes percen át ennél gyorsabb nem hihető", "unit": "km/h", "value": 24, "min": 15, "max": 30},
+  "top_run_long_kmh": {"group": "model", "label": "Futva 10 percen át ennél gyorsabb nem hihető", "unit": "km/h", "value": 19, "min": 12, "max": 25},
+  "top_bike_kmh": {"group": "model", "label": "Kerékpárral ennél nagyobb sebesség nem hihető", "unit": "km/h", "value": 85, "min": 40, "max": 120},
   "light_pct": {"group": "life", "label": "Könnyebb időszak: ennyi marad a heti kilométerből", "unit": "%", "value": 60, "min": 20, "max": 100},
   "more_pct": {"group": "life", "label": "Több szabadidő: ennyi legyen a heti kilométer", "unit": "%", "value": 110, "min": 100, "max": 140},
   "return_pct": {"group": "life", "label": "Visszatérés első hete: ennyi a megszokott mennyiségből", "unit": "%", "value": 50, "min": 20, "max": 100},
@@ -110,14 +114,17 @@
   "shoe_step_km": {"group": "life", "label": "Cipő: ennyi kilométerenként jár dicséret", "unit": "km", "value": 100, "min": 25, "max": 500}
  },
  "lists": {
-  "run_types": {"label": "Futás- és mozgástípusok", "fields": [{"key": "name", "label": "Név", "type": "text"}, {"key": "load", "label": "Terhelés percenként", "type": "num"}, {"key": "zone_lo", "label": "Célzóna alja", "type": "num"}, {"key": "zone_hi", "label": "Célzóna teteje", "type": "num"}, {"key": "hard", "label": "Kemény", "type": "flag"}, {"key": "steady", "label": "Egyenletes tempójú", "type": "flag"}, {"key": "walk", "label": "Séta jellegű", "type": "flag"}, {"key": "kcal", "label": "kcal / ttkg / km", "type": "num"}, {"key": "pace", "label": "Tempózóna", "type": "choice", "options": ["recovery", "easy", "long", "tempo", "interval", "rep"], "labels": ["regeneráló", "könnyű", "hosszú", "tempó", "intervall", "rövid ismétlés"]}], "new": {"name": "Új típus", "load": 2.5, "zone_lo": 1, "zone_hi": 2, "hard": 0, "steady": 1, "walk": 0, "kcal": 1.036, "pace": "easy"}, "items": [
-    {"code": "EASY", "name": "Könnyű futás", "load": 2, "zone_lo": 1, "zone_hi": 2, "hard": 0, "steady": 1, "walk": 0, "kcal": 1.036, "pace": "easy", "locked": 1},
-    {"code": "RECOVERY", "name": "Regeneráló futás", "load": 1.7, "zone_lo": 1, "zone_hi": 1, "hard": 0, "steady": 1, "walk": 0, "kcal": 1.036, "pace": "recovery", "locked": 1},
-    {"code": "TEMPO", "name": "Tempófutás", "load": 3.5, "zone_lo": 3, "zone_hi": 4, "hard": 1, "steady": 0, "walk": 0, "kcal": 1.036, "pace": "tempo", "locked": 1},
-    {"code": "INTERVAL", "name": "Intervall", "load": 3.5, "zone_lo": 4, "zone_hi": 5, "hard": 1, "steady": 0, "walk": 0, "kcal": 1.036, "pace": "interval", "locked": 1},
-    {"code": "LONG", "name": "Hosszú futás", "load": 2.3, "zone_lo": 1, "zone_hi": 2, "hard": 0, "steady": 1, "walk": 0, "kcal": 1.036, "pace": "long", "locked": 1},
-    {"code": "RACE", "name": "Verseny", "load": 4.2, "zone_lo": 4, "zone_hi": 5, "hard": 1, "steady": 1, "walk": 0, "kcal": 1.036, "pace": "tempo", "locked": 1},
-    {"code": "WALK", "name": "Séta", "load": 1, "zone_lo": 1, "zone_hi": 2, "hard": 0, "steady": 1, "walk": 1, "kcal": 0.6, "pace": "recovery", "locked": 1}
+  "run_types": {"label": "Futás- és mozgástípusok", "fields": [{"key": "name", "label": "Név", "type": "text"}, {"key": "load", "label": "Terhelés percenként", "type": "num"}, {"key": "zone_lo", "label": "Célzóna alja", "type": "num"}, {"key": "zone_hi", "label": "Célzóna teteje", "type": "num"}, {"key": "hard", "label": "Kemény", "type": "flag"}, {"key": "steady", "label": "Egyenletes tempójú", "type": "flag"}, {"key": "walk", "label": "Séta jellegű", "type": "flag"}, {"key": "kcal", "label": "kcal / ttkg / km", "type": "num"}, {"key": "pace", "label": "Tempózóna", "type": "choice", "options": ["recovery", "easy", "long", "tempo", "interval", "rep"], "labels": ["regeneráló", "könnyű", "hosszú", "tempó", "intervall", "rövid ismétlés"]}, {"key": "sport", "label": "Mozgásforma", "type": "choice", "options": ["run", "treadmill", "bike", "swim"], "labels": ["futás vagy séta", "futópad", "kerékpár", "úszás"]}], "new": {"name": "Új típus", "load": 2.5, "zone_lo": 1, "zone_hi": 2, "hard": 0, "steady": 1, "walk": 0, "kcal": 1.036, "pace": "easy", "sport": "run"}, "items": [
+    {"code": "EASY", "name": "Könnyű futás", "load": 2, "zone_lo": 1, "zone_hi": 2, "hard": 0, "steady": 1, "walk": 0, "kcal": 1.036, "pace": "easy", "sport": "run", "locked": 1},
+    {"code": "RECOVERY", "name": "Regeneráló futás", "load": 1.7, "zone_lo": 1, "zone_hi": 1, "hard": 0, "steady": 1, "walk": 0, "kcal": 1.036, "pace": "recovery", "sport": "run", "locked": 1},
+    {"code": "TEMPO", "name": "Tempófutás", "load": 3.5, "zone_lo": 3, "zone_hi": 4, "hard": 1, "steady": 0, "walk": 0, "kcal": 1.036, "pace": "tempo", "sport": "run", "locked": 1},
+    {"code": "INTERVAL", "name": "Intervall", "load": 3.5, "zone_lo": 4, "zone_hi": 5, "hard": 1, "steady": 0, "walk": 0, "kcal": 1.036, "pace": "interval", "sport": "run", "locked": 1},
+    {"code": "LONG", "name": "Hosszú futás", "load": 2.3, "zone_lo": 1, "zone_hi": 2, "hard": 0, "steady": 1, "walk": 0, "kcal": 1.036, "pace": "long", "sport": "run", "locked": 1},
+    {"code": "RACE", "name": "Verseny", "load": 4.2, "zone_lo": 4, "zone_hi": 5, "hard": 1, "steady": 1, "walk": 0, "kcal": 1.036, "pace": "tempo", "sport": "run", "locked": 1},
+    {"code": "WALK", "name": "Séta", "load": 1, "zone_lo": 1, "zone_hi": 2, "hard": 0, "steady": 1, "walk": 1, "kcal": 0.6, "pace": "recovery", "sport": "run", "locked": 1},
+    {"code": "TREADMILL", "name": "Futópad", "load": 2, "zone_lo": 1, "zone_hi": 2, "hard": 0, "steady": 1, "walk": 0, "kcal": 1.036, "pace": "easy", "sport": "treadmill", "locked": 1},
+    {"code": "BIKE", "name": "Kerékpár", "load": 1.8, "zone_lo": 1, "zone_hi": 2, "hard": 0, "steady": 1, "walk": 0, "kcal": 0.35, "pace": "easy", "sport": "bike", "locked": 1},
+    {"code": "SWIM", "name": "Úszás", "load": 2.2, "zone_lo": 1, "zone_hi": 2, "hard": 0, "steady": 1, "walk": 0, "kcal": 3.5, "pace": "easy", "sport": "swim", "locked": 1}
   ]},
   "meal_slots": {"label": "Étkezések", "fields": [{"key": "name", "label": "Név", "type": "text"}, {"key": "main", "label": "Napi étkezés (hiányát jelzi)", "type": "flag"}, {"key": "share", "label": "A napi kalória ekkora része (%)", "type": "num"}], "new": {"name": "Új étkezés", "main": 0, "share": 10}, "items": [
     {"code": "breakfast", "name": "Reggeli", "main": 1, "share": 25},

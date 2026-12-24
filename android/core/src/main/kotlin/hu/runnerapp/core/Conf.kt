@@ -66,5 +66,11 @@ object Conf {
     /** Ismeretlen (pl. törölt saját) típus: könnyű futásként viselkedik. */
     fun runType(code: String): Obj = find("run_types", code) ?: (find("run_types", "EASY")!! + mapOf("code" to code, "name" to "Futás"))
     fun isWalk(code: String) = runType(code).b("walk")
+
+    /** run, treadmill, walk, bike vagy swim */
+    fun sport(code: String): String = runType(code).let { if (it.b("walk")) "walk" else it.s("sport") ?: "run" }
+
+    /** Kinti futás vagy futópad: csak ez számít a futások átlagaiba, rekordjaiba és a tervbe. */
+    fun isRun(code: String) = sport(code).let { it == "run" || it == "treadmill" }
     fun goal(code: String): Obj = find("goals", code) ?: find("goals", "fitness")!!
 }

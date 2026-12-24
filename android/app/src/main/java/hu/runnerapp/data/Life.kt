@@ -32,14 +32,14 @@ class ShoeView(val shoe: Shoe, val stats: ShoeStats, val last: String)
 suspend fun Repo.shoes(): List<ShoeView> {
     val by = dao.runInfos().first().associateBy({ it.run_id }, { it.shoe_id }); val runs = dao.runs().first().sortedBy { it.start_time }
     return dao.shoes().first().map { x ->
-        val mine = runs.filter { by[it.id] == x.id }.map { ShoeRun(localDate(it.start_time), it.distance_m, it.duration_s, Conf.isWalk(it.run_type)) }
+        val mine = runs.filter { by[it.id] == x.id && Conf.sport(it.run_type).let { k -> k != "bike" && k != "swim" } }.map { ShoeRun(localDate(it.start_time), it.distance_m, it.duration_s, Conf.isWalk(it.run_type)) }
         ShoeView(x, Life.shoe(ShoeInput(x.name, x.start_km, mine)), mine.lastOrNull()?.date.orEmpty())
     }.sortedWith(compareBy<ShoeView> { it.shoe.retired }.thenByDescending { it.last })
 }
 
 suspend fun Repo.outfit(now: Weather, plan: String? = null, day: DayWeather? = null): Outfit {
     val by = dao.runInfos().first().associateBy { it.run_id }
-    val past = dao.runs().first().filter { !Conf.isWalk(it.run_type) }.sortedBy { it.start_time }.mapNotNull { r -> by[r.id]?.takeIf { it.temp_c != null }?.let { PastWeather(localDate(r.start_time), it.temp_c, it.feels_c, it.feel) } }
+    val past = dao.runs().first().filter { Conf.sport(it.run_type) == "run" }.sortedBy { it.start_time }.mapNotNull { r -> by[r.id]?.takeIf { it.temp_c != null }?.let { PastWeather(localDate(r.start_time), it.temp_c, it.feels_c, it.feel) } }
     return Life.outfit(OutfitInput(now, past, today(), null, plan, day))
 }
 
@@ -72,7 +72,7 @@ suspend fun Repo.reschedule(): Boolean = planLock.withLock {
 suspend fun Repo.questions(): List<Question> {
     val s = snapshot()
     if (s.goal == null) return emptyList()
-    val moves = (s.runs + s.walks).map { localDate(it.start_time) } + s.sessions.filter { it.id in s.setsBySession }.map { it.date }
+    val moves = (s.runs + s.walks + s.others).map { localDate(it.start_time) } + s.sessions.filter { it.id in s.setsBySession }.map { it.date }
     val t = today()
     return Life.questions(QuestionInput(t, setting("s:plan_freq") as? String ?: "month", dao.overrides().first().filter { it.key.startsWith("q:") }.map { it.key.drop(2) }, moves.maxOrNull(), breaks(),
         dao.planDays(addDays(t, -7), addDays(t, 14)).first().map { PlanMark(it.date, it.type, it.status == "done" || it.status == "missed") }, (moves + listOfNotNull(s.goal.valid_from.ifEmpty { null })).minOrNull()))

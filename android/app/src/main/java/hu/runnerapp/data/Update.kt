@@ -108,7 +108,7 @@ class Updater(private val app: App, private val latest: String = "https://api.gi
     }
 
     /** Rögzítés közben sosem telepítünk, mert az leállítaná. */
-    private fun recording() = app.recorder.flow.value.state != RecState.IDLE || app.recorder.interrupted
+    private fun recording() = app.recorder.flow.value.state != RecState.IDLE || app.recorder.interrupted || app.settings.value.belt.isNotEmpty()
 
     /** Magától edzés közben sem telepítünk. Kézzel lehet: a sorozatok már el vannak mentve. Egy nyitva felejtett edzés hat óra után nem számít. */
     suspend fun busy(): Boolean {

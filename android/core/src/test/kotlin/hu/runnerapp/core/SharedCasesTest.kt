@@ -31,7 +31,7 @@ import org.junit.Test
 class SharedCasesTest {
     @Serializable data class HrIn(val maxHr: Int, val restingHr: Double? = null)
     @Serializable data class PaceIn(val distanceM: Double, val durationS: Double, val avgHr: Double? = null, val maxHr: Int, val restingHr: Double? = null)
-    @Serializable data class AnalyzeIn(val points: String, val bounds: List<Int>, val weightKg: Double = 75.0, val steps: Int? = null)
+    @Serializable data class AnalyzeIn(val points: String, val bounds: List<Int>, val weightKg: Double = 75.0, val steps: Int? = null, val sport: String = "run")
     @Serializable data class Efforts(val efforts: Map<String, Double>)
     @Serializable data class Routes(val a: String, val b: String)
     @Serializable data class Trend(val runs: List<DatedPace>, val today: String)
@@ -50,7 +50,7 @@ class SharedCasesTest {
     private fun withMetrics(e: JsonElement): Obj {
         val i = e.obj()
         val p = i.str("points") ?: return i
-        return i + ("metrics" to RunAnalysis.analyze(RunAnalysis.unpack(p), i.nums("bounds")!!.map { it.toInt() }, i.nz("weight_kg") ?: 75.0)!!.toObj())
+        return i + ("metrics" to RunAnalysis.analyze(RunAnalysis.unpack(p), i.nums("bounds")!!.map { it.toInt() }, i.nz("weight_kg") ?: 75.0, sport = Conf.sport(i.s("type")!!))!!.toObj())
     }
 
     /** Felülírt beállításokkal futtatva. */
@@ -63,7 +63,7 @@ class SharedCasesTest {
         "targets" to f<TargetInput, Targets> { Profile.targets(it) },
         "hr_bounds" to f<HrIn, List<Int>> { Profile.hrBounds(it.maxHr, it.restingHr) },
         "pace_zones" to f<PaceIn, Map<String, List<Int>>> { Profile.paceZones(Profile.est5k(it.distanceM, it.durationS, it.avgHr, it.maxHr, it.restingHr)) },
-        "analyze" to f<AnalyzeIn, RunMetrics?> { RunAnalysis.analyze(RunAnalysis.unpack(it.points), it.bounds, it.weightKg, it.steps) },
+        "analyze" to f<AnalyzeIn, RunMetrics?> { RunAnalysis.analyze(RunAnalysis.unpack(it.points), it.bounds, it.weightKg, it.steps, sport = it.sport) },
         "predict" to f<Efforts, Map<String, Double>> { RunAnalysis.predict(it.efforts) },
         "same_route" to f<Routes, Boolean> { RunAnalysis.sameRoute(RunAnalysis.unpack(it.a), RunAnalysis.unpack(it.b)) },
         "z2_trend" to f<Trend, Double?> { RunAnalysis.z2Trend(it.runs, it.today) },

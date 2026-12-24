@@ -48,6 +48,8 @@ data class RunMetrics(
     val splits: List<Split> = emptyList(), val bestEfforts: Map<String, Double> = emptyMap(),
     val fastestKm: Int? = null, val slowestKm: Int? = null, val segments: List<Segment> = emptyList(),
     val elevationLossM: Double? = null, val movingPace: Double? = null, val intervals: List<Rep> = emptyList(), val pauses: List<Pause> = emptyList(),
+    /** A legnagyobb, legalább 5 mp-ig tartott sebesség; null, ha nem mérhető vagy nem hihető. */ val topKmh: Double? = null,
+    /** Futva nem hihető, tartósan gyors szakasz van benne (kerékpár, autó). */ val odd: Boolean = false,
     /** A coach által felismert típus; csak a tárolt jelentésben szerepel. */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val actualType: String? = null,
 )
@@ -243,7 +245,7 @@ object RunAnalysis {
     /** Az idő mekkora részére (0–1) van pulzus. */
     fun hrCoverage(points: List<Point>): Double = if (points.size < 2) 0.0 else series(points).at.let { at -> if (at.last() <= 0) 0.0 else (1 until points.size).filter { points[it].hr.nz() != null }.sumOf { at[it] - at[it - 1] } / at.last() }
 
-    fun analyze(raw: List<Point>, bounds: List<Int>, weightKg: Double = 75.0, steps: Int? = null, kcalFactor: Double = 1.036): RunMetrics? {
+    fun analyze(raw: List<Point>, bounds: List<Int>, weightKg: Double = 75.0, steps: Int? = null, kcalFactor: Double = 1.036, sport: String = "run"): RunMetrics? {
         if (raw.size < 2) return null
         // az óra adata részletekben érkezik: töredékből félrevezető átlag és zóna jönne ki
         val points = if (hrCoverage(raw) < HR_MIN) raw.map { it.copy(hr = null) } else raw
@@ -284,6 +286,7 @@ object RunAnalysis {
         }
         val sp = splits(points, s)
         val alts = points.mapNotNull { it.alt }
+        val top = topSpeed(points, s, sport)
         val full = sp.filter { it.distanceM >= 999 }
         return RunMetrics(
             distanceM = rnd(dist, 1), durationS = rnd(dur, 1), movingTimeS = rnd(moving, 1), avgPace = rnd(dur / dist * 1000, 1),
@@ -296,8 +299,66 @@ object RunAnalysis {
             fastestKm = full.minWithOrNull(compareBy({ it.durationS }, { it.km }))?.km,
             slowestKm = full.maxWithOrNull(compareBy({ it.durationS }, { -it.km }))?.km,
             segments = segments(s), elevationLossM = rndN(climb(alts.map { -it }), 1), movingPace = rnd(moving / dist * 1000, 1), intervals = intervals(points, s),
+            topKmh = top.first, odd = top.second,
             pauses = (1 until points.size).filter { (points[it].seg ?: 0) != (points[it - 1].seg ?: 0) }.map { Pause(rnd(s.at[it], 1), rnd(points[it].t - points[it - 1].t, 1)) },
         )
+    }
+
+    private class Win(val a: Double, val b: Double, val mean: Double, mid: Double) { val v = min(mean, mid) }
+
+    /** Csúszó ablakok legalább `length` mp-cel, m/s-ban. Szünet és hosszú kiesés fölött nem lép át. */
+    private fun windows(points: List<Point>, at: DoubleArray, d: DoubleArray, length: Double): List<Win> {
+        val out = ArrayList<Win>()
+        var j = 0
+        for (i in points.indices) {
+            j = max(j, i)
+            while (j + 1 < points.size && (at[j] - at[i] < length || j - i < 3)) j++
+            val span = at[j] - at[i]
+            if (span < length || j - i < 3) break
+            if (span > max(30.0, 1.5 * length) || (points[i].seg ?: 0) != (points[j].seg ?: 0)) continue
+            val steps = if (length <= 10) (i + 1..j).filter { at[it] > at[it - 1] }.map { (d[it] - d[it - 1]) / (at[it] - at[it - 1]) }.sorted() else emptyList()
+            val mean = (d[j] - d[i]) / span
+            out += Win(at[i], at[j], mean, if (steps.isEmpty()) mean else steps[steps.size / 2])
+        }
+        return out
+    }
+
+    /** Mp; a rögzítő szűrője indulás után utoléri a valódi helyet, és ez addig a valósnál gyorsabbnak látszik. */
+    private const val SETTLE_S = 15.0
+
+    /** A legnagyobb elért sebesség (km/h) és hogy gyanúsan gyors-e. Az 5 mp-ig tartott sebesség számít; egy-egy GPS-ugrás nem,
+     *  a futva nem hihető, tartósan gyors szakasz (kerékpár, autó) pedig az egész mérést gyanússá teszi. */
+    fun topSpeed(points: List<Point>, s: Series, sport: String = "run"): Pair<Double?, Boolean> {
+        if (sport == "treadmill" || sport == "swim") return null to false
+        val lim = Conf.v(if (sport == "bike") "top_bike_kmh" else "top_run_kmh") / 3.6
+        val at = s.at
+        val n = points.size
+        val step = DoubleArray(n) { if (it == 0) 0.0 else s.d[it] - s.d[it - 1] }
+        fun over(i: Int) = at[i] > at[i - 1] && step[i] / (at[i] - at[i - 1]) > lim
+        for (i in 1 until n - 1) if (over(i) && over(i + 1)) { // egyetlen kiugró GPS-pont (oda és vissza): az egyenes út számít helyette
+            val x = haversine(points[i - 1].lat, points[i - 1].lon, points[i + 1].lat, points[i + 1].lon)
+            if (x / (at[i + 1] - at[i - 1]) <= lim) { step[i] = x / 2; step[i + 1] = x / 2 }
+        }
+        val d = DoubleArray(n)
+        val slow = DoubleArray(n) // a hosszabb ablakokat egy ugrás ne húzza fel
+        for (i in 1 until n) { d[i] = d[i - 1] + step[i]; slow[i] = slow[i - 1] + if (over(i)) 0.0 else step[i] }
+        val ws = windows(points, at, d, 5.0)
+        var t = 0.0
+        var end = -1.0
+        for (w in ws) if (w.v > lim) { t += w.b - max(w.a, end); end = w.b }
+        if (t >= 20 || (sport != "bike" && listOf(60.0 to "top_run_min_kmh", 600.0 to "top_run_long_kmh").any { (l, k) -> windows(points, at, slow, l).any { it.mean > Conf.v(k) / 3.6 } })) return null to true
+        val jumps = (1 until n).filter { over(it) }.map { (at[it - 1] + at[it]) / 2 }
+        var best = 0.0
+        var k = 0
+        val starts = points.indices.filter { it == 0 || (points[it].seg ?: 0) != (points[it - 1].seg ?: 0) }.map { at[it] }
+        var z = 0
+        for (w in ws) { // az ugrást érintő ablak nem mérvadó, és indulás vagy szünet után a GPS-simításnak is be kell állnia
+            while (z + 1 < starts.size && starts[z + 1] <= w.a) z++
+            if (w.a - starts[z] < SETTLE_S) continue
+            while (k < jumps.size && jumps[k] < w.a) k++
+            if (k >= jumps.size || jumps[k] > w.b) best = max(best, w.v)
+        }
+        return (if (best > 0) rnd(best * 3.6, 1) else null) to false
     }
 
     private const val MAX_STRIDE = 2.2 // m; ekkorát hosszú távon senki sem lép
@@ -329,10 +390,12 @@ object RunAnalysis {
         return out
     }
 
+    /** Rekordok távonként, a leghosszabb futás (longest) és a legnagyobb sebesség (top). */
     fun records(runs: List<Triple<String, String, RunMetrics>>): Map<String, RunRecord> {
         val out = linkedMapOf<String, RunRecord>()
         for ((id, start, m) in runs) {
             for ((k, v) in m.bestEfforts) if (k !in out || v < out.getValue(k).value) out[k] = RunRecord(v, id, start.take(10))
+            if (m.topKmh != null && ("top" !in out || m.topKmh > out.getValue("top").value)) out["top"] = RunRecord(m.topKmh, id, start.take(10))
             if ("longest" !in out || m.distanceM > out.getValue("longest").value) out["longest"] = RunRecord(m.distanceM, id, start.take(10))
         }
         return out

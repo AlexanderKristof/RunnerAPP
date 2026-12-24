@@ -7,6 +7,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.rounded.DirectionsBike
+import androidx.compose.material.icons.rounded.Pool
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
@@ -38,7 +40,7 @@ import kotlinx.coroutines.withContext
 
 fun typeHu(kind: String) = when (kind) { "REST" -> "Pihenő"; "WORKOUT" -> "Edzés"; else -> Conf.runType(kind).s("name")!!.replaceFirstChar { it.uppercase() } }
 /** A választható típusok kódjai (a beállításokban szerkeszthetők). */
-fun runTypes(walk: Boolean = true) = Conf.items("run_types").filter { walk || !it.b("walk") }.map { it.s("code")!! }
+fun runTypes(all: Boolean = true) = Conf.items("run_types").filter { all || Conf.sport(it.s("code")!!) == "run" }.map { it.s("code")!! }
 /** Rekord- és versenytávok: kulcs, név, méter. flag: record vagy predict. */
 fun distances(flag: String) = Conf.items("race_distances").filter { it.b(flag) }.map { Triple(it.s("code")!!, it.s("name")!!, it.d("distance_m")!!) }
 fun RunPlan.summary() = "${num(distanceKm)} km · ${hu.runnerapp.core.pace(pace[0].toDouble())}–${hu.runnerapp.core.pace(pace[1].toDouble())} /km · ${hr[0]}–${hr[1]} bpm"
@@ -52,7 +54,7 @@ fun PlanRow.title(templates: List<WorkoutTemplate>): String = when (type) {
 @Composable
 fun PlanIcon(type: String, done: Boolean) {
     val c = MaterialTheme.colorScheme
-    val (icon, bg) = when (type) { "RUN" -> Icons.AutoMirrored.Rounded.DirectionsRun to c.primaryContainer; "WALK" -> Icons.AutoMirrored.Rounded.DirectionsWalk to c.secondaryContainer; "WORKOUT" -> Icons.Rounded.FitnessCenter to c.tertiaryContainer; else -> Icons.Rounded.Hotel to c.surfaceContainerHighest }
+    val (icon, bg) = when (type) { "RUN" -> Icons.AutoMirrored.Rounded.DirectionsRun to c.primaryContainer; "WALK" -> Icons.AutoMirrored.Rounded.DirectionsWalk to c.secondaryContainer; "BIKE" -> Icons.AutoMirrored.Rounded.DirectionsBike to c.secondaryContainer; "SWIM" -> Icons.Rounded.Pool to c.secondaryContainer; "WORKOUT" -> Icons.Rounded.FitnessCenter to c.tertiaryContainer; else -> Icons.Rounded.Hotel to c.surfaceContainerHighest }
     Box(Modifier.size(40.dp).clip(CircleShape).background(if (done) LocalData.current.good else bg), Alignment.Center) { Icon(if (done) Icons.Rounded.Check else icon, null, tint = if (done) androidx.compose.ui.graphics.Color.White else c.onSurface) }
 }
 

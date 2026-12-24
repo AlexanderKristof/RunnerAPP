@@ -24,7 +24,7 @@ class HrWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
         fun hourly(ctx: Context) = WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("hr", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<HrWorker>(Duration.ofHours(1)).build())
 
         fun schedule(ctx: Context) = listOf(1L, 5L, 15L, 30L, 60L).forEach { m ->
-            WorkManager.getInstance(ctx).enqueueUniqueWork("hr$m", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<HrWorker>().setInitialDelay(Duration.ofMinutes(m)).build())
+            runCatching { WorkManager.getInstance(ctx).enqueueUniqueWork("hr$m", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<HrWorker>().setInitialDelay(Duration.ofMinutes(m)).build()) }
         }
     }
 }

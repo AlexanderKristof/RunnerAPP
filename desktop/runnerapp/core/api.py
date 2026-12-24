@@ -3,7 +3,7 @@ from . import coach, conf, gpx, life, nutrition, plan, planfile, profile, rules,
 
 
 def _with_metrics(i):
-    return {**i, "metrics": run.analyze(run.unpack(i["points"]), i["bounds"], i.get("weight_kg") or 75.0)} if i.get("points") else i
+    return {**i, "metrics": run.analyze(run.unpack(i["points"]), i["bounds"], i.get("weight_kg") or 75.0, sport=conf.sport(i["type"]))} if i.get("points") else i
 
 
 def _configured(i, fn):
@@ -23,7 +23,7 @@ CALLS = {
     "targets": lambda i: profile.targets(i),
     "hr_bounds": lambda i: profile.hr_bounds(i["max_hr"], i.get("resting_hr")),
     "pace_zones": lambda i: profile.pace_zones(profile.est_5k(i["distance_m"], i["duration_s"], i.get("avg_hr"), i["max_hr"], i.get("resting_hr"))),
-    "analyze": lambda i: run.analyze(run.unpack(i["points"]), i["bounds"], i["weight_kg"], i.get("steps")),
+    "analyze": lambda i: run.analyze(run.unpack(i["points"]), i["bounds"], i["weight_kg"], i.get("steps"), sport=i.get("sport") or "run"),
     "predict": lambda i: run.predict(i["efforts"]),
     "same_route": lambda i: run.same_route(run.unpack(i["a"]), run.unpack(i["b"])),
     "z2_trend": lambda i: run.z2_trend(i["runs"], i["today"]),

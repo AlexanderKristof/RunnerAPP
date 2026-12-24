@@ -106,7 +106,7 @@ private fun Cells.overview(s: Snapshot) {
 }
 
 /** A feltételnek megfelelő futástípusok kódjai. */
-private fun runKinds(f: (Obj) -> Boolean) = Conf.items("run_types").filter { !it.b("walk") && f(it) }.map { it.s("code")!! }.toSet()
+private fun runKinds(f: (Obj) -> Boolean) = Conf.items("run_types").filter { Conf.isRun(it.s("code")!!) && f(it) }.map { it.s("code")!! }.toSet()
 
 private fun weeks(n: Int = 8) = (n - 1 downTo 0).map { addDays(monday(), -7 * it) }
 

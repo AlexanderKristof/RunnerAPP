@@ -13,11 +13,12 @@ from qfluentwidgets import (Action, FluentIcon as I, FluentWindow, InfoBar, Info
 from .. import backup, config, gate, paths, update, views
 from ..brain import Brain
 from ..ear import Ear
+from ..core import conf
 from ..core.util import num
 from ..store import Store, local_date, monday, today
 from . import life, theme
 from .ask import AskBox
-from .common import Form, Page, Tab, Tabs, WebPage, WebTab, background, combo, confirm, dbl, info, line, settle
+from .common import Form, Page, Tab, Tabs, WebPage, WebTab, background, combo, confirm, date_edit, dbl, info, line, settle
 from .custom import CustomPage
 from .food import FoodPage
 from ..server import addresses
@@ -53,6 +54,7 @@ class RunList(ListWeb):
         super().__init__(page, "run", lambda: [(r["id"], f"{views.cap(views.rel(local_date(r['start_time'])))}\n{views.run_title(r)} · {views.type_name(r['run_type'])}") for r in self.st.db.rows("runs", "-start_time")], "Dátum vagy típus")
         self.button("GPX/TCX import", self.load, I.DOWNLOAD)
         self.button("GPX export", self.save, I.SHARE)
+        self.button("Felvitel", self.add, I.ADD)
         self.button("Szerkesztés", self.edit, I.EDIT)
         self.button("Törlés", self.remove, I.DELETE)
 
@@ -90,6 +92,31 @@ class RunList(ListWeb):
             self.st.db.put("runs", {"id": r["id"], "run_type": d.f["t"].currentData(), "note": d.text("n")})
             self.st.process_run(r["id"])
             self.refresh(True)
+
+    def add(self):
+        """Kézi felvitel: futópad, úszás vagy bármi, amit a telefon nem rögzített."""
+        now = dt.datetime.now()
+        when = lambda w: dt.datetime.strptime(f"{w.f['d'].date().toString('yyyy-MM-dd')} {w.text('t')}", "%Y-%m-%d %H:%M").astimezone()
+
+        def check(w):
+            try:
+                when(w)
+            except ValueError:
+                return "A kezdést óra:perc alakban add meg, például 18:30."
+            m, km, v = dbl(w.text("m")), dbl(w.text("km")), dbl(w.text("v"))
+            if not m or not 1 <= m <= 1440:
+                return "Add meg, hány percig tartott."
+            if (w.text("km") and not km) or (w.text("v") and not (v and 1 <= v <= 30)):
+                return "Ellenőrizd a távot és a sebességet."
+            return None if km or v or conf.sport(w.f["k"].currentData()) != "run" else "Add meg a távot."
+        w = Form(self.window(), "Mozgás felvitele", [("k", "Típus", combo(None, views.run_types(), "TREADMILL")), ("d", "Nap", date_edit(today())), ("t", "Kezdés", line(f"{now - dt.timedelta(hours=1):%H:%M}")), ("m", "Időtartam (perc)", line("", "30")),
+                                                     ("v", "Futópad sebessége (km/h)", line("", "10 – ebből számolom a távot")), ("km", "Vagy a táv (km)", line("", "ha tudod")), ("n", "Megjegyzés", line())], check)
+        if w.exec():
+            try:
+                rid = self.st.add_run(w.f["k"].currentData(), when(w), dbl(w.text("m")), dbl(w.text("km")), dbl(w.text("v")), note=w.text("n"))
+            except ValueError as e:
+                return info(self, str(e), False)
+            self.select(rid)
 
     def remove(self):
         if self.cur and confirm(self, "Törlöd ezt az edzést?", "Az útvonal és az elemzés is törlődik, a telefonról is."):
@@ -336,6 +363,21 @@ class MainWindow(FluentWindow):
         elif k == "apply":
             d = self.st.apply_change(a[0])
             info(self, f"Átírtam a tervet: {views.hu(d)}" if d else "A terv már rendben van.")
+            src.refresh(True)
+        elif k == "top":
+            views.chosen["top"] = a[0]
+            src.refresh(True)
+        elif k == "belt":
+            r = self.st.db.get("runs", a[0])
+            old = r["distance_m"] / r["duration_s"] * 3.6 if r["duration_s"] and r["distance_m"] >= 10 else None
+            w = Form(self, "Futópad", [("v", "Mekkora km/órára volt állítva?", line(num(old) if old else "", "10"))], lambda w: None if (v := dbl(w.text("v"))) and 1 <= v <= 30 else "1 és 30 km/h közötti számot adj meg.")
+            if w.exec():
+                self.st.set_belt(a[0], dbl(w.text("v")))
+                src.refresh(True)
+        elif k == "sport":
+            self.st.db.put("runs", {"id": a[0], "run_type": a[1]})
+            self.st.process_run(a[0])
+            info(self, f"Átírva: {views.type_name(a[1])}")
             src.refresh(True)
         elif k == "sleep":
             src.reset("sleep", a[0])

@@ -157,6 +157,15 @@ def runs():
     wh = [summary("WALK", 2 + i * 0.2, 620, 108, 112, 20 - i * 4) for i in range(5)]
     out.update({"w_easy": base(**w, points=pts(flat(620), flat(110), 25, cad=112), history=wh), "w_hard": base(**w, points=pts(flat(540), flat(152), 25, cad=122), history=wh), "w_no_hr": base(**w, points=pts(flat(620), None, 25, cad=112), history=[]),
                 "w_unwell": base(**{**w, "unwell": True}, points=pts(flat(620), flat(110), 25, cad=112)), "w_far": base(**w, points=pts(flat(615), flat(110), 60, cad=112), history=wh)})
+    b = dict(type="BIKE", plan=None, plan_days=[], records={})
+    bh = [{**x, "metrics": {**x["metrics"], "top_kmh": 27.0 + i}} for i, x in enumerate(summary("BIKE", 8 + i, 170, 125, None, 20 - i * 4) for i in range(4))]
+    sh = [summary("SWIM", 0.8 + i * 0.1, 1500, None, None, 20 - i * 4) for i in range(4)]
+    bike = lambda m: 150 if m < 40 else 95
+    out.update({"b_far": base(**b, points=pts(bike, flat(135), 45, cad=None), history=bh), "b_first": base(**b, points=pts(flat(170), None, 30, cad=None), history=[]), "b_unwell": base(**{**b, "unwell": True}, points=pts(flat(170), flat(120), 30, cad=None), history=bh),
+                "swim": base(**{**b, "type": "SWIM"}, metrics=run.summary_only({"distance_m": 1000, "duration_s": 1600}), history=sh, has_route=False), "swim_bare": base(**{**b, "type": "SWIM"}, metrics=run.summary_only({"distance_m": 1, "duration_s": 1800, "avg_hr": 128}), history=sh, has_route=False),
+                "belt": base(type="TREADMILL", plan=None, metrics=run.summary_only({"distance_m": 5000, "duration_s": 1800, "avg_hr": 141, "avg_cadence": 164}), has_route=False),
+                "belt_bare": base(type="TREADMILL", plan=None, metrics=run.summary_only({"distance_m": 1, "duration_s": 1800, "avg_hr": 141}), history=[], has_route=False),
+                "too_fast": base(points=pts(flat(140), flat(118), 20, cad=None))})
     return copy.deepcopy(out)
 
 

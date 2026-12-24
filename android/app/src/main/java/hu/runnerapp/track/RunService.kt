@@ -20,6 +20,8 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import hu.runnerapp.core.Conf
+import hu.runnerapp.core.num
 import hu.runnerapp.App
 import hu.runnerapp.MainActivity
 import hu.runnerapp.R
@@ -62,13 +64,13 @@ class RunService : Service() {
         if (started) return START_STICKY
         started = true
         scope.launch {
-            if (i?.action == START) rec.start(SystemClock.elapsedRealtime()) else if (!rec.restore(SystemClock.elapsedRealtime())) { stopSelf(); return@launch }
+            if (i?.action == START) rec.start(SystemClock.elapsedRealtime(), type = i.getStringExtra("type").orEmpty()) else if (!rec.restore(SystemClock.elapsedRealtime())) { stopSelf(); return@launch }
             begin()
             launch { rec.flow.collect { if (it.state == RecState.IDLE) stopSelf() } }
             for (f in fixes) {
                 rec.add(f).forEach { speak(it) }
                 val t = rec.flow.value
-                if (t.state != RecState.IDLE) notify("${num(t.track.distanceM / 1000, 2)} km · ${clock(t.track.activeS)}" + (t.track.avgPace?.let { " · ${pace(it)} /km" } ?: ""))
+                if (t.state != RecState.IDLE) notify("${num(t.track.distanceM / 1000, 2)} km · ${clock(t.track.activeS)}" + (t.track.avgPace?.let { if (Conf.sport(t.type) == "bike") " · ${num(3600 / it)} km/h" else " · ${pace(it)} /km" } ?: ""))
             }
         }
         return START_STICKY
@@ -104,7 +106,7 @@ class RunService : Service() {
 
     companion object {
         private const val START = "start"
-        fun start(ctx: Context) { ctx.startForegroundService(Intent(ctx, RunService::class.java).setAction(START)) }
+        fun start(ctx: Context, type: String = "") { ctx.startForegroundService(Intent(ctx, RunService::class.java).setAction(START).putExtra("type", type)) }
         fun resume(ctx: Context) { ctx.startForegroundService(Intent(ctx, RunService::class.java)) }
     }
 }

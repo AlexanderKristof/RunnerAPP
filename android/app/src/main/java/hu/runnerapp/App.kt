@@ -13,7 +13,7 @@ open class App : Application() {
     lateinit var sync: SyncClient; private set
     lateinit var recorder: hu.runnerapp.track.Recorder; private set
     val updater by lazy { Updater(this) }
-    val health by lazy { hu.runnerapp.health.Health(this, repo) { recorder.flow.value.state != hu.runnerapp.track.RecState.IDLE || recorder.interrupted } }
+    val health by lazy { hu.runnerapp.health.Health(this, repo) { recorder.flow.value.state != hu.runnerapp.track.RecState.IDLE || recorder.interrupted || settings.value.belt.isNotEmpty() } }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Igen válasz a „Ma futsz?” értesítésre: a Ma oldal nyissa meg az időjárást. */ val askRun = kotlinx.coroutines.flow.MutableStateFlow(false)

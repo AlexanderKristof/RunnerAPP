@@ -625,3 +625,54 @@ def test_tanitas_mikrofonnal(win):
     says[0] = ""
     a.talk()
     assert pump(win, lambda: "Nem hallottam" in a.note.text()) and a.sure_row.isHidden()
+
+
+def test_mas_mozgas_es_sebesseg(win, monkeypatch):
+    import datetime as dt
+    from PySide6.QtCore import QDate
+    from runnerapp.ui import window
+    tab = win.pages["runs"].tab
+    win.show_page("runs")
+    seen = {}
+
+    def fill(**vals):
+        def go(form):
+            for k, v in vals.items():
+                f = form.f[k]
+                f.setCurrentIndex(f.findData(v)) if k == "k" else f.setDate(v) if k == "d" else f.setText(v)
+            seen["err"] = form.check(form)
+            return not seen["err"]
+        return go
+    day = dt.date.today() - dt.timedelta(days=40)
+    base = dict(k="TREADMILL", d=QDate(day.year, day.month, day.day), t="06:10", m="30")
+    monkeypatch.setattr(window.Form, "exec", fill(**{**base, "k": "EASY"}))
+    tab.add()
+    assert seen["err"]
+    monkeypatch.setattr(window.Form, "exec", fill(**base))
+    tab.add()
+    rid = tab.cur
+    assert win.st.db.get("runs", rid)["run_type"] == "TREADMILL"
+    web = web_of(win.pages["runs"])
+    ready = lambda s: pump(win, lambda: web.page().title() == "kész" and js_eval(win, web, f"document.body.innerText.includes('{s}')"))
+    assert ready("Mekkora km/órára")
+    shot(win, "futopad")
+    monkeypatch.setattr(window.Form, "exec", fill(v="9,6"))
+    win.go(f"belt/{rid}", tab)
+    assert win.st.db.get("runs", rid)["distance_m"] == 4800 and ready("szalagsebesség")
+    win.show_page("trends")
+    k = next(r["run_type"] for r in win.st.snapshot().runs if win.st.snapshot().metrics(r).get("top_kmh"))
+    win.go(f"top/{k}", win.pages["trends"])
+    web = web_of(win.pages["trends"])
+    assert pump(win, lambda: web.page().title() == "kész" and js_eval(win, web, "document.body.innerText.includes('Eddigi leggyorsabb futva')"))
+    js_eval(win, web, "[...document.querySelectorAll('.card')].find(c => c.innerText.includes('Maximális sebesség')).scrollIntoView() || 1")
+    shot(win, "sebesseg")
+    b = win.st.add_run("BIKE", dt.datetime.combine(day, dt.time(9)).astimezone(), 60)
+    from runnerapp.core import run
+    win.st.db.put("run_points", {"id": "bp", "run_id": b, "data": run.pack([{"t": float(i), "lat": 47 + i * 7 / 111194.93, "lon": 19.0, "alt": None, "hr": None, "cad": None, "seg": 0} for i in range(3601)])})
+    win.st.process_run(b)
+    win.go(f"run/{b}", win.pages["trends"])
+    web = web_of(win.pages["runs"])
+    assert ready("Sebesség") and "km/h" in js_eval(win, web, "document.body.innerText")
+    shot(win, "kerekpar")
+    for i in (rid, b):
+        win.st.delete_run(i)

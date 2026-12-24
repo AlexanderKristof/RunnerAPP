@@ -77,7 +77,7 @@ txt = lambda x: json.dumps(x, ensure_ascii=False)
 
 def test_futopad(st):
     n = len(st.snapshot().runs)
-    a = parse_time(now_iso()) - dt.timedelta(hours=30)
+    a = parse_time(now_iso()) - dt.timedelta(days=40)  # a próbaadatok futásai előtt, hogy a napszaktól függetlenül ne ütközzön
     rid = st.add_run("TREADMILL", a, 30)
     s = st.snapshot()
     assert len(s.runs) == n and [r["id"] for r in s.others] == [rid]

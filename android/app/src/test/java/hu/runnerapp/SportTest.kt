@@ -65,7 +65,7 @@ class SportTest {
         runBlocking { repo.saveRun(run("p", "TREADMILL", 2.0, 30), emptyList()) }
         open("run/p"); wait("Mekkora km/órára"); wait("mekkora km/órára"); gone("/km"); shot("belt_ask")
         rule.onNode(hasSetTextAction() and hasText("Sebesség")).performTextInput("9,6"); rule.onNodeWithText("Számolás").performClick()
-        wait("szalagsebesség"); wait("4,8 km"); gone("max. sebesség"); gone("Milyen volt a ruhád"); shot("belt_known")
+        wait("szalagsebesség"); wait("4,8 km"); gone("max. sebesség"); gone("Milyen volt a ruhád"); gone("helyett"); shot("belt_known")
     }
 
     @Test @Config(qualifiers = "w412dp-h1100dp-xhdpi") fun `futopad elo meres`() {

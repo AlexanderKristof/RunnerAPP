@@ -97,6 +97,14 @@ A **Ma** oldal mikrofonjával (vagy az app megnyitása nélkül, lásd lentebb) 
 - **Indítás szóval:** ha bekapcsolod (Beállítások → Asszisztens → *Mondd, hogy „figyelsz”*; egyszeri 33 MB letöltés), bezárt appnál is meghallja a „figyelsz” szót. Alapból ki van kapcsolva. Amíg figyel, állandó értesítés és a telefon zöld mikrofonjele látszik, és gyorsabban merül az akku. A szót a telefon maga ismeri fel: a hang nem megy ki az internetre, és nem kerül mentésre. Az utána mondott mondatot már a telefon beszédfelismerője írja le. A telefon újraindítása vagy az app frissítése után egyszer meg kell nyitni az appot. Ha nem hallja meg elég jól, a *Megtanítom a hangomra* gombbal tanítható.
 - **Kérdések a Coachhoz:** „Mit javasolsz?”, „Mennyi fehérje van hátra?”, „Milyen idő lesz?”, „Mennyit aludtam?”, „Hogy sikerült a futásom?”, „Mennyit futottam a héten?”, „Mi a mai programom?”. Mindig a saját adataidból válaszol. A mikrofon a Coach oldalon is ott van.
 
+### Futópad, kerékpár, úszás és a legnagyobb sebesség
+
+- **Legnagyobb sebesség:** minden GPS-szel rögzített mozgásnál látszik. A Futás és a Trendek oldalon típusonként (könnyű, tempó, hosszú, séta, kerékpár…) külön grafikonja van, alatta a mindenkori csúcsokkal. Csak a legalább 5 másodpercig tartott sebesség számít, az indulás vagy szünet utáni első 15 másodperc nem, mert ott a GPS még pontatlan.
+- **Hihetetlenül gyors mérés:** ha futásként indítottad, de biciklin vagy kocsiban ültél, a mérés nem kerül a rekordok és az átlagok közé. Egy gombbal átírhatod kerékpárra. A határok a Testreszabásban állíthatók.
+- **Futópad:** Futás → *Mozgás indítása* → **Futópad**. Megkérdezi, mekkora km/órára állítod, és az időből kiszámolja a távot; menet közben átállíthatod vagy szüneteltetheted. Utólag is felvihető, telefonon és PC-n is. Beltérben nincs GPS, ezért legnagyobb sebességet itt nem mér.
+- **Kerékpár:** GPS-szel rögzíthető, tempó helyett km/h-t mutat. **Úszás:** az óráról jön át, vagy kézzel viheted fel.
+- A kerékpár és az úszás beszámít a terhelésbe és a heti összesítőbe, de a futásaid átlagait, rekordjait és tervét nem módosítja.
+
 ### Étkezés bemondása
 
 **Étrend → Elmondom, mit ettem.** Mondd egyben, akár több étellel: „Reggelire két tojást és két szelet kenyeret ettem, meg egy kávét tejjel.” Működik a „20 deka túró”, a „két és fél deci tej”, a „tegnap vacsorára…” és „a szokásos reggelim” is.

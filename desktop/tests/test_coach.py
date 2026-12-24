@@ -57,7 +57,7 @@ def test_futas(name):
     check(r["findings"], [r["title"], *(x["text"] for x in r["numbers"]), *(x["why"] for x in r["numbers"])])
     main = {f["section"] for f in r["findings"] if f["main"]}
     assert r["title"] and r["numbers"] and main & {"good", "improve", "next"}
-    walk = RUNS[name]["type"] in ("WALK", "BIKE", "SWIM") or name == "too_fast"
+    walk = RUNS[name]["type"] in ("WALK", "BIKE", "SWIM") or name in ("too_fast", "belt_bare")
     assert (r["next"] is None) == walk and {"week", "food"} <= main
     n = r["next"]
     if n and n["type"] != "REST":

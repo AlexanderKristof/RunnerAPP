@@ -189,7 +189,7 @@ fun RunScreen(id: String) {
         }
         val slow = m.segments.filter { it.kind != "run" && r.sport == "run" }
         if (slow.isNotEmpty()) item { Tile(title = "Séta és megállás") { Text("Séta: ${clock(m.walkS)}, állás: ${clock(m.standS)}"); slow.take(8).forEach { s -> ListRow(if (s.kind == "walk") "Séta" else "Állás", "${clock(s.startS)}-nál, ${clock(s.endS - s.startS)} hosszan", trailing = { Text("${num(s.distanceM, 0)} m") }) { show(At(fromS = s.startS, toS = s.endS)) } } } }
-        item { SameRoute(r, ser?.pts) }
+        if (r.sport != "treadmill" && r.sport != "swim") item { SameRoute(r, ser?.pts) }
     }
     if (edit && r != null) Sheet({ edit = false }) {
         var t by remember { mutableStateOf(r.run_type) }; var n by remember { mutableStateOf(r.note) }

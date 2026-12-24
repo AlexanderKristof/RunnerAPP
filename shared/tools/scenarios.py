@@ -164,6 +164,7 @@ def runs():
     out.update({"b_far": base(**b, points=pts(bike, flat(135), 45, cad=None), history=bh), "b_first": base(**b, points=pts(flat(170), None, 30, cad=None), history=[]), "b_unwell": base(**{**b, "unwell": True}, points=pts(flat(170), flat(120), 30, cad=None), history=bh),
                 "swim": base(**{**b, "type": "SWIM"}, metrics=run.summary_only({"distance_m": 1000, "duration_s": 1600}), history=sh, has_route=False), "swim_bare": base(**{**b, "type": "SWIM"}, metrics=run.summary_only({"distance_m": 1, "duration_s": 1800, "avg_hr": 128}), history=sh, has_route=False),
                 "belt": base(type="TREADMILL", plan=None, metrics=run.summary_only({"distance_m": 5000, "duration_s": 1800, "avg_hr": 141, "avg_cadence": 164}), has_route=False),
+                "belt_fast": base(type="TREADMILL", plan=None, metrics=run.summary_only({"distance_m": 5600, "duration_s": 1800}), has_route=False),
                 "belt_bare": base(type="TREADMILL", plan=None, metrics=run.summary_only({"distance_m": 1, "duration_s": 1800, "avg_hr": 141}), history=[], has_route=False),
                 "too_fast": base(points=pts(flat(140), flat(118), 20, cad=None))})
     return copy.deepcopy(out)

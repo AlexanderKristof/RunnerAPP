@@ -139,13 +139,15 @@ def run_type(i, f):
         fast = f["m"]["pace"] < lim
         t = (saved if conf.run_type(saved)["hard"] else "TEMPO") if fast else ("LONG" if long else "EASY") if conf.run_type(saved)["hard"] else saved
     c = conf.run_type(t)
+    if conf.sport(saved) == "treadmill":  # a futópad hely, nem edzéstípus: amilyennek a mérés mutatja, olyan volt
+        saved = t
     return {"actual": t, "saved": saved, "basis": basis, "hard": bool(c["hard"]), "hard_share": hard, "walk_run": walk_run, "long": long, "differs": t != saved and bool(c["hard"]) != bool(conf.run_type(saved)["hard"])}
 
 
 # --- 2. terv kontra valóság ---
 def plan_check(i, f):
     p = i.get("plan")
-    kind = (p or {}).get("kind") or i["type"]
+    kind = (p or {}).get("kind") or f["type"]["saved"]
     t, m, c = f["type"], f["m"], conf.run_type(kind)
     out = {"has": bool(p), "type": kind, "source": "plan" if p else "saved", "hard": bool(c["hard"])}
     pc, hr, km = (p or {}).get("pace"), (p or {}).get("hr"), (p or {}).get("distance_km")
@@ -439,7 +441,7 @@ def sport(i, f):
     far, top = max([x["distance_m"] for x in ms], default=None), max([x["top_kmh"] for x in ms if x.get("top_kmh")], default=None)
     has = m["distance_m"] >= 10
     return {"name": rules_name(i["type"]), "km": m["km"] if has else None, "kmh": m["kmh"] if has else None, "far": bool(far) and has and m["distance_m"] > far * 1.01, "far_km": far / 1000 if far else None,
-            "belt": conf.sport(i["type"]) == "treadmill" and not has, "top_new": top is not None and m["top"] is not None and m["top"] > top, "top_old": top}
+            "week_km": f["week"]["km"] if (f["week"]["km"] or 0) >= 0.05 else None, "belt": conf.sport(i["type"]) == "treadmill" and not has, "top_new": top is not None and m["top"] is not None and m["top"] > top, "top_old": top}
 
 
 def rules_name(code):

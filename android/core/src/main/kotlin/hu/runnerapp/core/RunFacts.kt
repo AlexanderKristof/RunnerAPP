@@ -141,13 +141,14 @@ object RunFacts {
             zones != null -> "pace" to if (f.f("m").d("pace")!! < (zones.getValue("tempo")[1] + zones.getValue("easy")[0]) / 2.0) (if (savedHard) saved else "TEMPO") else if (!savedHard) saved else if (long) "LONG" else "EASY"
             else -> "saved" to saved
         }
-        return mapOf("actual" to t, "saved" to saved, "basis" to basis, "hard" to hard(t), "hard_share" to hard, "walk_run" to walkRun, "long" to long, "differs" to (t != saved && hard(t) != savedHard))
+        val own = if (Conf.sport(saved) == "treadmill") t else saved // a futópad hely, nem edzéstípus: amilyennek a mérés mutatja, olyan volt
+        return mapOf("actual" to t, "saved" to own, "basis" to basis, "hard" to hard(t), "hard_share" to hard, "walk_run" to walkRun, "long" to long, "differs" to (t != own && hard(t) != savedHard))
     }
 
     // --- 2. terv kontra valóság ---
     private fun planCheck(i: Obj, f: Obj): Obj {
         val p = i.o("plan")
-        val kind = p?.str("kind") ?: i.type()
+        val kind = p?.str("kind") ?: f.f("type").s("saved")!!
         val t = f.f("type")
         val m = f.f("m")
         val hard = hard(kind)
@@ -491,7 +492,7 @@ object RunFacts {
         val top = m.d("top")
         val has = m.dist() >= 10
         return mapOf("name" to Conf.runType(i.type()).s("name")!!.replaceFirstChar { it.uppercase() }, "km" to m.d("km").takeIf { has }, "kmh" to m.d("kmh").takeIf { has }, "far" to (far != null && has && m.dist() > far * 1.01), "far_km" to far?.let { it / 1000 },
-            "belt" to (Conf.sport(i.type()) == "treadmill" && !has), "top_new" to (best != null && top != null && top > best), "top_old" to best)
+            "week_km" to f.f("week").d("km")?.takeIf { it >= 0.05 }, "belt" to (Conf.sport(i.type()) == "treadmill" && !has), "top_new" to (best != null && top != null && top > best), "top_old" to best)
     }
 
     private val REGISTRY: List<Pair<String, (Obj, Obj) -> Obj>> = listOf(

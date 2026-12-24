@@ -632,6 +632,8 @@ def test_mas_mozgas_es_sebesseg(win, monkeypatch):
     from PySide6.QtCore import QDate
     from runnerapp.ui import window
     tab = win.pages["runs"].tab
+    if win.st.db.get("runs", "uj-futas"):  # a szinkron próbájának kétéves futása minden napot elfoglalna
+        win.st.delete_run("uj-futas")
     win.show_page("runs")
     seen = {}
 
@@ -650,6 +652,7 @@ def test_mas_mozgas_es_sebesseg(win, monkeypatch):
     assert seen["err"]
     monkeypatch.setattr(window.Form, "exec", fill(**base))
     tab.add()
+    assert not seen["err"], seen
     rid = tab.cur
     assert win.st.db.get("runs", rid)["run_type"] == "TREADMILL"
     web = web_of(win.pages["runs"])

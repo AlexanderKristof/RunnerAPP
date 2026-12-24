@@ -663,6 +663,7 @@ def test_mas_mozgas_es_sebesseg(win, monkeypatch):
     win.go(f"belt/{rid}", tab)
     assert win.st.db.get("runs", rid)["distance_m"] == 4800 and ready("szalagsebesség")
     win.show_page("trends")
+    win.pages["trends"].select("trends")
     k = next(r["run_type"] for r in win.st.snapshot().runs if win.st.snapshot().metrics(r).get("top_kmh"))
     win.go(f"top/{k}", win.pages["trends"])
     web = web_of(win.pages["trends"])

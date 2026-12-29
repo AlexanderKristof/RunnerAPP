@@ -10,6 +10,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
@@ -48,8 +52,23 @@ class RunService : Service() {
 
     private val callback = object : LocationCallback() {
         override fun onLocationResult(r: LocationResult) {
-            for (l in r.locations) fixes.trySend(Fix(l.elapsedRealtimeNanos / 1_000_000, l.latitude, l.longitude, l.accuracy.toDouble(), if (l.hasAltitude()) l.altitude else null))
+            for (l in r.locations) fixes.trySend(Fix(l.elapsedRealtimeNanos / 1_000_000, l.latitude, l.longitude, l.accuracy.toDouble(), height(if (l.hasAltitude()) l.altitude else null)))
         }
+    }
+
+    /** A légnyomásmérő a szintkülönbséget méter alatti pontossággal méri, a GPS magassága viszont tízméteres hibákkal ugrál. */
+    @Volatile private var air: Double? = null
+    private var base: Double? = null
+    private val barometer = object : SensorEventListener {
+        override fun onSensorChanged(e: SensorEvent) { val h = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, e.values[0]).toDouble(); air = air?.let { it + (h - it) * 0.2 } ?: h }
+        override fun onAccuracyChanged(s: Sensor?, a: Int) = Unit
+    }
+
+    /** Légnyomásmérővel az első GPS-magassághoz igazított szint; nélküle (vagy amíg nincs mihez igazítani) a GPS magassága. */
+    private fun height(gps: Double?): Double? {
+        val h = air ?: return gps
+        if (base == null && gps != null) base = gps - h
+        return base?.let { h + it }
     }
 
     override fun onBind(i: Intent?): IBinder? = null
@@ -63,6 +82,7 @@ class RunService : Service() {
         }
         if (started) return START_STICKY
         started = true
+        getSystemService(SensorManager::class.java)?.let { m -> m.getDefaultSensor(Sensor.TYPE_PRESSURE)?.let { m.registerListener(barometer, it, SensorManager.SENSOR_DELAY_NORMAL) } }
         scope.launch {
             if (i?.action == START) rec.start(SystemClock.elapsedRealtime(), type = i.getStringExtra("type").orEmpty()) else if (!rec.restore(SystemClock.elapsedRealtime())) { stopSelf(); return@launch }
             begin()
@@ -98,6 +118,7 @@ class RunService : Service() {
 
     override fun onDestroy() {
         LocationServices.getFusedLocationProviderClient(this).removeLocationUpdates(callback)
+        getSystemService(SensorManager::class.java)?.unregisterListener(barometer)
         scope.cancel()
         wake?.takeIf { it.isHeld }?.release()
         speech?.close()

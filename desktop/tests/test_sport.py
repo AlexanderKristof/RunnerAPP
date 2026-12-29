@@ -50,6 +50,21 @@ def test_jarmu_nem_futas():
     assert top(line([5.0] * 60 + [3.0] * 300))[1] is False  # egy erős, de hihető perc
 
 
+def test_ugralo_magassagbol_nincs_emelkedo(st):
+    flat = lambda f: [{**p, "alt": 150.0 + f(i)} for i, p in enumerate(line([3.0] * 600))]
+    m = run.analyze(flat(lambda i: -23.0 if 200 <= i < 300 else 0.0), B)
+    assert m["alt_bad"] and m["elevation_gain_m"] is None and m["splits"][0]["gain_m"] is None
+    m = run.analyze(flat(lambda i: 12.0 if i >= 200 else 0.0), B)  # egyetlen ugrás: eltolás, nem emelkedő
+    assert not m["alt_bad"] and m["elevation_gain_m"] == 0
+    assert run.analyze(flat(lambda i: i * 0.1), B)["elevation_gain_m"] > 50  # a valódi domb megmarad
+    a = parse_time(now_iso()) - dt.timedelta(days=41)
+    st.db.put("runs", {"id": "magas", "start_time": iso(a), "end_time": iso(a + dt.timedelta(minutes=10)), "distance_m": 0.0, "duration_s": 0.0, "moving_time_s": 0.0, "run_type": "EASY", "source": "APP_GPS", "hr_matched": 0, "note": "", "elevation_gain_m": 65.7})
+    st.db.put("run_points", {"id": "magas-p", "run_id": "magas", "data": run.pack(flat(lambda i: -23.0 if 200 <= i < 300 else 0.0))})
+    st.process_run("magas")
+    page = txt(views.run_page(st, "magas"))
+    assert st.db.get("runs", "magas")["elevation_gain_m"] is None and "magasságadata ugrált" in page and '"emelkedés"' not in page
+
+
 def test_csucsok():
     m = lambda t: {"best_efforts": {}, "distance_m": 100.0, "top_kmh": t}
     r = run.records([{"id": i, "start_time": "2026-01-01", "metrics": m(t)} for i, t in enumerate((12.0, 17.5, None))])

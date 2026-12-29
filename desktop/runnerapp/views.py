@@ -358,6 +358,7 @@ def session_row(x, s, tn):
 
 
 def series(pts, limit=1500):
+    pts = run.clean_alt(pts)[0]
     at, d, v = run.series(pts)
     n, alt = len(pts), [p.get("alt") for p in pts]
     grade, lo, hi = [None] * n, 0, 0

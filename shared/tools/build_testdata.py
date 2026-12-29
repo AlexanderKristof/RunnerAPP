@@ -70,6 +70,9 @@ def cases():
     yield "analyze", "partial_steps", dict(points=P["easy_ok"], bounds=B, weight_kg=90, steps=185)
     yield "analyze", "partial_cadence", dict(points=run.pack([{**p, "cad": 6.0} for p in run.unpack(P["easy_ok"])]), bounds=B, weight_kg=90, steps=185)
     jump = [{**p, "lat": p["lat"] + 0.002} if j == 200 else p for j, p in enumerate(ps)]
+    lift = lambda f: [{**p, "alt": 150.0 + f(j)} for j, p in enumerate(ps)]
+    yield "analyze", "alt_jumps", dict(points=run.pack(lift(lambda j: -23.0 if 100 <= j < 180 else 0.0)), bounds=B, weight_kg=90)
+    yield "analyze", "alt_step", dict(points=run.pack(lift(lambda j: 18.0 if j >= 100 else 0.0)), bounds=B, weight_kg=90)
     for n, pts, sp in (("top_gps_jump", jump, "run"), ("top_sprint", make(20, lambda m: 400 if int(m * 12) % 60 > 5 else 150, None, step=1), "run"), ("top_car", make(12, lambda m: 80 if 3 < m < 8 else 400, None, step=1), "run"), ("top_bike", make(20, lambda m: 170 if m < 15 else 100, None, cad=None), "bike"),
                        ("top_bike_as_run", make(20, lambda m: 170, None, cad=None), "run"), ("top_belt", ps, "treadmill")):
         yield "analyze", n, dict(points=run.pack(pts), bounds=B, weight_kg=90, sport=sp)

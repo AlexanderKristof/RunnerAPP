@@ -102,6 +102,7 @@ A **Ma** oldal mikrofonjával (vagy az app megnyitása nélkül, lásd lentebb) 
 - **Legnagyobb sebesség:** minden GPS-szel rögzített mozgásnál látszik. A Futás és a Trendek oldalon típusonként (könnyű, tempó, hosszú, séta, kerékpár…) külön grafikonja van, alatta a mindenkori csúcsokkal. Csak a legalább 5 másodpercig tartott sebesség számít, az indulás vagy szünet utáni első 15 másodperc nem, mert ott a GPS még pontatlan.
 - **Hihetetlenül gyors mérés:** ha futásként indítottad, de biciklin vagy kocsiban ültél, a mérés nem kerül a rekordok és az átlagok közé. Egy gombbal átírhatod kerékpárra. A határok a Testreszabásban állíthatók.
 - **Futópad:** Futás → *Mozgás indítása* → **Futópad**. Megkérdezi, mekkora km/órára állítod, és az időből kiszámolja a távot; menet közben átállíthatod vagy szüneteltetheted. Utólag is felvihető, telefonon és PC-n is. Beltérben nincs GPS, ezért legnagyobb sebességet itt nem mér.
+- **Emelkedés:** ha a telefonban van légnyomásmérő, a rögzítés azzal méri a szintkülönbséget. Ha nincs, a GPS magasságát használja, és ha az túl sokat ugrál, inkább nem mutat emelkedőt.
 - **Kerékpár:** GPS-szel rögzíthető, tempó helyett km/h-t mutat. **Úszás:** az óráról jön át, vagy kézzel viheted fel.
 - A kerékpár és az úszás beszámít a terhelésbe és a heti összesítőbe, de a futásaid átlagait, rekordjait és tervét nem módosítja.
 

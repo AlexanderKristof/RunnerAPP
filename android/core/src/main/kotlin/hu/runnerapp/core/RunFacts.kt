@@ -477,7 +477,7 @@ object RunFacts {
         val n = f.list("hist").size
         val cover = f.f("zones").d("coverage")
         return mapOf(
-            "hr" to (m.nz("avg_hr") == null), "route" to (i["has_route"] == false), "cadence" to (m.nz("avg_cadence") == null), "splits" to m.list("splits").isEmpty(), "plan" to (i.o("plan") == null), "history" to (n < v("baseline_min")), "history_n" to v("baseline_min") - n,
+            "alt" to m.b("alt_bad"), "hr" to (m.nz("avg_hr") == null), "route" to (i["has_route"] == false), "cadence" to (m.nz("avg_cadence") == null), "splits" to m.list("splits").isEmpty(), "plan" to (i.o("plan") == null), "history" to (n < v("baseline_min")), "history_n" to v("baseline_min") - n,
             "resting" to (i.nz("resting_hr") == null), "sleep" to (f.f("body")["sleep"] == null), "hr_partial" to (m.nz("avg_hr") != null && cover != null && cover < 70), "food" to (i.o("food")?.nz("kcal_target") == null),
         )
     }

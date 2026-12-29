@@ -65,7 +65,7 @@ class SportTest {
         runBlocking { repo.saveRun(run("p", "TREADMILL", 2.0, 30), emptyList()) }
         open("run/p"); wait("Mekkora km/órára"); wait("mekkora km/órára"); gone("/km"); shot("belt_ask")
         rule.onNode(hasSetTextAction() and hasText("Sebesség")).performTextInput("9,6"); rule.onNodeWithText("Számolás").performClick()
-        wait("szalagsebesség"); wait("4,8 km"); gone("max. sebesség"); gone("Milyen volt a ruhád"); gone("helyett"); shot("belt_known")
+        wait("szalagsebesség"); wait("4,8 km"); gone("max. sebesség"); gone("Milyen volt a ruhád"); gone("Futópad helyett"); shot("belt_known")
     }
 
     @Test @Config(qualifiers = "w412dp-h1100dp-xhdpi") fun `futopad elo meres`() {
@@ -86,6 +86,11 @@ class SportTest {
     @Test @Config(qualifiers = "w412dp-h1800dp-xhdpi") fun `gyanus meres`() {
         runBlocking { repo.saveRun(run("auto", "EASY", 1.0, 15), line(6.5, 900)) }
         open("run/auto"); wait("Ez nem futásnak tűnik"); shot("odd"); rule.onNodeWithText("Kerékpár volt").performClick(); wait("max. sebesség"); gone("Ez nem futásnak")
+    }
+
+    @Test @Config(qualifiers = "w412dp-h2400dp-xhdpi") fun `ugralo magassagbol nincs emelkedo`() {
+        runBlocking { repo.saveRun(run("m", "EASY", 1.0, 15).copy(elevation_gain_m = 65.7), line(3.0, 900).mapIndexed { i, p -> p.copy(alt = if (i in 300..400) 127.0 else 150.0) }); assertNull(repo.dao.run("m").first()!!.elevation_gain_m) }
+        open("run/m"); wait("max. sebesség"); wait("Tempó"); gone("Emelkedés"); gone("Magasság"); gone("emelkedés"); shot("alt")
     }
 
     @Test @Config(qualifiers = "w412dp-h2600dp-xhdpi") fun `sebesseg a futasok kozott`() {

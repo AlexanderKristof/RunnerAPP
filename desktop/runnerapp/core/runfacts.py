@@ -431,7 +431,7 @@ def next_run(i, f):
 
 def missing(i, f):
     m = i["metrics"]
-    return {"hr": not m.get("avg_hr"), "route": not i.get("has_route", True), "cadence": not m.get("avg_cadence"), "splits": not m.get("splits"), "plan": not i.get("plan"), "history": len(f["hist"]) < v("baseline_min"), "history_n": v("baseline_min") - len(f["hist"]), "resting": not i.get("resting_hr"),
+    return {"alt": bool(m.get("alt_bad")), "hr": not m.get("avg_hr"), "route": not i.get("has_route", True), "cadence": not m.get("avg_cadence"), "splits": not m.get("splits"), "plan": not i.get("plan"), "history": len(f["hist"]) < v("baseline_min"), "history_n": v("baseline_min") - len(f["hist"]), "resting": not i.get("resting_hr"),
             "sleep": f["body"]["sleep"] is None, "hr_partial": bool(m.get("avg_hr")) and f["zones"].get("coverage") is not None and f["zones"]["coverage"] < 70, "food": not (i.get("food") or {}).get("kcal_target")}
 
 

@@ -166,6 +166,7 @@ def runs():
                 "belt": base(type="TREADMILL", plan=None, metrics=run.summary_only({"distance_m": 5000, "duration_s": 1800, "avg_hr": 141, "avg_cadence": 164}), has_route=False),
                 "belt_fast": base(type="TREADMILL", plan=None, metrics=run.summary_only({"distance_m": 5600, "duration_s": 1800}), has_route=False),
                 "belt_bare": base(type="TREADMILL", plan=None, metrics=run.summary_only({"distance_m": 1, "duration_s": 1800, "avg_hr": 141}), history=[], has_route=False),
+                "alt_jumps": base(points=run.pack([{**p, "alt": 127.0 if 100 <= j < 180 else 150.0} for j, p in enumerate(run.unpack(pts(flat(400), flat(140), 25)))])),
                 "too_fast": base(points=pts(flat(140), flat(118), 20, cad=None))})
     return copy.deepcopy(out)
 

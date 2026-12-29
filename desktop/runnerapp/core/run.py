@@ -176,6 +176,26 @@ def top_speed(points, at, d, sport="run"):
     return (rnd(best * 3.6, 1) if best > 0 else None), False
 
 
+def clean_alt(points):
+    """(pontok, megbízhatatlan-e a magasság). A GPS magassága olykor egy pillanat alatt métereket ugrik, utána más szinten folytatódik.
+    A kis ugrást eltolásként kivesszük; ha összesen sok, az egész görbe használhatatlan, és inkább nincs magasság, mint kitalált emelkedő."""
+    out, last, off, total = [], None, 0.0, 0.0
+    for p in points:
+        if p.get("alt") is not None:
+            if last:
+                dh = p["alt"] - last["alt"]
+                if abs(dh) > max(2.5, 3.0 * (p["t"] - last["t"])):
+                    off -= dh
+                    total += abs(dh)
+            last = p
+            p = {**p, "alt": p["alt"] + off}
+        out.append(p)
+    return ([{**p, "alt": None} for p in points], True) if total >= ALT_JUMPS_M else (out if total else points, False)
+
+
+ALT_JUMPS_M = 20.0  # ennyi méternyi ugrás fölött a GPS-magasság nem használható
+
+
 def climb(alts):
     """Összes emelkedés; ellentett magasságokkal az összes lejtés."""
     alts = [a for a in alts if a is not None]
@@ -284,6 +304,7 @@ def analyze(points, bounds, weight_kg=75.0, steps=None, kcal_factor=1.036, sport
         return None
     if hr_coverage(points, at) < HR_MIN:  # az óra adata részletekben érkezik: töredékből félrevezető átlag és zóna jönne ki
         points = [{**p, "hr": None} for p in points]
+    points, alt_bad = clean_alt(points)
     n, STAND_MS, WALK_MS = len(points), conf.v("stand_kmh") / 3.6, conf.v("walk_kmh") / 3.6
     moving = walk = stand = z2_t = z2_d = 0.0
     zones = [0.0] * 5
@@ -333,7 +354,7 @@ def analyze(points, bounds, weight_kg=75.0, steps=None, kcal_factor=1.036, sport
         "efficiency": rnd(dist / dur * 60 / avg_hr, 4) if avg_hr else None,  # m/perc szívverésenként
         "walk_s": rnd(walk, 1), "stand_s": rnd(stand, 1), "splits": sp, "best_efforts": be,
         "fastest_km": fast["km"] if fast else None, "slowest_km": slow["km"] if slow else None,
-        "segments": segments(at, d, v), "top_kmh": top, "odd": odd,
+        "segments": segments(at, d, v), "top_kmh": top, "odd": odd, "alt_bad": alt_bad,
     }
 
 
@@ -356,7 +377,7 @@ def summary_only(run, bounds=None):
             "elevation_gain_m": run.get("elevation_gain_m"), "kcal": run.get("kcal"), "zones_s": None, "decoupling": None, "z2_pace": None,
             "efficiency": rnd(dist / dur * 60 / run["avg_hr"], 4) if run.get("avg_hr") else None, "walk_s": 0.0, "stand_s": 0.0,
             "elevation_loss_m": None, "moving_pace": rnd((run.get("moving_time_s") or dur) / dist * 1000, 1), "intervals": [], "pauses": [],
-            "splits": [], "best_efforts": {}, "fastest_km": None, "slowest_km": None, "segments": [], "top_kmh": None, "odd": False}
+            "splits": [], "best_efforts": {}, "fastest_km": None, "slowest_km": None, "segments": [], "top_kmh": None, "odd": False, "alt_bad": False}
 
 
 def pace_at_hr(avg_pace, avg_hr, hr, resting_hr=None):

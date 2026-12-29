@@ -32,7 +32,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Egy futás pontonkénti sorozatai a grafikonokhoz és a térképhez. */
-class RunSeries(val pts: List<Point>) {
+class RunSeries(raw: List<Point>) {
+    val pts = RunAnalysis.cleanAlt(raw).first
     val s = RunAnalysis.series(pts)
     /** mp/km; álló vagy nagyon lassú szakaszon null. */
     val pace = s.v.map { if (it > 0.9) 1000 / it else null }

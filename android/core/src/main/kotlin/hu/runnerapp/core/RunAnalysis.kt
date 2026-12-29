@@ -50,6 +50,7 @@ data class RunMetrics(
     val elevationLossM: Double? = null, val movingPace: Double? = null, val intervals: List<Rep> = emptyList(), val pauses: List<Pause> = emptyList(),
     /** A legnagyobb, legalább 5 mp-ig tartott sebesség; null, ha nem mérhető vagy nem hihető. */ val topKmh: Double? = null,
     /** Futva nem hihető, tartósan gyors szakasz van benne (kerékpár, autó). */ val odd: Boolean = false,
+    /** A GPS-magasság ugrált, ezért nincs szintkülönbség. */ val altBad: Boolean = false,
     /** A coach által felismert típus; csak a tárolt jelentésben szerepel. */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val actualType: String? = null,
 )
@@ -167,6 +168,25 @@ object RunAnalysis {
         return best
     }
 
+    /**
+     * (pontok, megbízhatatlan-e a magasság). A GPS magassága olykor egy pillanat alatt métereket ugrik, utána más szinten folytatódik.
+     * A kis ugrást eltolásként kivesszük; ha összesen sok, az egész görbe használhatatlan, és inkább nincs magasság, mint kitalált emelkedő.
+     */
+    fun cleanAlt(points: List<Point>): Pair<List<Point>, Boolean> {
+        var last: Point? = null
+        var off = 0.0
+        var total = 0.0
+        val out = points.map { p ->
+            val a = p.alt ?: return@map p
+            last?.let { val dh = a - it.alt!!; if (abs(dh) > max(2.5, 3.0 * (p.t - it.t))) { off -= dh; total += abs(dh) } }
+            last = p
+            p.copy(alt = a + off)
+        }
+        return if (total >= ALT_JUMPS_M) points.map { it.copy(alt = null) } to true else (if (total > 0) out else points) to false
+    }
+
+    private const val ALT_JUMPS_M = 20.0 // ennyi méternyi ugrás fölött a GPS-magasság nem használható
+
     /** Összes emelkedés; ellentett magasságokkal az összes lejtés. */
     private fun climb(alts: List<Double>): Double? {
         if (alts.size < 2) return null
@@ -248,7 +268,7 @@ object RunAnalysis {
     fun analyze(raw: List<Point>, bounds: List<Int>, weightKg: Double = 75.0, steps: Int? = null, kcalFactor: Double = 1.036, sport: String = "run"): RunMetrics? {
         if (raw.size < 2) return null
         // az óra adata részletekben érkezik: töredékből félrevezető átlag és zóna jönne ki
-        val points = if (hrCoverage(raw) < HR_MIN) raw.map { it.copy(hr = null) } else raw
+        val (points, altBad) = cleanAlt(if (hrCoverage(raw) < HR_MIN) raw.map { it.copy(hr = null) } else raw)
         val s = series(points)
         val dist = s.d.last()
         val dur = s.at.last()
@@ -299,7 +319,7 @@ object RunAnalysis {
             fastestKm = full.minWithOrNull(compareBy({ it.durationS }, { it.km }))?.km,
             slowestKm = full.maxWithOrNull(compareBy({ it.durationS }, { -it.km }))?.km,
             segments = segments(s), elevationLossM = rndN(climb(alts.map { -it }), 1), movingPace = rnd(moving / dist * 1000, 1), intervals = intervals(points, s),
-            topKmh = top.first, odd = top.second,
+            topKmh = top.first, odd = top.second, altBad = altBad,
             pauses = (1 until points.size).filter { (points[it].seg ?: 0) != (points[it - 1].seg ?: 0) }.map { Pause(rnd(s.at[it], 1), rnd(points[it].t - points[it - 1].t, 1)) },
         )
     }

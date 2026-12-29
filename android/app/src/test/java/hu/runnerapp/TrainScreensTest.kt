@@ -42,7 +42,7 @@ class TrainScreensTest {
         wait("Legutóbb"); wait("Sorozat kész"); shot("workout")
         rule.onNodeWithText("Sorozat kész").performClick()
         rule.waitUntil(20000) { runBlocking { testApp.repo.dao.sets(id).first().size == 1 } }
-        assertNotNull(RestTimer.flow.value)
+        rule.waitUntil(5000) { RestTimer.flow.value != null } // a pihenőóra a mentés után indul
         shot("workout2")
         RestTimer.stop(testApp)
         rule.onNodeWithText("Befejezés").performClick()

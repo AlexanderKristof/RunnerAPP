@@ -27,6 +27,7 @@ import com.google.android.gms.location.Priority
 import hu.runnerapp.core.Conf
 import hu.runnerapp.core.num
 import hu.runnerapp.App
+import hu.runnerapp.data.Wake
 import hu.runnerapp.MainActivity
 import hu.runnerapp.R
 import hu.runnerapp.ui.Speech
@@ -86,6 +87,7 @@ class RunService : Service() {
         scope.launch {
             if (i?.action == START) rec.start(SystemClock.elapsedRealtime(), type = i.getStringExtra("type").orEmpty()) else if (!rec.restore(SystemClock.elapsedRealtime())) { stopSelf(); return@launch }
             begin()
+            if (i?.action == START) { Wake.start(application as App); speak(if (Wake.on(application as App)) "Indul a mérés, közben hallgatok rád." else "Indul a mérés.") }
             launch { rec.flow.collect { if (it.state == RecState.IDLE) stopSelf() } }
             for (f in fixes) {
                 rec.add(f).forEach { speak(it) }

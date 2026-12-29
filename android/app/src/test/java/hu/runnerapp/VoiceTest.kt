@@ -7,6 +7,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import hu.runnerapp.core.*
 import hu.runnerapp.data.*
+import androidx.compose.runtime.CompositionLocalProvider
+import hu.runnerapp.ui.LocalMapStub
 import hu.runnerapp.ui.Root
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
@@ -87,7 +89,45 @@ class VoiceTest {
         fun once() = Alarms.of(app.settings.value).filter { it.once }
         talk("holnap délután ötkor emlékeztess a boltra", "igen"); assertTrue("egy igen kevés, a csend nem jóváhagyás", once().isEmpty()); assertEquals("Nem mentettem el semmit.", said.last())
         talk("holnap délután ötkor emlékeztess a boltra", "igen", "igen"); assertEquals(1020, once().single().at)
-        talk("ettem két tojást"); assertTrue("Étkezést hangban nem ment", logs().size == 1); assertTrue("meal_voice" in shadowOf(title().contentIntent).savedIntent.getStringExtra("route")!!)
+        assertTrue(talk("ettem két tojást").toString(), "Beírjam?" in said[1]); assertTrue("igen nélkül étkezést nem ment", logs().size == 1)
+        talk("ettem két tojást", "nem"); assertEquals("Rendben, nem írtam be.", said.last()); assertEquals(1, logs().size)
+        talk("ettem két tojást", "ettem egy almát is", "igen"); assertEquals(3, logs().size); assertEquals("Beírtam a naplóba, 2 tétel.", said.last())
+        assertEquals("Igen, figyelek.", said.first())
+    }
+
+    @Test fun `edzes bemondva`(): Unit = runBlocking {
+        val r = app.repo; r.dao.planDays(today(), today()).first().forEach { r.delete(it) }; r.dao.sessions().first().forEach { r.delete(it) }
+        val tpl = r.dao.templates().first().first { it.name == "Otthoni teljes test A" }; val its = r.dao.templateItems(tpl.id).first(); val brain = Assist(app)
+        suspend fun sets() = r.dao.allSets().first()
+        suspend fun hear(x: String): String { brain.hear(x); return brain.reply }
+        assertTrue("nincs edzés a tervben" in hear("megvolt az edzés")); assertFalse(brain.waits)
+        r.setPlanDay(PlanDay(today(), "WORKOUT", templateId = tpl.id)); val was = sets().size
+        assertTrue(hear("megvolt az edzés"), "a terv szerinti számokkal" in brain.reply && "Mehet?" in brain.reply); assertEquals("igen nélkül nem ment", was, sets().size)
+        hear("nem"); assertFalse(brain.waits); assertEquals(was, sets().size)
+        hear("megcsináltam a mai edzést, 40 perc volt"); assertTrue(brain.reply, "40 perc" in brain.reply); hear("fekvőtámasz 3x15 volt"); assertTrue(brain.work!!.lines.any { it.startsWith("Fekvőtámasz") && "15 ismétlés" in it }); hear("igen")
+        assertEquals("Beírtam. Szép munka!", brain.reply); assertEquals(was + its.sumOf { it.sets }, sets().size); assertEquals("done", r.dao.planDays(today(), today()).first().single().status)
+        val ses = r.dao.sessions().first().single(); assertEquals(40L, java.time.Duration.between(parseInstant(ses.start_time), parseInstant(ses.end_time!!)).toMinutes()); assertNotNull(r.workoutReport(ses.id))
+        assertTrue("már be van írva" in hear("megvolt az edzés"))
+        // külön bemondott gyakorlatok egy edzésbe gyűlnek
+        hear("guggolás négyszer tíz 20 kilóval"); hear("igen"); hear("plank 3x45 másodperc"); hear("igen"); assertEquals(2, r.dao.sessions().first().size); assertEquals(was + its.sumOf { it.sets } + 7, sets().size)
+        assertTrue(hear("mennyi ideig tart az edzés?"), "öltözéssel együtt" in brain.reply && "Az utóbbi négy hétben egy edzésed átlagosan 40 perc" in brain.reply)
+    }
+
+    @Test fun `futas kozben valaszol`(): Unit = runBlocking {
+        val said = mutableListOf<String>(); var q = ArrayDeque<String>(); Ear.fake = { q.removeFirstOrNull()?.let { Ear.Heard(it) } ?: Ear.Heard("", "Nem hallottam semmit.") }
+        suspend fun talk(vararg x: String): String { said.clear(); q = ArrayDeque(x.toList()); Wake.talk(app) { said += it }; return said.last() }
+        val k = shadowOf(app.getSystemService(android.app.KeyguardManager::class.java)); k.setKeyguardLocked(true)
+        app.settings.update { it.copy(wake = true, wakeLocked = false, wakeLoud = false, talkLoud = "", voice = true) }; assertFalse(Wake.may(app)); assertFalse(Wake.loud(app))
+        app.recorder.start(0); (0..200).forEach { app.recorder.add(Fix(it * 1000L, 47.5 + it * 3.0 / 111195, 19.0, 5.0, 100.0)) }
+        try {
+            assertTrue("rögzítés közben zárolva is hall, és hangosan felel", Wake.may(app) && Wake.loud(app))
+            assertTrue(talk("hol tartok?"), said.first() == "Igen, figyelek." && "0,6 kilométer, 3 perc" in said.last() && "Átlagtempó" in said.last())
+            assertTrue("Szünet" in talk("állj")); assertEquals(hu.runnerapp.track.RecState.PAUSED, app.recorder.flow.value.state); assertTrue("Megy tovább" in talk("folytatom")); assertEquals(hu.runnerapp.track.RecState.RUNNING, app.recorder.flow.value.state)
+            assertTrue("piros gomb" in talk("fejezd be")); assertTrue(talk().startsWith("Nem hallottam semmit."))
+            Wake.state.value = Wake.State.LISTEN; k.setKeyguardLocked(false)
+            rule.setContent { CompositionLocalProvider(LocalMapStub provides true) { Root("record") } }; wait("Figyelek, mondd"); shot("run_listen")
+            app.settings.update { it.copy(wake = false) }; Wake.state.value = Wake.State.OFF; wait("ki van kapcsolva"); shot("run_deaf")
+        } finally { app.recorder.discard(); Wake.state.value = Wake.State.OFF; k.setKeyguardLocked(false); app.settings.update { it.copy(wake = false) } }
     }
 
     @Test fun `figyeles feltetelei`() {

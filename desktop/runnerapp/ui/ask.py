@@ -3,7 +3,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 from qfluentwidgets import BodyLabel, CaptionLabel, FluentIcon as I, LineEdit, ProgressBar
 
-from .. import brain
+from .. import brain, worklog
 from ..core.util import num
 from ..db import now_iso
 from ..ear import SIZE, Deaf
@@ -102,9 +102,16 @@ class AskBox(QWidget):
         self.show_state()
 
     def yes(self):
+        if self.draft:
+            self.note_text, self.draft, self.sure = worklog.save(self.win.st, self.draft), None, False
+            self.q.clear()
+            return self.show_state()
         self.go()
 
     def no(self):
+        if self.draft:
+            self.note_text, self.draft, self.sure = "Rendben, nem írtam be.", None, False
+            return self.show_state()
         self.sure, self.note_text = False, "Javítsd ki a mezőben, majd nyomd meg a Kérdezek gombot, vagy mondd újra."
         self.show_state()
         self.q.setFocus()
@@ -113,6 +120,12 @@ class AskBox(QWidget):
     def go(self):
         q = self.q.text().strip()
         if q and not self.busy and not self.hearing and self.on():
+            self.draft, r = worklog.hear(self.win.st, q, self.draft)
+            if r := r or not self.draft and worklog.answer(self.win.st, q):
+                self.note_text = r
+            if self.draft or r:
+                self.sure, self.answer = bool(self.draft), ""
+                return self.show_state()
             self.meant, self.heard, self.card, self.answer = q, self.heard or q, None, ""
             self.ask()
 
@@ -145,7 +158,7 @@ class AskBox(QWidget):
         self.show_state()
 
     # --- állapot ---
-    doubt, rated, deaf = False, True, False
+    doubt, rated, deaf, draft = False, True, False, None
 
     def on(self):
         return self.win.cfg["brain"] and self.win.brain.ready()
@@ -170,6 +183,8 @@ class AskBox(QWidget):
             text = {"listen": "Hallgatlak, beszélj! Ha elhallgatsz, magától befejezem.", "read": "Leírom, amit mondtál…"}.get(ear.state, "Bekapcsolom a mikrofont…")
         elif self.busy:
             text = "Gondolkodom… Az első válasz lassabb, amíg a modell betöltődik."
+        elif self.draft:
+            text = worklog.reply(self.draft)
         elif self.sure:
             text = "Ezt értettem, a mezőben látod. Jól értettem?"
         elif self.want and not ear.ready():

@@ -254,6 +254,21 @@ def cases():
     exs = [dict(id=e["id"], name=e["name"], name_en=e["name_en"]) for e in json.loads((ROOT / "shared/seed/exercises.json").read_text("utf-8"))["exercises"]]
     for n in ("Guggolás vagy lábtoló", "Fekvenyomás", "Döntött törzsű evezés", "Román felhúzás", "Vállból nyomás kézisúlyzóval", "Plank", "Bolgár guggolás", "Ferde pados nyomás kézisúlyzóval", "Mellhez húzás", "Hip thrust", "Combhajlítás gépen", "Oldalemelés", "Pallof press", "Sárkányrepülés"):
         yield "match_exercise", n, dict(name=n, exercises=exs)
+    me = [dict(id=e["id"], name=e["name"], name_en=e["name_en"], measure=e["measure_type"]) for e in json.loads((ROOT / "shared/seed/exercises.json").read_text("utf-8"))["exercises"]]
+    mine = [e["id"] for e in me if e["name"] in ("Goblet guggolás", "Fekvőtámasz", "Plank")]
+    for s in ("Megvolt az edzés", "Figyelsz? Megcsináltam a mai edzést!", "tegnap edzettem 45 percet", "fél órát edzettem", "az edzést letudtam, másfél óra volt", "nem csináltam meg az edzést", "mikor volt edzés?", "holnap edzettem volna", "Két tojást ettem",
+              "fekvőtámasz háromszor tizenkettő", "3x12 fekvőtámasz", "Csináltam 3 sorozat fekvőtámaszt 12 ismétléssel és 4x10 guggolást 20 kilóval", "fekvő támasz 3x12 guggolás 4x10 20 kilóval plank 3x45 másodperc", "húsz fekvőtámaszt csináltam",
+              "fekvőtámasz 12, 10, 8", "plank két perc", "Tegnapelőtt guggolás négyszer tíz 12,5 kg-mal, plank háromszor egy perc", "4x10 guggolás 20 kiló 3x15 fekvőtámasz", "guggolás 3-szor 15 és 3x20 hasprés", "zumba 3x12", "guggolás négyszer tíz 20 kilóval és zumba 3x12", "hát guggoltam", "szólj 5-kor hogy 20 fekvőtámasz",
+              "háromszor negyvenöt másodperc plankot nyomtam és tíz burpee-t", "30 perces edzés megvolt", "Farmer séta 3x40 méter 24 kilóval", ""):
+        yield "work_talk", s or "ures", dict(text=s, exercises=me, mine=mine)
+    it = dict(sets=3, rep_min=8, rep_max=12)
+    yield "work_planned", "first", dict(item=it, last=[], measure="reps")
+    yield "work_planned", "last", dict(item=it, last=[dict(reps=11, weight_kg=20.0), dict(reps=9, weight_kg=20.0)], measure="weight")
+    yield "work_planned", "time", dict(item=dict(sets=2, rep_min=30, rep_max=45), last=[], measure="time")
+    yield "work_planned", "distance", dict(item=dict(sets=2, rep_min=30, rep_max=40), last=[dict(distance_m=50.0)], measure="distance")
+    its = [dict(it, rest_s=90, measure="reps"), dict(sets=3, rep_min=30, rep_max=45, rest_s=60, measure="time", both=True), dict(sets=2, rep_min=30, rep_max=40, rest_s=60, measure="distance")]
+    for n, x in dict(items=dict(items=its), past=dict(items=its, past=[3.0, 41.0, 52.5, 47.0]), one=dict(items=its, past=[41.0]), run=dict(km=5.0, pace=[390, 420]), both=dict(items=its, km=4.0, pace=[390, 420]), nothing=dict()).items():
+        yield "time_need", n, x
     yield "food_total", "e1", dict(items=items)
     yield "recipe", "e1", dict(items=items)
     yield "shopping", "twice", dict(items=items + items[:2])

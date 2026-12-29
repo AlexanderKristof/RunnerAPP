@@ -152,6 +152,17 @@ private fun StartPane() {
 }
 
 /** Erős kontrasztú kijelző: világosban fekete-fehér, sötétben fehér-fekete, hogy napfényben is olvasható legyen. */
+/** Hall-e most a „figyelsz” szóra; ha nem, egy koppintás bekapcsolja, vagy a beállításához visz. */
+@Composable
+private fun ListenChip(ink: Color) {
+    val app = app(); val ctx = LocalContext.current; val nav = LocalNav.current; val p by app.settings.flow.collectAsStateWithLifecycle(); val st by Wake.state.collectAsStateWithLifecycle(); val on = p.wake && st != Wake.State.OFF
+    val text = when { !p.wake -> "A „figyelsz” ki van kapcsolva"; st == Wake.State.LISTEN -> "Figyelek, mondd: „figyelsz”"; st == Wake.State.TALK -> "Hallgatlak…"; st == Wake.State.WAIT -> "A figyelés most szünetel"; else -> "Koppints, és figyelek" }
+    val color = if (on && st != Wake.State.WAIT) LocalData.current.aqua else ink.copy(alpha = 0.75f)
+    TextButton({ if (!on) { if (Ear.allowed(ctx) && Wake.pack.check(ctx)) { app.settings.update { it.copy(wake = true) }; Wake.start(app) } else nav.navigate("settings") } }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(4.dp)) {
+        Icon(if (on) Icons.Rounded.Mic else Icons.Rounded.MicOff, null, Modifier.size(20.dp), tint = color); Spacer(Modifier.width(8.dp)); Text(text, color = color, maxLines = 1)
+    }
+}
+
 @Composable
 fun LivePane(live: Live, onDone: (String?) -> Unit) {
     val app = app(); val scope = rememberCoroutineScope()
@@ -173,6 +184,7 @@ fun LivePane(live: Live, onDone: (String?) -> Unit) {
         }
     }
     val numbers: @Composable ColumnScope.() -> Unit = {
+        ListenChip(ink)
         big(String.format(java.util.Locale.ROOT, "%.2f", t.distanceM / 1000).replace('.', ','), "km", Modifier.fillMaxWidth(), if (low) 52 else 76)
         val bike = Conf.sport(live.type.ifEmpty { "EASY" }) == "bike"; val f = { x: Double? -> x?.let { if (bike) num(3600 / it) else pace(it) } ?: "–" }
         Row { big(clock(t.activeS), "idő", Modifier.weight(1f), if (low) 32 else 40); big(f(t.currentPace), if (bike) "km/h most" else "tempó most", Modifier.weight(1f), if (low) 32 else 40) }

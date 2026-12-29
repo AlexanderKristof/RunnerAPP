@@ -1,0 +1,6 @@
+[
+{"name": "first", "input": {"item": {"sets": 3, "rep_min": 8, "rep_max": 12}, "last": [], "measure": "reps"}, "expected": [{"reps": 8, "weight_kg": null, "duration_s": null, "distance_m": null}, {"reps": 8, "weight_kg": null, "duration_s": null, "distance_m": null}, {"reps": 8, "weight_kg": null, "duration_s": null, "distance_m": null}]},
+{"name": "last", "input": {"item": {"sets": 3, "rep_min": 8, "rep_max": 12}, "last": [{"reps": 11, "weight_kg": 20.0}, {"reps": 9, "weight_kg": 20.0}], "measure": "weight"}, "expected": [{"reps": 11, "weight_kg": 20.0, "duration_s": null, "distance_m": null}, {"reps": 9, "weight_kg": 20.0, "duration_s": null, "distance_m": null}, {"reps": 9, "weight_kg": 20.0, "duration_s": null, "distance_m": null}]},
+{"name": "time", "input": {"item": {"sets": 2, "rep_min": 30, "rep_max": 45}, "last": [], "measure": "time"}, "expected": [{"reps": null, "weight_kg": null, "duration_s": 30, "distance_m": null}, {"reps": null, "weight_kg": null, "duration_s": 30, "distance_m": null}]},
+{"name": "distance", "input": {"item": {"sets": 2, "rep_min": 30, "rep_max": 40}, "last": [{"distance_m": 50.0}], "measure": "distance"}, "expected": [{"reps": null, "weight_kg": null, "duration_s": null, "distance_m": 50.0}, {"reps": null, "weight_kg": null, "duration_s": null, "distance_m": 50.0}]}
+]

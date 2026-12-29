@@ -87,6 +87,7 @@ object Wake {
             } catch (_: Throwable) { return@withContext "A jelszófigyelő ezen a telefonon nem indult el." }
             val f = form(got) ?: return@withContext "Ezt nem értettem jól. Mondd csak ennyit, tisztán: figyelsz."
             app.settings.update { p -> p.copy(wakeWords = (p.wakeWords.split('/') + f).filter { it.isNotBlank() }.distinct().takeLast(6).joinToString("/")) }
+            app.repo.setSetting("s:wake_words", mapOf("forms" to app.settings.value.wakeWords)) // a PC is így ismeri fel a hangodat
             null
         } finally { hold("teach", false) }
     }
@@ -95,22 +96,23 @@ object Wake {
     fun form(tokens: List<String>): String? { val t = tokens.map { it.trim() }.filter { it.isNotEmpty() }; return t.takeIf { it.size in 3..7 && it[0].lowercase() == "f" && it.none { x -> '/' in x || '@' in x || '<' in x } }?.joinToString(" ") }
 
     /** Mikor hallgathat: nyitott asszisztensnél és hívás közben nem, zárolt telefonon csak ha megengedted. */
-    fun may(app: App) = !held && app.getSystemService(AudioManager::class.java).mode == AudioManager.MODE_NORMAL && (app.settings.value.wakeLocked || !app.getSystemService(KeyguardManager::class.java).isKeyguardLocked)
-    fun loud(app: App) = app.settings.value.let { p -> if (Talk.head(app)) p.talkHead else p.wakeLoud || Talk.may(app, p) }
+    fun may(app: App) = !held && app.getSystemService(AudioManager::class.java).mode == AudioManager.MODE_NORMAL && (app.settings.value.wakeLocked || RunTalk.active(app) || !app.getSystemService(KeyguardManager::class.java).isKeyguardLocked)
+    /** Rögzítés közben, ha a hangbemondás be van kapcsolva, hangszórón is válaszol: másképp nem tudnád, hogy hall-e. */
+    fun loud(app: App) = app.settings.value.let { p -> if (Talk.head(app)) p.talkHead else p.wakeLoud || Talk.may(app, p) || RunTalk.active(app) && p.voice }
 
     /** A szó után: megkérdezi, mit szeretnél, és hangban végigviszi, az app megnyitása nélkül. A mentéshez itt is két igen kell. */
     suspend fun talk(app: App, say: suspend (String) -> Unit) {
         val brain = Assist(app, far = true)
-        say("Igen?")
+        say("Igen, figyelek.")
         var misses = 0
         for (turn in 0 until 12) {
             val h = Ear.hear(app, app.settings.value.earLocal)
-            if (h.text.isBlank()) { if (++misses > 1 || brain.ask == null) { if (brain.ask != null) { say("Nem mentettem el semmit."); note(app, "Nem mentettem el semmit", "Nem hallottam választ.", "today") } else if (h.local || turn > 0) note(app, "Nem értettem", h.error.orEmpty(), "today"); return }; say(brain.reply); continue }
+            if (h.text.isBlank()) { if (++misses > 1 || !brain.waits) { if (brain.waits) { say("Nem mentettem el semmit."); note(app, "Nem mentettem el semmit", "Nem hallottam választ.", "today") } else if (h.local || turn > 0) { note(app, "Nem értettem", h.error.orEmpty(), "today"); if (turn == 0) say(h.error.orEmpty()) } else say("Nem hallottam semmit. Szólj újra, ha kellek."); return }; say(brain.reply); continue }
             brain.hear(h.text)
             note(app, "„${brain.heard}”", brain.reply, brain.route ?: "today")
             say(brain.reply)
             brain.open = null
-            if (brain.ask == null) return
+            if (!brain.waits) return
         }
     }
 }
@@ -119,6 +121,7 @@ object Wake {
 class WakeService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var speech: Speech? = null
+    private var usage = 0
     private var job: Job? = null
     override fun onBind(i: Intent?) = null
 
@@ -140,7 +143,7 @@ class WakeService : Service() {
                 if (broken) { Wake.note(app, "A „figyelsz” most nem működik", "A jelszófigyelő ezen a telefonon nem indult el, ezért kikapcsoltam.", "settings"); app.settings.update { it.copy(wake = false) }; break }
                 if (!hit) { delay(1000); continue }
                 Wake.state.value = Wake.State.TALK
-                if (app.visible > 0) { withContext(Dispatchers.Main) { startActivity(Intent(app, AssistActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }; delay(1500) }
+                if (app.visible > 0 && !RunTalk.active(app)) { withContext(Dispatchers.Main) { startActivity(Intent(app, AssistActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }; delay(1500) }
                 else { lock.acquire(180_000); try { withTimeoutOrNull(170_000) { Wake.talk(app) { say(app, it) } } } finally { if (lock.isHeld) lock.release() } }
             }
         } finally { stopSelf() }
@@ -163,7 +166,8 @@ class WakeService : Service() {
 
     private suspend fun say(app: App, text: String) {
         if (!Wake.loud(app)) { getSystemService(VibratorManager::class.java).defaultVibrator.vibrate(VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE)); return }
-        val s = speech ?: Speech(app, if (app.settings.value.wakeLoud) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_ASSISTANT).also { speech = it }
+        val u = if (app.settings.value.wakeLoud) AudioAttributes.USAGE_ALARM else if (RunTalk.active(app)) AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE else AudioAttributes.USAGE_ASSISTANT
+        val s = speech?.takeIf { usage == u } ?: Speech(app, u).also { speech?.close(); speech = it; usage = u }
         val end = CompletableDeferred<Unit>(); s.say(text, app.settings.value.talkVol / 100f) { end.complete(Unit) }; withTimeoutOrNull(60_000) { end.await() }
     }
 

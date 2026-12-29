@@ -157,6 +157,7 @@ object Assistant {
         if (!order && !has("$B\\d")) {
             val q = asks || has("$B(?:mi|mit|mennyi|mennyit|milyen|hány|hogy|hogyan|kell|lehet|fér)$E")
             when {
+                has("${B}(?:meddig|mennyi ideig|mennyi időt|mennyi idő|hány perc|hány óra)$L*$E") && has("${B}(?:edz|fut|tart|igénybe)$L*") && !has("${B}(?:futottam|edzettem|alud)$L*") -> return Ask("time")
                 q && has("${B}(?:időjárás|idő van|idő lesz|eső|esik|esni|havazik|fok van|meleg|hideg|fújni|szél)$L*") -> return Ask("weather")
                 q && has("${B}(?:alud|alvás)$L*") -> return Ask("sleep")
                 q && has("${B}(?:mai napom|mai program|programom|napi program|vár ma rám)$L*|^mi (?:lesz|van) ma$E") -> return Ask("day")

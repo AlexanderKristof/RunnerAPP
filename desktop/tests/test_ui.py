@@ -680,3 +680,45 @@ def test_mas_mozgas_es_sebesseg(win, monkeypatch):
     shot(win, "kerekpar")
     for i in (rid, b):
         win.st.delete_run(i)
+
+
+def test_figyelsz_a_gepen(win, monkeypatch):
+    """A szó után látszik a kis ablak, és hanggal vagy gombbal végig lehet vinni egy edzés beírását."""
+    from runnerapp.store import today
+    from runnerapp.ui import speech, wake
+    li, said, said_by = win.listener, [], iter(["plank 3x45 másodperc", "", "guggolás négyszer tíz", "igen"])
+    monkeypatch.setattr(speech, "say", lambda t, done=None: (said.append(t), done and done(), True)[2])
+    monkeypatch.setattr(wake, "confirm", lambda *a: True)
+
+    def hear():
+        from runnerapp.ear import Deaf
+        t = next(said_by, "")
+        if not t:
+            raise Deaf("Nem hallottam semmit.")
+        return t
+    win.ear.ready, win.ear.hear = lambda: True, hear
+    li.wake.start = lambda: setattr(li.wake, "state", "listen")
+    assert li.item.text() == "Nem figyel"
+    li.toggle()
+    assert win.cfg["wake"] and li.item.text() == "Figyel"
+    shot(win, "wake_on")
+    n = len(win.st.db.rows("workout_sets"))
+    li.wake.state = "talk"
+    li.bus.hit.emit()  # a csend nem jóváhagyás: visszakérdez, a további gyakorlat a vázlatba kerül, és csak igenre ment
+    assert pump(win, lambda: li.phase == "done") and said[0] == "Igen, figyelek." and said[2] == "Nem hallottam. Beírjam?" and said[-1] == "Beírtam. Szép munka!"
+    assert len(win.st.db.rows("workout_sets")) == n + 7 and not li.wake.hold.is_set()
+    li.begin()  # gombbal
+    assert pump(win, lambda: li.phase == "done")
+    li.hear("fekvőtámasz 3x12")
+    assert not li.yes.isHidden() and li.isVisible()
+    if SHOTS:
+        li.grab().save(f"{SHOTS}/wake_card.png")
+    li.no.click()
+    assert pump(win, lambda: li.phase == "done") and said[-1] == "Rendben, nem írtam be." and len(win.st.db.rows("workout_sets")) == n + 7
+    li.hear("mennyi ideig tart az edzés?")
+    assert "perc" in said[-1] and li.yes.isHidden()
+    li.toggle()
+    assert not win.cfg["wake"] and not li.isVisible()
+    for x in win.st.db.rows("workout_sessions", date=today()):
+        if x["note"] == "Bemondva":
+            win.st.db.put("workout_sessions", {"id": x["id"], "deleted": 1})

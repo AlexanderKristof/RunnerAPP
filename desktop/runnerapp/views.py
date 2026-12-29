@@ -4,6 +4,7 @@ import datetime as dt
 from .core import coach, conf, life, nutrition, profile, run, sleep as zz, strength
 from .core.util import add_days, clock, day, days_between, mean, num, pace, rint, slope
 from .db import uid  # noqa: F401 (a window.py innen éri el)
+from . import worklog
 from .store import Snapshot, Store, js, local_date, monday, parse_time, today
 
 MONTHS = ("jan.", "febr.", "márc.", "ápr.", "máj.", "jún.", "júl.", "aug.", "szept.", "okt.", "nov.", "dec.")
@@ -325,7 +326,8 @@ def home(st: Store, days=7) -> list:
     p, nx = pl.get(t), pl.get(add_days(t, 1))
     a = plan_text(p, tn) if p else ("Nincs mára terv", "", "")
     br = life.day_break(t, st.breaks())
-    out.append(card("Ma", text(a[0], cls="big"), text(a[1], a[2], "Megvan, szép munka!" if p and p["status"] == "done" else "", "Betegséget vagy fájdalmat jeleztél: ma inkább pihenj." if s.unwell() else "", f"{BREAKS[br['mode']]} {hu(br['date_to'])}-ig." if br else ""), muted(f"Holnap: {plan_text(nx, tn)[0]}" if nx else ""), actions(["Heti terv", "page/training"], ["Szünet beállítása", "break/new"]), w=6, accent=True))
+    nd = worklog.need(st, p) if p and p["status"] != "done" else None
+    out.append(card("Ma", text(a[0], cls="big"), text(a[1], a[2], worklog.need_text(nd, p["type"] == "RUN") if nd else "", "Megvan, szép munka!" if p and p["status"] == "done" else "", "Betegséget vagy fájdalmat jeleztél: ma inkább pihenj." if s.unwell() else "", f"{BREAKS[br['mode']]} {hu(br['date_to'])}-ig." if br else ""), muted(f"Holnap: {plan_text(nx, tn)[0]}" if nx else ""), actions(["Heti terv", "page/training"], ["Szünet beállítása", "break/new"]), w=6, accent=True))
     out.append(run_question(st, bool(p) and p["type"] == "RUN" and p["status"] != "done"))
     look = st.food_lookup()
     tot = nutrition.total([i for x in st.db.rows("food_logs", date=t) if (i := look(x))])

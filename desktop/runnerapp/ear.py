@@ -157,3 +157,107 @@ class Ear:
         if self.lock.acquire(blocking=False):  # beszéd közben nem
             self.rec = None
             self.lock.release()
+
+
+KWS = "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20.tar.bz2"
+KWS_SHA, KWS_SIZE = "68447f4fbc67e70eee3a93961f36e81e98f47aef73ce7e7ca00885c6cd3616a6", 33_000_000
+_M = "epoch-13-avg-2-chunk-16-left-64"
+KWS_FILES = (f"encoder-{_M}.int8.onnx", f"decoder-{_M}.onnx", f"joiner-{_M}.int8.onnx", "tokens.txt")
+# ahogy a modell a magyar „figyelsz” szót hallja; ugyanaz, mint a telefonon
+FORMS = ["F IY1 D EH1 S", "F IY0 D EH1 S", "F IH1 D EH1 S", "F IY1 D AH1 S", "F IY1 D AE1 S", "F IH1 G Y ER0 Z", "F IH1 G Y ER0 S", "F IH1 G EH1 S", "F IH1 G D EH1 S", "F IY0 D AH1 S"]
+
+
+class Wake:
+    """A „figyelsz” szó figyelése ezen a gépen. A hang csak a memóriában van, nem menti és nem küldi sehová. state: off, load, listen, talk, error"""
+
+    def __init__(self, hit, source=device, spotter=None, own=lambda: []):
+        self.hit, self.source, self.own, self.state, self.error, self.pct = hit, source, own, "off", "", None
+        self.make = spotter or self._spotter
+        self.quit, self.hold, self.thread = threading.Event(), threading.Event(), None
+
+    def folder(self):
+        return data_dir() / "figyel"
+
+    def ready(self) -> bool:
+        return all((self.folder() / f).is_file() for f in KWS_FILES)
+
+    def get(self):
+        if self.ready():
+            return
+        tmp, pack = data_dir() / "figyel.tmp", data_dir() / "figyel.tar.bz2"
+        try:
+            self.pct = 0
+            brain.fetch(KWS, KWS_SHA, pack, lambda n: setattr(self, "pct", min(99, n * 100 // KWS_SIZE)), self.quit.is_set)
+            shutil.rmtree(tmp, ignore_errors=True)
+            tmp.mkdir()
+            with tarfile.open(pack, "r|bz2") as t:
+                for m in t:
+                    name = m.name.rsplit("/", 1)[-1]
+                    if m.isfile() and name in KWS_FILES:
+                        with open(tmp / name, "wb") as f:
+                            shutil.copyfileobj(t.extractfile(m), f)
+            shutil.rmtree(self.folder(), ignore_errors=True)
+            tmp.rename(self.folder())
+            pack.unlink(missing_ok=True)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+            self.pct = None
+
+    def _spotter(self):
+        """Hangdarabokat kap; igaz, ha elhangzott a szó."""
+        import sherpa_onnx as so
+        words = data_dir() / "figyelsz.txt"
+        words.write_text("\n".join(f"{f} @FIGYELSZ" for f in dict.fromkeys(FORMS + list(self.own()))), "utf-8")
+        enc, dec, joi, tok = (str(self.folder() / f) for f in KWS_FILES)
+        k = so.KeywordSpotter(tok, enc, dec, joi, str(words), num_threads=1, keywords_score=1.5, keywords_threshold=0.2)
+        s = k.create_stream()
+
+        def feed(x):
+            s.accept_waveform(RATE, [v / 32768 for v in x])
+            got = False
+            while k.is_ready(s):
+                k.decode_stream(s)
+                if k.get_result(s):
+                    got = True
+                    k.reset_stream(s)
+            return got
+        return feed
+
+    def start(self):
+        if self.thread and self.thread.is_alive():
+            return
+        self.quit.clear()
+        self.hold.clear()
+        self.state, self.error = "load", ""
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+
+    def stop(self):
+        self.quit.set()
+
+    def _run(self):
+        try:
+            self.get()
+            feed = self.make()
+            while not self.quit.is_set():
+                if self.hold.is_set():  # beszélgetés közben a mikrofon a felismerőé
+                    self.state = "talk"
+                    self.quit.wait(0.2)
+                    continue
+                q, close = self.source()
+                try:
+                    while not self.quit.is_set() and not self.hold.is_set():
+                        x = array.array("h", q.get(timeout=5))
+                        self.state = "listen"
+                        if feed(x):
+                            self.hold.set()
+                            self.hit()
+                finally:
+                    close()
+            self.state = "off"
+        except queue.Empty:
+            self.state, self.error = "error", "A mikrofon nem ad hangot. Lehet, hogy más program használja."
+        except Deaf as e:
+            self.state, self.error = "error", str(e)
+        except Exception as e:  # letöltési hiba vagy hiányzó natív könyvtár
+            self.state, self.error = ("off", "") if self.quit.is_set() else ("error", str(e) or "A jelszófigyelő nem indult el.")

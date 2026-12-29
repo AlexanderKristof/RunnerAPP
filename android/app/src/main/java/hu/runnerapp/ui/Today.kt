@@ -40,6 +40,8 @@ fun TodayScreen() {
                     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) { PlanIcon(p?.type ?: "REST", p?.status == "done") }
                     Column(Modifier.weight(1f)) { Text(p?.title(templates) ?: "Nincs mára terv", style = MaterialTheme.typography.titleLarge); if (p?.type == "RUN") parse<RunPlan>(p.run_plan)?.let { Text(it.summary()) } else if (p?.type == "REST") Text("Pihenj, vagy sétálj egyet.") }
                 }
+                val need by produceState<TimeNeed?>(null, p, sets, s) { value = repo.timeNeed(p?.takeIf { it.status != "done" }) }
+                need?.let { Text(it.text(p?.type == "RUN"), style = MaterialTheme.typography.bodyMedium) }
                 if (s.unwell()) Text("Betegséget vagy fájdalmat jeleztél: ma inkább pihenj.")
                 when { p == null -> BigButton("Heti terv megnyitása", light = true) { nav.navigate("plan") }; p.status == "done" -> Text("Megvan, szép munka!")
                     p.type == "RUN" -> BigButton("Futás indítása", icon = Icons.Rounded.PlayArrow, light = true) { nav.navigate("record") }

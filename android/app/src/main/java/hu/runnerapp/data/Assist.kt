@@ -34,6 +34,25 @@ class Assist(private val app: App, /** Háttérben, képernyő nélkül: oldalt 
 
     private fun day(d: String) = when (d) { today() -> "ma"; addDays(today(), 1) -> "holnap, ${huDate(d, true)}"; else -> huDate(d, true) + if (d.take(4) != today().take(4)) " (${d.take(4)})" else "" }
 
+    /** Jóváhagyásra váró, bemondott edzés vagy étkezés: ezekhez egy igen elég. */ var work by mutableStateOf<WorkDraft?>(null); private set
+    var meal by mutableStateOf<MealDraft?>(null); private set
+    /** Döntésre vár-e. */ val waits get() = ask != null || work != null || meal != null
+
+    private fun mealReply(d: MealDraft): String {
+        val x = d.ready; val bad = d.unclear.map { it.said }.filter { it.isNotBlank() }
+        if (x.isEmpty()) return "Ezt nem ismertem fel ételként. Mondd például így: két tojás és egy szelet kenyér."
+        return x.joinToString(", ") { l -> l.name + if (l.usual) "" else ", ${num(l.grams, 0)} gramm" } + "." + (if (x.any { it.guessAmount || it.guessFood || it.made }) " Ebben becslés is van." else "") + (if (bad.isEmpty()) "" else " Ezt nem értettem: ${bad.joinToString(", ")}.") + " Beírjam?"
+    }
+
+    private suspend fun hearMeal() { val d = MealDraft(app.repo, today(), ""); d.read(listOfNotNull(meal?.text?.takeIf { it.isNotEmpty() }, heard).joinToString(", ")); reply = mealReply(d); meal = d.takeIf { it.ready.isNotEmpty() } }
+
+    /** A bemondott edzés vagy étkezés mentése. */
+    private suspend fun keep() {
+        work?.let { reply = app.repo.saveWork(it) }
+        meal?.let { val n = it.save().size; reply = "Beírtam a naplóba${if (n > 1) ", $n tétel" else ""}." }
+        work = null; meal = null
+    }
+
     val name get() = ask?.let { it.text ?: if (it.ring == true) "Ébresztő" else "Emlékeztető" }.orEmpty()
 
     /** Mikor szóljon, olvasva; null, ha az időpont még hiányzik. */
@@ -50,11 +69,15 @@ class Assist(private val app: App, /** Háttérben, képernyő nélkül: oldalt 
 
     suspend fun hear(text: String, now: LocalDateTime = LocalDateTime.now()) {
         if (text.isBlank()) return
-        heard = text.trim(); route = null; val old = ask; val known = app.repo.taught(); if (old == null) heard = known.fix(heard); val a = Assistant.parse(heard, now, old); kind = a.kind; failed = false
+        heard = text.trim(); route = null; failed = false
+        if (ask == null) RunTalk.of(app, heard)?.let { reply = it; kind = "running"; return }
+        val old = ask; val known = app.repo.taught(); if (old == null) heard = known.fix(heard); val a = Assistant.parse(heard, now, old); kind = a.kind; failed = false
+        if (old == null && a.kind !in setOf("yes", "no", "meal")) { val (d, say) = app.repo.hearWork(heard, work); if (d != null || say != null) { work = d; meal = null; kind = "work"; reply = d?.reply ?: say!!; return } }
+        if (a.kind != "yes" && a.kind != "no") { work = null; if (a.kind != "meal") meal = null }
         when (a.kind) {
             in ANSWERS -> { ask = null; sure = false; val w = known.wish(a.kind); if (w == null) reply = Answers.of(app, a.kind) else model(heard, w == MORE) { Answers.of(app, a.kind) } }
-            "meal" -> { ask = null; sure = false; reply = if (far) "Értettem. Az étkezést az értesítésből nyisd meg, ott tudod jóváhagyni." else "Megnyitom, ott jóváhagyhatod."; route = "meal_voice?text=" + java.net.URLEncoder.encode(heard, "UTF-8").replace("+", "%20") }
-            "yes" -> if (old != null) yes(now) else reply = "Mit jegyezzek meg?"
+            "meal" -> { ask = null; sure = false; if (trial) reply = "Ezt a naplóba írnám." else hearMeal() }
+            "yes" -> if (old != null || work != null || meal != null) yes(now) else reply = "Mit jegyezzek meg?"
             "no" -> no()
             "remind", "rest" -> {
                 // a pihenőnapot csak akkor ajánljuk fel, ha aznapra tényleg van terv; fél napra szóló mondatnál a futás még mehet máskor
@@ -71,7 +94,7 @@ class Assist(private val app: App, /** Háttérben, képernyő nélkül: oldalt 
         }
     }
 
-    private companion object { val ANSWERS = setOf("day", "advice", "food", "weather", "sleep", "how", "week") }
+    private companion object { val ANSWERS = setOf("time", "day", "advice", "food", "weather", "sleep", "how", "week") }
 
     /** Aznapra van-e terv, és melyik napra szólt a kihagyás. */ var planned by mutableStateOf(false); private set
     var restDay by mutableStateOf<String?>(null); private set
@@ -85,10 +108,11 @@ class Assist(private val app: App, /** Háttérben, képernyő nélkül: oldalt 
     fun past(a: Ask, now: LocalDateTime = LocalDateTime.now()) = a.days == null && a.date != null && a.at != null && java.time.LocalDate.parse(a.date).atStartOfDay().plusMinutes(a.at!!.toLong()) <= now
     fun ready(now: LocalDateTime = LocalDateTime.now()) = ask?.let { it.kind == "rest" || it.at != null && !past(it, now) } == true
 
-    fun no() { if (sure) { sure = false; ask?.let { reply = describe(it) } } else { reply = if (ask != null) "Rendben, nem mentettem el semmit." else "Rendben."; ask = null; restDay = null } }
+    fun no() { work = null; val fed = meal != null; meal = null; if (fed) { reply = "Rendben, nem írtam be."; return }; if (sure) { sure = false; ask?.let { reply = describe(it) } } else { reply = if (ask != null) "Rendben, nem mentettem el semmit." else "Rendben."; ask = null; restDay = null } }
 
     /** Első igen: megerősítést kér. Második: elmenti. */
     suspend fun yes(now: LocalDateTime = LocalDateTime.now()) {
+        if (work != null || meal != null) { keep(); return }
         val a = ask ?: return
         if (!ready(now)) { reply = if (a.at == null) "Hány órakor szóljak?" else "Ez az időpont már elmúlt. Mondj egy későbbit."; return }
         if (!sure) { sure = true; reply = "Biztos?"; return }

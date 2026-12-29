@@ -1,0 +1,8 @@
+[
+{"name": "items", "input": {"items": [{"sets": 3, "rep_min": 8, "rep_max": 12, "rest_s": 90, "measure": "reps"}, {"sets": 3, "rep_min": 30, "rep_max": 45, "rest_s": 60, "measure": "time", "both": true}, {"sets": 2, "rep_min": 30, "rep_max": 40, "rest_s": 60, "measure": "distance"}]}, "expected": {"train": 16, "measured": false, "low": 31, "high": 41}},
+{"name": "past", "input": {"items": [{"sets": 3, "rep_min": 8, "rep_max": 12, "rest_s": 90, "measure": "reps"}, {"sets": 3, "rep_min": 30, "rep_max": 45, "rest_s": 60, "measure": "time", "both": true}, {"sets": 2, "rep_min": 30, "rep_max": 40, "rest_s": 60, "measure": "distance"}], "past": [3.0, 41.0, 52.5, 47.0]}, "expected": {"train": 47, "measured": true, "low": 62, "high": 72}},
+{"name": "one", "input": {"items": [{"sets": 3, "rep_min": 8, "rep_max": 12, "rest_s": 90, "measure": "reps"}, {"sets": 3, "rep_min": 30, "rep_max": 45, "rest_s": 60, "measure": "time", "both": true}, {"sets": 2, "rep_min": 30, "rep_max": 40, "rest_s": 60, "measure": "distance"}], "past": [41.0]}, "expected": {"train": 16, "measured": false, "low": 31, "high": 41}},
+{"name": "run", "input": {"km": 5.0, "pace": [390, 420]}, "expected": {"train": 34, "measured": false, "low": 49, "high": 59}},
+{"name": "both", "input": {"items": [{"sets": 3, "rep_min": 8, "rep_max": 12, "rest_s": 90, "measure": "reps"}, {"sets": 3, "rep_min": 30, "rep_max": 45, "rest_s": 60, "measure": "time", "both": true}, {"sets": 2, "rep_min": 30, "rep_max": 40, "rest_s": 60, "measure": "distance"}], "km": 4.0, "pace": [390, 420]}, "expected": {"train": 43, "measured": false, "low": 58, "high": 68}},
+{"name": "nothing", "input": {}, "expected": null}
+]

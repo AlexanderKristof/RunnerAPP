@@ -24,6 +24,7 @@ from .food import FoodPage
 from ..server import addresses
 from .profile import ProfilePage, SettingsPage
 from .training import ListWeb, TrainingPage
+from .wake import Listener
 
 ICON = pathlib.Path(__file__).resolve().parents[1] / "assets" / "icon.png"
 
@@ -251,6 +252,7 @@ class MainWindow(FluentWindow):
         self.pages = {p.objectName(): p for p in (HomePage(self), RunsPage(self, "runs", RunList), ComparePage(self), TrendsPage(self), TrainingPage(self), FoodPage(self), SleepPage(self), CoachPage(self), ProfilePage(self), CustomPage(self), SettingsPage(self))}
         for k, p in self.pages.items():
             self.addSubInterface(p, p.icon, p.title, NavigationItemPosition.BOTTOM if k in ("profile", "custom", "settings") else NavigationItemPosition.SCROLL)  # alacsony ablaknál a lista görgethető
+        self.listener = Listener(self)
         self.navigationInterface.setExpandWidth(230)
         self.navigationInterface.setMinimumExpandWidth(1100)  # keskenyebb ablaknál a menü ikonokra csukódik
         self.setMinimumSize(480, 420)
@@ -604,7 +606,7 @@ class MainWindow(FluentWindow):
         self.tray = QSystemTrayIcon(QIcon(str(ICON)), self)
         self.tray.setToolTip("RunnerAPP: " + (self.server_error or f"a szinkronszerver fut (port: {self.cfg['port']})"))
         m = SystemTrayMenu(parent=self)
-        m.addActions([Action(I.HOME, "Megnyitás", triggered=self.bring_up), Action(I.CLOSE, "Kilépés", triggered=QApplication.quit)])
+        m.addActions([Action(I.HOME, "Megnyitás", triggered=self.bring_up), Action(I.CLOSE, "Kilépés", triggered=lambda: (self.listener.close_down(), QApplication.quit()))])
         self.tray.setContextMenu(m)
         self.tray.activated.connect(lambda r: self.bring_up() if r in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick) else None)
         self.tray.show()

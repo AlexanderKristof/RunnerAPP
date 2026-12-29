@@ -6,6 +6,7 @@ import shutil
 import sys
 import tarfile
 import threading
+import time
 import urllib.request
 import wave
 
@@ -87,15 +88,24 @@ def sound(text, speed=SPEED) -> bytes:
     return b.getvalue()
 
 
-def _imre(text, my):
+def _wait(sec, my):
+    end = time.monotonic() + sec
+    while my == _turn and time.monotonic() < end:
+        time.sleep(0.05)
+
+
+def _imre(text, my) -> float:
+    """Elindítja a beszédet, és visszaadja a hosszát másodpercben."""
     import winsound
     f = data_dir() / "beszed.wav"
     b = sound(text)
     if my != _turn:
-        return
+        return 0.0
     winsound.PlaySound(None, 0)
     f.write_bytes(b)
     winsound.PlaySound(str(f), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+    with wave.open(io.BytesIO(b)) as w:
+        return w.getnframes() / w.getframerate()
 
 
 def system():
@@ -119,10 +129,13 @@ def voice() -> bool:
     return sys.platform == "win32" or bool(system())
 
 
-def say(text) -> bool:
+def say(text, done=None) -> bool:
+    """done: a beszéd végén, háttérszálon; hang nélkül is megjön, annyi idő után, amíg a szöveg elolvasható."""
     stop()
-    my = _turn
+    my, guess = _turn, 0.6 + len(text) / 14
     if sys.platform != "win32":
+        if done:
+            threading.Thread(target=lambda: (_wait(guess, my), done()), daemon=True).start()
         return bool(system()) and system().say(spell.words(text)) is not False
     had = ready()
     if not had and system():
@@ -130,6 +143,12 @@ def say(text) -> bool:
 
     def work():
         try:
+            if done:  # beszélgetésben a letöltésre nem várunk
+                try:
+                    _wait(_imre(text, my) if had else guess, my)
+                finally:
+                    done()
+                return download()
             download()
             if my == _turn and ready() and (had or not _tts):
                 _imre(text, my)

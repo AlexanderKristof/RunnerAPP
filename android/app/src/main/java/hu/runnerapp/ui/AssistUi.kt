@@ -44,7 +44,7 @@ private fun listen() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra
 
 /** Mikrofon a Ma oldal fejlécében. */
 @Composable
-fun AssistButton() { val ctx = LocalContext.current; IconButton({ ctx.startActivity(Intent(ctx, AssistActivity::class.java)) }) { Icon(Icons.Rounded.Mic, "Szólj az asszisztensnek") } }
+fun AssistButton() { val ctx = LocalContext.current; val st by Wake.state.collectAsStateWithLifecycle(); IconButton({ ctx.startActivity(Intent(ctx, AssistActivity::class.java)) }) { Icon(Icons.Rounded.Mic, "Szólj az asszisztensnek" + if (st == Wake.State.LISTEN) ", figyel" else "", tint = if (st == Wake.State.LISTEN) LocalData.current.aqua else LocalContentColor.current) } }
 
 /** Egyszeri emlékeztető: kipipálható, törölhető. */
 @Composable
@@ -67,7 +67,7 @@ fun AssistScreen(calls: Int, close: () -> Unit, go: (String) -> Unit) {
 
     /** A választ kimondja, ha szabad; fülhallgatóval a válasz után magától tovább hallgat, amíg döntésre vár. */
     fun answer() {
-        val to = brain.route; val more = brain.ask != null && Talk.head(ctx)
+        val to = brain.route; val more = brain.waits && Talk.head(ctx)
         if (Talk.may(ctx, app.settings.value)) speech.say(brain.reply, p.talkVol / 100f, onEnd = { scope.launch { if (to != null) go(to) else if (more) nextListen.value() } }) else to?.let(go)
         brain.open?.let { i -> brain.open = null; runCatching { ctx.startActivity(i) } }
     }
@@ -94,10 +94,22 @@ fun AssistScreen(calls: Int, close: () -> Unit, go: (String) -> Unit) {
                 if (brain.heard.isNotEmpty()) Muted("„${brain.heard}”")
                 if (hint.isNotEmpty()) Text(hint, color = MaterialTheme.colorScheme.tertiary)
                 val a = brain.ask
-                if (a == null) {
+                val w = brain.work; val m = brain.meal
+                if (w != null || m != null) {
+                    Tile(title = w?.title ?: "Étkezés", color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        w?.let { x -> x.lines.forEach { Text(it) }; if (x.unknown.isNotEmpty()) Text("Nem ismertem fel: ${x.unknown.joinToString(", ")}", color = MaterialTheme.colorScheme.tertiary) }
+                        m?.let { x -> x.ready.forEach { l -> Text("${l.name}: ${num(l.grams, 0)} g" + if (l.guessAmount || l.guessFood || l.made) " (becslés)" else "") }; if (x.unclear.isNotEmpty()) Text("Nem értettem: ${x.unclear.joinToString(", ") { it.said }}", color = MaterialTheme.colorScheme.tertiary) }
+                    }
+                    Text("Beírjam?", style = MaterialTheme.typography.titleMedium)
+                    BigButton("Igen, mehet") { yes() }
+                    Row(Modifier.align(Alignment.CenterHorizontally)) {
+                        if (m != null) TextButton({ speech.stop(); go("meal_voice?text=" + java.net.URLEncoder.encode(m.text, "UTF-8").replace("+", "%20")) }) { Text("Javítom") }
+                        TextButton({ speech.stop(); brain.no() }) { Text("Nem kell") }
+                    }
+                } else if (a == null) {
                     if (brain.thinking) LinearProgressIndicator(Modifier.fillMaxWidth())
                     if (brain.reply.isNotEmpty()) Text(brain.reply, style = MaterialTheme.typography.bodyLarge)
-                    else Muted("Például: „Holnap délután ötkor emlékeztess, hogy vigyem el az autót”, „Ébressz fél hétkor”, „Mi a mai edzés?”, „Mit javasolsz?”, „Mennyi fehérje van hátra?”, „Két tojást ettem reggelire”")
+                    else Muted("Például: „Holnap délután ötkor emlékeztess, hogy vigyem el az autót”, „Ébressz fél hétkor”, „Mi a mai edzés?”, „Mit javasolsz?”, „Mennyi fehérje van hátra?”, „Két tojást ettem reggelire”, „Megvolt az edzés”, „Fekvőtámasz háromszor tizenkettő”")
                     val list = remember(p.alarms) { brain.waiting() }
                     if (list.isNotEmpty()) { Text("Vár rád", style = MaterialTheme.typography.titleSmall); list.take(4).forEach { OnceRow(it) } }
                 } else {
@@ -108,7 +120,7 @@ fun AssistScreen(calls: Int, close: () -> Unit, go: (String) -> Unit) {
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     fun send() { val t = typed; typed = ""; focus.clearFocus(); if (t.isNotBlank()) hear(t) }
-                    OutlinedTextField(typed, { typed = it }, Modifier.weight(1f), label = { Text(if (a == null) "Írd be, vagy mondd" else "Javítás, például: legyen csengős") }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions { send() })
+                    OutlinedTextField(typed, { typed = it }, Modifier.weight(1f), label = { Text(if (a == null) (if (w != null) "Javítás vagy további gyakorlat" else "Írd be, vagy mondd") else "Javítás, például: legyen csengős") }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions { send() })
                     if (typed.isNotBlank()) FilledIconButton({ send() }, Modifier.size(56.dp)) { Icon(Icons.AutoMirrored.Rounded.Send, "Küldés") } else FilledIconButton({ start() }, Modifier.size(56.dp)) { Icon(Icons.Rounded.Mic, "Mondom") }
                 }
                 // hangszórón csak engedéllyel beszél, és erre is kétszer kérdez rá
@@ -185,7 +197,7 @@ private fun WakePart() {
     SwitchRow("Mondd, hogy „figyelsz”", "Bezárt appnál is meghallja, és válaszol", p.wake) { v -> msg = null; if (!v) put(false) else if (Ear.allowed(ctx)) put(true) else ask.launch(listOfNotNull(android.Manifest.permission.RECORD_AUDIO, if (Build.VERSION.SDK_INT >= 33) android.Manifest.permission.POST_NOTIFICATIONS else null).toTypedArray()) }
     if (p.wake) {
         PackState(Wake.pack, st.hu, "A szó felismeréséhez egy kis modell kell. Utána a figyelés internet nélkül, a telefonon fut.") { app.mainExecutor.execute { if (app.visible > 0) Wake.start(app) } }
-        SwitchRow("Zárolt telefonon is", "Ilyenkor bárki megszólíthatja, aki hallótávolságban van", p.wakeLocked) { v -> app.settings.update { it.copy(wakeLocked = v) } }
+        SwitchRow("Zárolt telefonon is", "Ilyenkor bárki megszólíthatja, aki hallótávolságban van. Futás rögzítése közben enélkül is figyel", p.wakeLocked) { v -> app.settings.update { it.copy(wakeLocked = v) } }
         SwitchRow("Hangosan válaszoljon", "Hangszórón és némított telefonon is, az ébresztő hangerején. Nélküle rezeg, és értesítésben ír", p.wakeLoud) { v -> app.settings.update { it.copy(wakeLoud = v) } }
         val ok by Wake.pack.ready.collectAsStateWithLifecycle()
         if (ok) OutlinedButton({ busy = true; msg = "Most mondd: figyelsz"; scope.launch { msg = Wake.teach(app) ?: "Megjegyeztem. Ha néha nem hallja meg, mondd el még kétszer."; busy = false } }, enabled = !busy) { Text("Megtanítom a hangomra") }

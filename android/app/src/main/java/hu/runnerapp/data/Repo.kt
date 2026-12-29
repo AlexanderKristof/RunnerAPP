@@ -334,7 +334,7 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
         return eq.firstOrNull { it.code == "dumbbell" }?.note?.let { Regex("(\\d+(?:[.,]\\d+)?)\\s*kg").findAll(it).map { m -> m.groupValues[1].replace(',', '.').toDouble() }.maxOrNull() }
     }
 
-    suspend fun finishWorkout(sessionId: String): String? {
+    suspend fun finishWorkout(sessionId: String, /** Elvégzettnek jelölje-e a terv edzését. */ mark: Boolean = true): String? {
         val ses = dao.session(sessionId).first() ?: return null
         val sets = dao.sets(sessionId).first()
         if (sets.isEmpty()) { delete(ses); return null }
@@ -343,7 +343,7 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
         val r = workoutReport(sessionId) ?: return null
         val id = uid("report", "WORKOUT:$sessionId")
         save(CoachReport(id, ses.date, "WORKOUT", sessionId, CoreJson.encodeToString(r.metrics), CoreJson.encodeToString(r.findings), updated_at = dao.report(id).first()?.updated_at.orEmpty()))
-        markPlanDone(ses.date, "WORKOUT", ses.template_id)
+        if (mark) markPlanDone(ses.date, "WORKOUT", ses.template_id)
         return id
     }
 
@@ -361,7 +361,7 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
         val past = s.sessions.filter { it.template_id != null && it.template_id == ses.template_id && it.start_time < ses.start_time && it.id in s.setsBySession }.sortedBy { it.start_time }
             .map { x -> s.setsBySession.getValue(x.id).let { ss -> PastWorkout(ss.size, ss.sumOf { (it.reps ?: 0) * (it.weight_kg ?: 0.0) }) } }
         val tomorrow = dao.planDays(addDays(ses.date, 1), addDays(ses.date, 1)).first().firstOrNull { it.type == "RUN" }
-        val dur = ses.end_time?.let { java.time.Duration.between(parseInstant(ses.start_time), parseInstant(it)).toMillis() / 1000.0 }
+        val dur = ses.end_time?.let { java.time.Duration.between(parseInstant(ses.start_time), parseInstant(it)).toMillis() / 1000.0 }?.takeIf { it >= 60 } // bemondott edzésnél az idő hiányozhat
         return withContext(Dispatchers.Default) {
             Strength.workoutReport(WorkoutInput(ex, s.recentMuscles(ses.date), maxWeight(), ses.date, ses.template_id?.let { dao.template(it).first()?.name }, past, dur, s.unwell(ses.date), s.weight, tomorrow?.let { it.core().runPlan?.kind ?: "EASY" }))
         }

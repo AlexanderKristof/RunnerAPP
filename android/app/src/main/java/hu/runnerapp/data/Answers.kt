@@ -13,6 +13,8 @@ object Answers {
     suspend fun of(app: App, kind: String): String = when (kind) {
         "day" -> Morning.text(app).removePrefix("Jó reggelt! ").removeSuffix(" Szép napot!")
         "advice" -> app.repo.advice().take(3).joinToString(" ") { it.text }.ifEmpty { "Ma nincs külön teendő, haladj a terv szerint." }
+        "time" -> { val p = app.repo.dao.planDays(today(), today()).first().firstOrNull(); val n = app.repo.timeNeed(p)
+            listOfNotNull(if (n == null) "Mára nincs edzés a tervben." else "Ma: ${n.text(p!!.type == "RUN").replaceFirstChar { it.lowercase() }}", app.repo.typicalTime()).joinToString(" ") }
         "food" -> food(app.repo)
         "weather" -> (runCatching { WeatherApi.place(app, app.repo)?.let { WeatherApi.fetchDay(it.first, it.second) } }.getOrNull())?.let { (x, d) ->
             (listOf("Most ${num(x.temp, 0)} fok van" + (x.feels?.takeIf { Math.rint(it) != Math.rint(x.temp) }?.let { ", ${num(it, 0)} foknak érződik." } ?: ".")) + d?.lines.orEmpty() + listOfNotNull(d?.tip)).joinToString(" ") } ?: "Az időjárást most nem érem el."

@@ -151,6 +151,12 @@ fun RunScreen(id: String) {
             }
         }
         if (r.sport == "treadmill") item { BeltTile(r) }
+        m.proof?.let { pr -> if (pr.level.isEmpty()) wide { Muted(pr.text) } else item {
+            Tile { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Rounded.Verified, null, tint = MaterialTheme.colorScheme.primary)
+                Column { Text(pr.title, style = MaterialTheme.typography.titleMedium); Text(pr.text) }
+            } }
+        } }
         if (m.odd) item {
             Tile(title = "Ez nem futásnak tűnik", color = MaterialTheme.colorScheme.tertiaryContainer) {
                 Text("Olyan gyors szakasz van benne, ami futva nem jellemző, ezért nem számít a rekordok és az átlagok közé.")

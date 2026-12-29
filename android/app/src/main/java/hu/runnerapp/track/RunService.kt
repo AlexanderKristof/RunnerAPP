@@ -1,5 +1,6 @@
 package hu.runnerapp.track
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
@@ -8,17 +9,21 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import androidx.core.location.LocationCompat
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
@@ -53,7 +58,7 @@ class RunService : Service() {
 
     private val callback = object : LocationCallback() {
         override fun onLocationResult(r: LocationResult) {
-            for (l in r.locations) fixes.trySend(Fix(l.elapsedRealtimeNanos / 1_000_000, l.latitude, l.longitude, l.accuracy.toDouble(), height(if (l.hasAltitude()) l.altitude else null)))
+            for (l in r.locations) fixes.trySend(Fix(l.elapsedRealtimeNanos / 1_000_000, l.latitude, l.longitude, l.accuracy.toDouble(), height(if (l.hasAltitude()) l.altitude else null), LocationCompat.isMock(l)))
         }
     }
 
@@ -62,6 +67,12 @@ class RunService : Service() {
     private var base: Double? = null
     private val barometer = object : SensorEventListener {
         override fun onSensorChanged(e: SensorEvent) { val h = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, e.values[0]).toDouble(); air = air?.let { it + (h - it) * 0.2 } ?: h }
+        override fun onAccuracyChanged(s: Sensor?, a: Int) = Unit
+    }
+
+    /** Lépések a telefonból: az óra lépései sokszor csak részletekben érkeznek meg. */
+    private val walker = object : SensorEventListener {
+        override fun onSensorChanged(e: SensorEvent) = rec.step(e.timestamp / 1_000_000, e.values[0].toLong())
         override fun onAccuracyChanged(s: Sensor?, a: Int) = Unit
     }
 
@@ -83,7 +94,9 @@ class RunService : Service() {
         }
         if (started) return START_STICKY
         started = true
-        getSystemService(SensorManager::class.java)?.let { m -> m.getDefaultSensor(Sensor.TYPE_PRESSURE)?.let { m.registerListener(barometer, it, SensorManager.SENSOR_DELAY_NORMAL) } }
+        getSystemService(SensorManager::class.java)?.let { m -> m.getDefaultSensor(Sensor.TYPE_PRESSURE)?.let { m.registerListener(barometer, it, SensorManager.SENSOR_DELAY_NORMAL) }
+            if (Build.VERSION.SDK_INT < 29 || ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED)
+                m.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)?.let { m.registerListener(walker, it, SensorManager.SENSOR_DELAY_NORMAL, 0) } }
         scope.launch {
             if (i?.action == START) rec.start(SystemClock.elapsedRealtime(), type = i.getStringExtra("type").orEmpty()) else if (!rec.restore(SystemClock.elapsedRealtime())) { stopSelf(); return@launch }
             begin()
@@ -120,7 +133,7 @@ class RunService : Service() {
 
     override fun onDestroy() {
         LocationServices.getFusedLocationProviderClient(this).removeLocationUpdates(callback)
-        getSystemService(SensorManager::class.java)?.unregisterListener(barometer)
+        getSystemService(SensorManager::class.java)?.let { it.unregisterListener(barometer); it.unregisterListener(walker) }
         scope.cancel()
         wake?.takeIf { it.isHeld }?.release()
         speech?.close()

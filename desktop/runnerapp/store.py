@@ -242,6 +242,8 @@ class Store:
         else:
             m = {**run.summary_only({**r, "distance_m": max(1.0, r["distance_m"] or 0), "duration_s": max(1.0, r["duration_s"] or 0)}), "zones_s": s.metrics(r).get("zones_s") if r["avg_hr"] else None}
         r["avg_cadence"] = run.real_cadence(r["distance_m"] or 0, r["moving_time_s"] or r["duration_s"], r["avg_cadence"])
+        if not gone and (p := run.proof({**r, "sport": kind, "mock": r["source_id"] == "mock", "odd": m.get("odd"), "hr_floor": s.bounds[0]}, pts)):
+            m["proof"] = p
         m["kcal"] = r["kcal"] or m.get("kcal")  # amit a karkötő mért, az az igazság
         date, walk, t0 = local_date(r["start_time"]), not conf.is_run(r["run_type"]) or m.get("odd") or (kind == "treadmill" and m["distance_m"] < 10), parse_time(r["start_time"])
         past = [] if m.get("odd") else s.walks[::-1] if kind == "walk" else [x for x in s.others[::-1] if x["run_type"] == r["run_type"]] if walk else s.runs_asc

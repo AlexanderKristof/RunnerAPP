@@ -50,6 +50,30 @@ class RecorderTest {
         assertTrue(said[1].first - said[0].first >= 60)
     }
 
+    /** A telefon lépésszámlálójával; walk: van-e lépés, mock: hamisított helyzet. Az app közben újraindul. */
+    private suspend fun walked(walk: Boolean, mock: Boolean = false): hu.runnerapp.data.Run {
+        app.repo.seed()
+        var r = Recorder(app, app.repo, app.settings)
+        r.start(1_000_000, t0)
+        for (s in 0..500) {
+            if (s == 250) { r = Recorder(app, app.repo, app.settings); r.restore(1_000_000L + s * 1000L, t0.plusSeconds(s.toLong())) }
+            if (walk) r.step(1_000_000L + s * 1000L, 90_000L + (s * 2.7).toLong())
+            r.add(fix(s).copy(mock = mock))
+        }
+        return app.repo.dao.run(r.finish("EASY", "")!!).first()!!
+    }
+
+    @Test fun `igazolt futas a telefon lepeseivel`() = runBlocking {
+        val run = walked(true)
+        assertEquals(1350.0, run.steps!!.toDouble(), 10.0); assertEquals(162.0, run.avg_cadence!!, 3.0)
+        val s = app.repo.snapshot()
+        assertEquals("Igazolt futás", s.metrics[run.id]!!.proof!!.title)
+        val bare = walked(false)
+        assertNull(bare.steps); assertTrue(app.repo.snapshot().metrics[bare.id]!!.proof!!.text.endsWith("hiányzik: lépésszám."))
+        val fake = walked(true, mock = true)
+        assertNull(app.repo.snapshot().metrics[fake.id]!!.proof)
+    }
+
     @Test fun `tul rovid futas nem mentodik`() = runBlocking {
         val r = Recorder(app, app.repo, app.settings)
         r.start(1_000_000, t0); r.add(fix(0)); assertNull(r.finish("EASY", "")); assertTrue(app.repo.dao.runs().first().isEmpty())

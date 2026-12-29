@@ -44,8 +44,9 @@ fun Run.pace() = if (distance_m > 0) pace(duration_s / distance_m * 1000) else "
 private val HM = DateTimeFormatter.ofPattern("HH:mm")
 
 @Composable
-fun RunRow(r: Run, top: Double? = null, onClick: () -> Unit) = ListRow(if (r.distance_m < 10 && r.sport != "run") typeHu(r.run_type) else "${num(r.distance_m / 1000, 2)} km · ${r.speed()}", "${relDate(localDate(r.start_time)).replaceFirstChar { it.uppercase() }} ${localDateTime(r.start_time).format(HM)} · ${typeHu(r.run_type)}" + (top?.let { " · max ${num(it)} km/h" } ?: ""),
-    { PlanIcon(when (r.sport) { "walk" -> "WALK"; "bike" -> "BIKE"; "swim" -> "SWIM"; else -> "RUN" }, false) }, { Column(horizontalAlignment = Alignment.End) { Text(clock(r.duration_s)); r.avg_hr?.let { Muted("${num(it, 0)} bpm") } } }, onClick)
+fun RunRow(r: Run, top: Double? = null, proof: Proof? = null, onClick: () -> Unit) = ListRow(if (r.distance_m < 10 && r.sport != "run") typeHu(r.run_type) else "${num(r.distance_m / 1000, 2)} km · ${r.speed()}", "${relDate(localDate(r.start_time)).replaceFirstChar { it.uppercase() }} ${localDateTime(r.start_time).format(HM)} · ${typeHu(r.run_type)}" + (top?.let { " · max ${num(it)} km/h" } ?: ""),
+    { PlanIcon(when (r.sport) { "walk" -> "WALK"; "bike" -> "BIKE"; "swim" -> "SWIM"; else -> "RUN" }, false) }, { if (proof?.level == "ok") Icon(Icons.Rounded.Verified, proof.title, Modifier.padding(end = 10.dp).size(18.dp), MaterialTheme.colorScheme.primary)
+        Column(horizontalAlignment = Alignment.End) { Text(clock(r.duration_s)); r.avg_hr?.let { Muted("${num(it, 0)} bpm") } } }, onClick)
 
 @Composable
 fun RunsScreen() {
@@ -98,7 +99,7 @@ fun RunsScreen() {
         }
         if (s != null) item { SpeedTile(s) }
         wide { Section("Futások és más mozgások") }
-        items(all, { it.id }) { r -> RunRow(r, s?.metrics?.get(r.id)?.topKmh) { nav.navigate("run/${r.id}") } }
+        items(all, { it.id }) { r -> RunRow(r, s?.metrics?.get(r.id)?.topKmh, s?.metrics?.get(r.id)?.proof) { nav.navigate("run/${r.id}") } }
     }
 }
 

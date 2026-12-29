@@ -27,6 +27,24 @@ class Recorder(ctx: Context, private val repo: Repo, private val settings: Setti
     val flow: StateFlow<Live> = state
     private var outSince = -1L
     private var lastAlert = -1_000_000L
+    private val walked = ArrayDeque<Pair<Long, Long>>() // a lépésszámláló állásai: (monoton idő, darab)
+    @Volatile private var steps = 0L
+
+    /** A telefon lépésszámlálójának új állása. */
+    fun step(timeMs: Long, count: Long) = synchronized(walked) {
+        walked.lastOrNull()?.let { (_, c) -> if (state.value.state == RecState.RUNNING) steps += (count - c).coerceIn(0, 1000) }
+        walked.addLast(timeMs to count)
+        while (walked.size > 2 && timeMs - walked.first().first > 20_000) walked.removeFirst()
+    }
+
+    /** Percenkénti lépésszám az utóbbi kb. 20 mp-ből; null, ha nem volt lépés. */
+    private fun cadence(nowMs: Long): Double? = synchronized(walked) {
+        val a = walked.firstOrNull { nowMs - it.first <= 25_000 } ?: return null
+        val b = walked.last()
+        if (nowMs - b.first > 10_000 || b.first - a.first < 5_000) null else rnd((b.second - a.second) * 60_000.0 / (b.first - a.first)).takeIf { it in 30.0..300.0 }
+    }
+
+    private fun reset(n: Long) = synchronized(walked) { walked.clear(); steps = n }
 
     private fun tracker(type: String) = Tracker(settings.value.autoPause, if (Conf.sport(type) == "bike") Tracker.MAX_BIKE_SPEED else Tracker.MAX_SPEED)
 
@@ -37,8 +55,9 @@ class Recorder(ctx: Context, private val repo: Repo, private val settings: Setti
         points.clear()
         tracker = tracker(type)
         tracker.restore(emptyList(), nowMs)
+        reset(0)
         val iso = ISO_UTC.format(nowWall)
-        sp.edit { putString("start", iso); putBoolean("paused", false); putString("type", type) }
+        sp.edit { remove("steps"); remove("mock"); putString("start", iso); putBoolean("paused", false); putString("type", type) }
         outSince = -1
         lastAlert = -1_000_000L
         state.value = Live(RecState.RUNNING, startIso = iso, type = type)
@@ -49,7 +68,8 @@ class Recorder(ctx: Context, private val repo: Repo, private val settings: Setti
         val iso = sp.getString("start", null) ?: return false
         if (state.value.state != RecState.IDLE) return true
         points.clear()
-        repo.dao.live().mapTo(points) { Point(it.t, it.lat, it.lon, it.alt, seg = it.seg) }
+        repo.dao.live().mapTo(points) { Point(it.t, it.lat, it.lon, it.alt, cad = it.cad, seg = it.seg) }
+        reset(sp.getLong("steps", 0))
         val type = sp.getString("type", "")!!
         tracker = tracker(type)
         tracker.restore(points, nowMs - (nowWall.toEpochMilli() - parseInstant(iso).toEpochMilli()))
@@ -63,10 +83,13 @@ class Recorder(ctx: Context, private val repo: Repo, private val settings: Setti
     suspend fun add(f: Fix): List<String> = lock.withLock {
         val s = state.value
         if (s.state == RecState.IDLE) return emptyList()
-        val (p, km) = tracker.add(f)
+        if (f.mock && !sp.getBoolean("mock", false)) sp.edit { putBoolean("mock", true) }
+        val (raw, km) = tracker.add(f)
+        val p = raw?.copy(cad = cadence(f.timeMs))
         if (p != null) {
             points += p
-            repo.dao.addLive(LivePoint(t = p.t, lat = p.lat, lon = p.lon, alt = p.alt, seg = p.seg ?: 0))
+            repo.dao.addLive(LivePoint(t = p.t, lat = p.lat, lon = p.lon, alt = p.alt, seg = p.seg ?: 0, cad = p.cad))
+            if (steps > 0) sp.edit { putLong("steps", steps) }
         }
         state.value = Live(s.state, tracker.state, if (p != null) points.toList() else s.points, f.accuracy, s.startIso, s.type)
         listOfNotNull(km?.let { kmText(it) }, if (s.state == RecState.RUNNING) paceAlert(f.timeMs) else null)
@@ -101,7 +124,7 @@ class Recorder(ctx: Context, private val repo: Repo, private val settings: Setti
         val pts = points.toList()
         val id = if (pts.size >= 2 && tracker.state.distanceM >= 10) {
             val end = ISO_UTC.format(parseInstant(s.startIso).plusMillis((pts.last().t * 1000).toLong()))
-            repo.saveRun(Run(start_time = s.startIso, end_time = end, distance_m = if (Conf.sport(type) == "treadmill") 0.0 else tracker.state.distanceM, duration_s = tracker.state.activeS, moving_time_s = tracker.state.activeS, run_type = type, source = "APP_GPS", note = note.trim()), pts)
+            repo.saveRun(Run(start_time = s.startIso, end_time = end, distance_m = if (Conf.sport(type) == "treadmill") 0.0 else tracker.state.distanceM, duration_s = tracker.state.activeS, moving_time_s = tracker.state.activeS, run_type = type, source = "APP_GPS", source_id = "mock".takeIf { sp.getBoolean("mock", false) }, steps = steps.toInt().takeIf { it > 0 }, note = note.trim()), pts)
         } else null
         clear()
         id

@@ -21,7 +21,7 @@ import kotlinx.serialization.json.doubleOrNull
 
 /** Folyamatban lévő futás pontjai: rögzítés közben azonnal lemezre kerülnek, összeomlás után folytatható. */
 @Entity(tableName = "live_points")
-data class LivePoint(@PrimaryKey(autoGenerate = true) val n: Long = 0, val t: Double, val lat: Double, val lon: Double, val alt: Double?, val seg: Int)
+data class LivePoint(@PrimaryKey(autoGenerate = true) val n: Long = 0, val t: Double, val lat: Double, val lon: Double, val alt: Double?, val seg: Int, val cad: Double? = null)
 
 @Dao
 interface AppDao {
@@ -71,7 +71,7 @@ interface AppDao {
     entities = [Equipment::class, Exercise::class, WorkoutTemplate::class, TemplateItem::class, PlanRow::class, WorkoutSession::class, WorkoutSet::class, Run::class, RunPoint::class,
         RunSplit::class, Food::class, Recipe::class, RecipeItem::class, MealTemplate::class, MealTemplateItem::class, FoodLog::class, PlannedMeal::class, Daily::class, ProfileRow::class,
         Goal::class, GeneratedPlan::class, CoachReport::class, AdviceLog::class, SettingRow::class, BreakRow::class, Shoe::class, RunInfo::class, LivePoint::class],
-    version = 5, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5)],
+    version = 6, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5), AutoMigration(5, 6)],
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): AppDao

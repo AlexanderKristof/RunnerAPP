@@ -75,10 +75,11 @@ class Health(private val ctx: Context, private val repo: Repo, private val recor
         val pts = repo.dao.points(run.id)?.let { RunAnalysis.unpack(it.data) } ?: return false
         val b = body(parseInstant(run.start_time), parseInstant(run.end_time))
         if (b.hr.isEmpty() && b.cad.isEmpty()) return false
-        val merged = HrMatch.merge(pts, b.hr, b.cad)
+        val merged = HrMatch.merge(pts, b.hr, b.cad, keep = true)
         val ok = HrMatch.coverage(merged) >= 0.8
-        if (merged != pts || b.steps != run.steps || ok) {
-            repo.save(RunPoint(uid("points", run.id), run.id, RunAnalysis.pack(merged), updated_at = repo.dao.points(run.id)?.updated_at.orEmpty()), run.copy(steps = b.steps ?: run.steps, hr_matched = if (ok) 1 else 0))
+        val steps = maxOf(b.steps ?: 0, run.steps ?: 0).takeIf { it > 0 }
+        if (merged != pts || steps != run.steps || ok) {
+            repo.save(RunPoint(uid("points", run.id), run.id, RunAnalysis.pack(merged), updated_at = repo.dao.points(run.id)?.updated_at.orEmpty()), run.copy(steps = steps, hr_matched = if (ok) 1 else 0))
             repo.processRun(run.id)
         }
         ok

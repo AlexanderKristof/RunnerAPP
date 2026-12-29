@@ -207,6 +207,7 @@ class Repo(private val ctx: Context, val db: AppDb, val settings: Settings) {
         // a részletes adatot már töröltük: a mentett elemzés számai érvényesek
         val kept = if (m == null && dao.points(runId)?.data == "") s.metrics[runId]?.takeIf { it.bestEfforts.isNotEmpty() || it.splits.isNotEmpty() } else null
         if (m == null) m = kept ?: summary(old).copy(zonesS = if (old.avg_hr == null) null else hu.runnerapp.health.HrMatch.zones(hr, s.bounds) ?: s.metrics[runId]?.zonesS)
+        if (kept == null) m = m.copy(proof = RunAnalysis.proof(ProofIn(kind, run.source, run.distance_m, run.duration_s, run.steps, run.avg_hr, run.hr_matched, s.bounds[0], run.source_id == "mock", m.odd), pts))
         m = m.copy(kcal = run.kcal ?: m.kcal) // amit az óra mért, az az igazság
         val date = localDate(run.start_time)
         val walk = !Conf.isRun(run.run_type) || m.odd || (kind == "treadmill" && m.distanceM < 10)

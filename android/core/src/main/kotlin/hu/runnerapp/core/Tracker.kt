@@ -5,7 +5,7 @@ import kotlin.math.cos
 import kotlin.math.max
 
 /** Nyers GPS-minta. timeMs: monoton óra (elapsedRealtime), accuracy méterben. */
-data class Fix(val timeMs: Long, val lat: Double, val lon: Double, val accuracy: Double, val alt: Double? = null)
+data class Fix(val timeMs: Long, val lat: Double, val lon: Double, val accuracy: Double, val alt: Double? = null, /** Helyzetet hamisító alkalmazástól jött. */ val mock: Boolean = false)
 
 data class TrackState(
     val distanceM: Double = 0.0, val activeS: Double = 0.0, val autoPaused: Boolean = false, val manualPaused: Boolean = false,

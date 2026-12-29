@@ -53,6 +53,17 @@ data class RunMetrics(
     /** A GPS-magasság ugrált, ezért nincs szintkülönbség. */ val altBad: Boolean = false,
     /** A coach által felismert típus; csak a tárolt jelentésben szerepel. */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val actualType: String? = null,
+    /** Összeillenek-e a futás adatai; az app tölti ki. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val proof: Proof? = null,
+)
+
+/** level: ok (igazolt), likely (valószínű) vagy üres (még hiányzik hozzá valami). */
+@Serializable data class Proof(val level: String, val title: String, val text: String)
+
+@Serializable
+data class ProofIn(
+    val sport: String, val source: String, val distanceM: Double = 0.0, val durationS: Double = 0.0, val steps: Int? = null, val avgHr: Double? = null, val hrMatched: Int = 0,
+    val hrFloor: Int, val mock: Boolean = false, val odd: Boolean = false,
 )
 
 @Serializable
@@ -322,6 +333,40 @@ object RunAnalysis {
             topKmh = top.first, odd = top.second, altBad = altBad,
             pauses = (1 until points.size).filter { (points[it].seg ?: 0) != (points[it - 1].seg ?: 0) }.map { Pause(rnd(s.at[it], 1), rnd(points[it].t - points[it - 1].t, 1)) },
         )
+    }
+
+    /** Összeillenek-e a futás egymástól független adatai; null, ha nincs mit mondani. Aminek ellentmondanak az adatok, arról nem ír semmit: a jelzés dicséret, a hiánya nem vád. */
+    fun proof(i: ProofIn, points: List<Point>): Proof? {
+        val belt = i.sport == "treadmill"
+        if ((i.sport != "run" && !belt) || i.mock || i.odd || i.source == "GPX" || (!belt && i.source == "MANUAL")) return null
+        val hr = i.avgHr.nz().takeIf { i.source != "MANUAL" || i.hrMatched != 0 }
+        var dur = i.durationS; var dist = i.distanceM
+        var route = false; var total = 0.0; var good = 0.0; var bad = 0.0
+        val gps = !belt && points.size > 1
+        if (gps) {
+            val s = series(points)
+            dur = s.at.last(); dist = s.d.last()
+            var gaps = 0.0
+            for (k in 1 until points.size) {
+                val q = s.at[k] - s.at[k - 1]
+                if (q > 15) gaps += q
+                if (s.v[k] < WALK_MS) continue
+                total += q
+                val c = points[k].cad.nz() ?: continue
+                if (c in 120.0..240.0 && s.v[k] * 60 / c <= MAX_STRIDE) good += q else bad += q
+            }
+            route = gaps <= 0.1 * dur
+        }
+        if (dur < 300 || (!belt && dist < 500) || (gps && total < 180)) return null
+        val steps = if (good + bad > 0) {
+            if (bad > 0.2 * (good + bad)) return null
+            good >= 0.8 * total
+        } else (i.steps ?: 0).let { n -> n / dur * 60 in 110.0..240.0 && (dist < 10 || dist / n <= MAX_STRIDE) }
+        if (hr != null && hr < i.hrFloor) return null
+        if (route && steps) return Proof("ok", "Igazolt futás", "Az útvonalad és a lépéseid végig összeillenek" + if (hr != null) ", és a pulzusod is futásra vall." else ".")
+        if (steps && hr != null) return Proof("likely", "Valószínű futás", "A lépéseid és a pulzusod futásra vallanak. ${if (belt) "Beltérben" else "Teljes útvonal nélkül"} ennél biztosabbat nem lehet mondani.")
+        val need = listOfNotNull("útvonal".takeIf { !belt && !route }, "lépésszám".takeIf { !steps }, "pulzus".takeIf { belt && hr == null })
+        return Proof("", "", "${if (belt) "A „Valószínű futás”" else "Az „Igazolt futás”"} jelzéshez még hiányzik: ${need.joinToString(", ")}.")
     }
 
     private class Win(val a: Double, val b: Double, val mean: Double, mid: Double) { val v = min(mean, mid) }

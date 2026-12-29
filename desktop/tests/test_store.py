@@ -241,3 +241,20 @@ def test_hangos_etkezes_mezoi(tmp_path):
     assert (d.get("food_logs", "uj")["source"], d.get("food_logs", "uj")["said"]) == ("voice", "ettem egy almát")
     assert d.get("food_logs", "regi")["source"] is None
     assert [x["kcal"] for x in Store(d).food_days("2026-12-24")][0] > 0
+
+
+def test_igazolt_futas(full):
+    """A jelzés a futás oldalán és a listában is látszik; hiányzó adatnál csak azt írja, mi kell hozzá, kézi vagy betöltött futásnál semmit."""
+    s = full.snapshot()
+    r = s.runs[0]
+    assert s.metrics(r)["proof"]["level"] == "ok" and views.run_row(r, s.metrics(r))["sub"].endswith("igazolt")
+    page = lambda: json.dumps(views.run_page(full, r["id"]), ensure_ascii=False)
+    assert "✓ Igazolt futás" in page()
+    for change, want in (({"source": "GPX"}, None), ({"source_id": "mock"}, None)):
+        old = {k: r[k] for k in change}
+        full.db.put("runs", {"id": r["id"], **change})
+        full.process_run(r["id"])
+        assert full.snapshot().metrics(r).get("proof") is want and "Igazolt futás" not in page()
+        full.db.put("runs", {"id": r["id"], **old})
+    full.process_run(r["id"])
+    assert "✓ Igazolt futás" in page()

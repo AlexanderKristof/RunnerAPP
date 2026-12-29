@@ -100,8 +100,8 @@ private fun StartPane() {
         if (loc) go() else snack("Pontos helyadat nélkül nem tudjuk rögzíteni a futást.")
     }
     fun tryStart() {
-        val need = listOfNotNull(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null).filter { !ctx.has(it) }
-        if (need.isEmpty() || (loc && need == listOf(Manifest.permission.POST_NOTIFICATIONS) && ask)) go() else { ask = true; perms.launch(need.toTypedArray()) }
+        val need = listOfNotNull(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null, if (Build.VERSION.SDK_INT >= 29) Manifest.permission.ACTIVITY_RECOGNITION else null).filter { !ctx.has(it) }
+        if (need.isEmpty() || (loc && ask && need.none { "LOCATION" in it })) go() else { ask = true; perms.launch(need.toTypedArray()) }
     }
     Screen("Új mozgás", bottom = { Box(Modifier.navigationBarsPadding().padding(16.dp, 8.dp)) { BigButton(if (sport == "swim") "Úszás felvitele" else if (app.recorder.interrupted && out) "Folytatás" else "Start", icon = if (sport == "swim") Icons.Rounded.Edit else Icons.Rounded.PlayArrow, enabled = sport != "treadmill" || (p.beltKmh.dbl() ?: 0.0) in 1.0..30.0) {
         if (sport == "swim") { nav.popBackStack(); nav.navigate("manual_run?type=$kind") }

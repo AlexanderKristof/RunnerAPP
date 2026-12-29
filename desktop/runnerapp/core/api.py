@@ -24,6 +24,7 @@ CALLS = {
     "hr_bounds": lambda i: profile.hr_bounds(i["max_hr"], i.get("resting_hr")),
     "pace_zones": lambda i: profile.pace_zones(profile.est_5k(i["distance_m"], i["duration_s"], i.get("avg_hr"), i["max_hr"], i.get("resting_hr"))),
     "analyze": lambda i: run.analyze(run.unpack(i["points"]), i["bounds"], i["weight_kg"], i.get("steps"), sport=i.get("sport") or "run"),
+    "proof": lambda i: run.proof(i, run.unpack(i["points"]) if i.get("points") else []),
     "predict": lambda i: run.predict(i["efforts"]),
     "same_route": lambda i: run.same_route(run.unpack(i["a"]), run.unpack(i["b"])),
     "z2_trend": lambda i: run.z2_trend(i["runs"], i["today"]),

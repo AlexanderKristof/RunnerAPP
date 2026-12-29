@@ -28,10 +28,11 @@ object HrMatch {
     /** Lépésszám-időszakokból percenkénti lépésszám; az 5 percnél hosszabb átlagok már nem mondanak semmit. */
     fun cadence(steps: List<Steps>): List<Sample> = steps.filter { it.to - it.from in 5.0..300.0 }.map { Sample((it.from + it.to) / 2, it.count * 60 / (it.to - it.from)) }.filter { it.v in 60.0..240.0 }.sortedBy { it.t }
 
-    fun merge(points: List<Point>, hr: List<Sample>, cad: List<Sample>): List<Point> {
+    /** keep: a telefon saját lépésütemét az óra hiányosabb adata nem írja felül. */
+    fun merge(points: List<Point>, hr: List<Sample>, cad: List<Sample>, keep: Boolean = false): List<Point> {
         val h = hr.filter { it.v in 30.0..240.0 }.sortedBy { it.t }
         val c = cad.filter { it.v in 0.0..300.0 }.sortedBy { it.t }
-        return points.map { p -> p.copy(hr = at(h, p.t)?.let { rnd(it) } ?: p.hr, cad = at(c, p.t)?.let { rnd(it) } ?: p.cad) }
+        return points.map { p -> p.copy(hr = at(h, p.t)?.let { rnd(it) } ?: p.hr, cad = p.cad?.takeIf { keep && it >= 60 } ?: at(c, p.t)?.let { rnd(it) } ?: p.cad) }
     }
 
     fun coverage(points: List<Point>) = if (points.isEmpty()) 0.0 else points.count { it.hr != null } / points.size.toDouble()

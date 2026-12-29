@@ -367,6 +367,50 @@ def real_cadence(dist, moving_s, cad):
     return cad if cad and moving_s and real_steps(dist, cad * moving_s / 60) else None
 
 
+def proof(i, points):
+    """Összeillenek-e a futás egymástól független adatai: {"level": "ok" | "likely" | "", "title", "text"}, vagy None, ha nincs mit mondani.
+    Aminek ellentmondanak az adatok, arról nem ír semmit: a jelzés dicséret, a hiánya nem vád."""
+    sport, watch = i["sport"], i["source"] != "MANUAL" or i.get("hr_matched")
+    if sport not in ("run", "treadmill") or i.get("mock") or i.get("odd") or i["source"] == "GPX" or (sport == "run" and i["source"] == "MANUAL"):
+        return None
+    pts = points if sport == "run" and len(points) > 1 else []
+    dur, dist, hr = i["duration_s"] or 0, i["distance_m"] or 0, i.get("avg_hr") if watch else None
+    route, total, good, bad = False, 0.0, 0.0, 0.0
+    if pts:
+        at, d, v = series(pts)
+        dur, dist, walk = at[-1], d[-1], conf.v("walk_kmh") / 3.6
+        gaps = 0.0
+        for k in range(1, len(pts)):
+            q = at[k] - at[k - 1]
+            gaps += q if q > 15 else 0
+            if v[k] >= walk:
+                total += q
+                c = pts[k].get("cad")
+                if c:
+                    if 120 <= c <= 240 and v[k] * 60 / c <= MAX_STRIDE:
+                        good += q
+                    else:
+                        bad += q
+        route = gaps <= 0.1 * dur
+    if dur < 300 or (sport == "run" and dist < 500) or (pts and total < 180):
+        return None
+    if good + bad > 0:
+        if bad > 0.2 * (good + bad):
+            return None
+        steps = good >= 0.8 * total
+    else:
+        n = i.get("steps") or 0
+        steps = 110 <= n / dur * 60 <= 240 and (dist < 10 or dist / n <= MAX_STRIDE)
+    if hr and hr < i["hr_floor"]:
+        return None
+    if route and steps:
+        return {"level": "ok", "title": "Igazolt futás", "text": "Az útvonalad és a lépéseid végig összeillenek" + (", és a pulzusod is futásra vall." if hr else ".")}
+    if steps and hr:
+        return {"level": "likely", "title": "Valószínű futás", "text": "A lépéseid és a pulzusod futásra vallanak. " + ("Beltérben" if sport == "treadmill" else "Teljes útvonal nélkül") + " ennél biztosabbat nem lehet mondani."}
+    need = [n for n, x in (("útvonal", sport == "run" and not route), ("lépésszám", not steps), ("pulzus", sport == "treadmill" and not hr)) if x]
+    return {"level": "", "title": "", "text": f"{'A „Valószínű futás”' if sport == 'treadmill' else 'Az „Igazolt futás”'} jelzéshez még hiányzik: {', '.join(need)}."}
+
+
 def summary_only(run, bounds=None):
     """Mutatók pont nélküli (kézi, vagy útvonal nélkül importált) futáshoz."""
     dist, dur = run["distance_m"], run["duration_s"]

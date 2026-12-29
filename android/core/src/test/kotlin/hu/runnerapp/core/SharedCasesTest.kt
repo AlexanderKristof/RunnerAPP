@@ -64,6 +64,7 @@ class SharedCasesTest {
         "hr_bounds" to f<HrIn, List<Int>> { Profile.hrBounds(it.maxHr, it.restingHr) },
         "pace_zones" to f<PaceIn, Map<String, List<Int>>> { Profile.paceZones(Profile.est5k(it.distanceM, it.durationS, it.avgHr, it.maxHr, it.restingHr)) },
         "analyze" to f<AnalyzeIn, RunMetrics?> { RunAnalysis.analyze(RunAnalysis.unpack(it.points), it.bounds, it.weightKg, it.steps, sport = it.sport) },
+        "proof" to f<JsonElement, Proof?> { RunAnalysis.proof(CoreJson.decodeFromJsonElement<ProofIn>(it), it.obj().str("points")?.let { p -> RunAnalysis.unpack(p) }.orEmpty()) },
         "predict" to f<Efforts, Map<String, Double>> { RunAnalysis.predict(it.efforts) },
         "same_route" to f<Routes, Boolean> { RunAnalysis.sameRoute(RunAnalysis.unpack(it.a), RunAnalysis.unpack(it.b)) },
         "z2_trend" to f<Trend, Double?> { RunAnalysis.z2Trend(it.runs, it.today) },

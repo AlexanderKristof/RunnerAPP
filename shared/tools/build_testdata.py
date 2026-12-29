@@ -76,6 +76,13 @@ def cases():
     for n, pts, sp in (("top_gps_jump", jump, "run"), ("top_sprint", make(20, lambda m: 400 if int(m * 12) % 60 > 5 else 150, None, step=1), "run"), ("top_car", make(12, lambda m: 80 if 3 < m < 8 else 400, None, step=1), "run"), ("top_bike", make(20, lambda m: 170 if m < 15 else 100, None, cad=None), "bike"),
                        ("top_bike_as_run", make(20, lambda m: 170, None, cad=None), "run"), ("top_belt", ps, "treadmill")):
         yield "analyze", n, dict(points=run.pack(pts), bounds=B, weight_kg=90, sport=sp)
+    pf = lambda pts=None, **kw: {**dict(sport="run", source="APP_GPS", distance_m=6000.0, duration_s=2400.0, steps=None, avg_hr=150.0, hr_matched=1, hr_floor=B[0], mock=False, odd=False), **({"points": run.pack(pts)} if pts else {}), **kw}
+    cut = lambda a, b: [{**p, "cad": None} if a <= j < b else p for j, p in enumerate(ps)]
+    for n, x in dict(ok=pf(ps), no_pulse=pf(ps, avg_hr=None), low_pulse=pf(ps, avg_hr=75.0), mock=pf(ps, mock=True), odd=pf(ps, odd=True), gpx=pf(ps, source="GPX"), walk=pf(ps, sport="walk"), short=pf(ps[:40]),
+                     few_steps=pf(cut(0, 200)), some_gaps=pf(cut(100, 150)), bike=pf(make(20, lambda m: 170, None, cad=60)), no_cad=pf(cut(0, 9999)), total_steps=pf(cut(0, 9999), steps=6600), few_total=pf(cut(0, 9999), steps=185),
+                     holes=pf([p for j, p in enumerate(ps) if j % 100 < 20 or j % 10 == 0]), watch=pf(source="HEALTH_CONNECT", steps=6500), watch_bare=pf(source="HEALTH_CONNECT", steps=None, avg_hr=None), manual=pf(source="MANUAL", steps=6500),
+                     belt=pf(sport="treadmill", source="MANUAL", steps=6500), belt_typed=pf(sport="treadmill", source="MANUAL", steps=6500, hr_matched=0), belt_bare=pf(sport="treadmill", source="MANUAL", avg_hr=None, distance_m=0.0)).items():
+        yield "proof", n, x
     yield "predict", "mixed", dict(efforts={"400": 98, "1000": 285.4, "3000": 930, "5000": 1610.2})
     yield "predict", "only_1k", dict(efforts={"400": 98, "1000": 285.4})
     yield "same_route", "same", dict(a=P["easy_ok"], b=run.pack(make(39.5, lambda m: 412, None)))

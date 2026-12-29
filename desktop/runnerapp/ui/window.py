@@ -52,7 +52,7 @@ class HomePage(WebPage):
 
 class RunList(ListWeb):
     def __init__(self, page):
-        super().__init__(page, "run", lambda: [(r["id"], f"{views.cap(views.rel(local_date(r['start_time'])))}\n{views.run_title(r)} · {views.type_name(r['run_type'])}") for r in self.st.db.rows("runs", "-start_time")], "Dátum vagy típus")
+        super().__init__(page, "run", lambda: [(ok := views.proven(self.st))] and [(r["id"], f"{views.cap(views.rel(local_date(r['start_time'])))}\n{views.run_title(r)} · {views.type_name(r['run_type'])}{' ✓' if r['id'] in ok else ''}") for r in self.st.db.rows("runs", "-start_time")], "Dátum vagy típus")
         self.button("GPX/TCX import", self.load, I.DOWNLOAD)
         self.button("GPX export", self.save, I.SHARE)
         self.button("Felvitel", self.add, I.ADD)

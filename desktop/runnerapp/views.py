@@ -59,8 +59,13 @@ def run_title(r):
     return f"{num(r['distance_m'] / 1000, 2)} km · {pace(r['duration_s'] / r['distance_m'] * 1000) if r['distance_m'] else '–'} /km"
 
 
+def proven(st) -> set:
+    """Az igazolt futások azonosítói."""
+    return {r["ref_id"] for r in st.db.rows("coach_reports", scope="RUN") if ((js(r["metrics"]) or {}).get("proof") or {}).get("level") == "ok"}
+
+
 def run_row(r, m=None):
-    return {"title": run_title(r), "sub": f"{cap(rel(local_date(r['start_time'])))} {parse_time(r['start_time']):%H:%M} · {type_name(r['run_type'])}" + (f" · {num(r['avg_hr'], 0)} bpm" if r["avg_hr"] else "") + (f" · max {num(m['top_kmh'])} km/h" if m and m.get("top_kmh") else ""), "right": clock(r["duration_s"]), "link": f"run/{r['id']}"}
+    return {"title": run_title(r), "sub": f"{cap(rel(local_date(r['start_time'])))} {parse_time(r['start_time']):%H:%M} · {type_name(r['run_type'])}" + (f" · {num(r['avg_hr'], 0)} bpm" if r["avg_hr"] else "") + (f" · max {num(m['top_kmh'])} km/h" if m and m.get("top_kmh") else "") + (" · igazolt" if m and (m.get("proof") or {}).get("level") == "ok" else ""), "right": clock(r["duration_s"]), "link": f"run/{r['id']}"}
 
 
 def plan_text(d, templates):
@@ -416,6 +421,8 @@ def run_page(st: Store, rid: str) -> list:
     out = [card(head, stats(
         m["distance_m"] >= 10 and [f"{num(m['distance_m'] / 1000, 2)} km", "táv"], [clock(m["duration_s"]), "idő"], m["distance_m"] >= 10 and [kmh(m["distance_m"], m["duration_s"]), "szalagsebesség" if kind == "treadmill" else "átlagsebesség"] if walk else [f"{pace(m['avg_pace'])}", "átlagtempó /km"], [clock(m["moving_time_s"]), "mozgási idő"], r["avg_hr"] and [num(r["avg_hr"], 0), "átlagpulzus"], r["max_hr"] and [num(r["max_hr"], 0), "maxpulzus"],
         m.get("top_kmh") and [f"{num(m['top_kmh'])} km/h", "max. sebesség"], r["avg_cadence"] and [num(r["avg_cadence"], 0), "lépés/perc"], m["stride_m"] and [f"{num(m['stride_m'], 2)} m", "lépéshossz"], r["elevation_gain_m"] is not None and [f"{num(r['elevation_gain_m'], 0)} m", "emelkedés"], r["kcal"] and [num(r["kcal"], 0), "kcal"]), muted(r["note"]))]
+    if (pr := m.get("proof")) and pr["level"]:
+        out.append(card(f"✓ {pr['title']}", text(pr["text"]), w=12))
     ch = rep["change"]
     act = [[f"Terv átírása: {hu(ch['date'])} {type_name(ch['to_type']).lower()}", f"apply/{rid}", True]] if ch and ch["date"] >= today() else []
     out.append(card(None, report(rep, act), accent=True, w=12 if len(pts) < 2 else 5))
@@ -423,6 +430,8 @@ def run_page(st: Store, rid: str) -> list:
         known = m["distance_m"] >= 10
         out.append(card("Futópad", text(f"A szalag {kmh(m['distance_m'], m['duration_s'])} sebességével számoltam a távot." if known else "Mekkora km/órára volt állítva a futópad? Ebből és az időből kiszámolom, nagyjából mennyit futottál."), muted("Beltérben nincs GPS, ezért legnagyobb sebességet itt nem mérek."),
                         actions(["Sebesség módosítása" if known else "Sebesség megadása", f"belt/{rid}", not known]), w=12, accent=not known))
+    if pr and not pr["level"]:
+        out.append(card(None, muted(pr["text"]), w=12))
     if m.get("odd"):
         out.append(card("Ez nem futásnak tűnik", text("Olyan gyors szakasz van benne, ami futva nem jellemző, ezért nem számít a rekordok és az átlagok közé."), actions(["Kerékpár volt", f"sport/{rid}/BIKE", True]) if kind != "bike" else None, w=12, accent=True))
     if kind not in ("bike", "swim"):

@@ -219,6 +219,37 @@ private fun VoiceState() {
     }
 }
 
+/** Csak otthon szólaljon meg a köszöntés: az otthon a mostani hely. */
+@Composable
+private fun HomePart() {
+    val app = app(); val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val p by app.settings.flow.collectAsStateWithLifecycle()
+    var msg by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }; var always by remember { mutableStateOf(Place.always(ctx)) }; var pressed by remember { mutableStateOf(false) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { always = Place.always(ctx); onPauseOrDispose { } }
+    val back = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        always = Place.always(ctx) // többszöri elutasítás után a rendszer már nem kérdez: a gomb az app beállításait nyitja meg
+        if (!always && pressed) ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${ctx.packageName}")))
+        pressed = false
+    }
+    fun save() { busy = true; msg = null; scope.launch {
+        if (Place.setHome(ctx, app.settings)) { msg = "Megjegyeztem: itt vagy otthon."; if (!Place.always(ctx) && Build.VERSION.SDK_INT >= 29) back.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
+        else msg = "Most nem tudom elég pontosan, hol vagy. Próbáld újra egy perc múlva, bekapcsolt helymeghatározással."
+        busy = false
+    } }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { if (Place.precise(ctx)) save() else msg = "Pontos helyadat nélkül nem tudom, mikor vagy otthon." }
+    fun start() = if (Place.precise(ctx)) save() else ask.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+    SwitchRow("Csak otthon szólaljon meg", if (p.home.isEmpty()) "Otthon kapcsold be: a mostani helyedet jegyzi meg" else "Máshol csak értesítés jön", p.home.isNotEmpty()) { v -> if (busy) Unit else if (v) start() else { msg = null; app.settings.update { it.copy(home = "") } } }
+    if (busy) Muted("Megnézem, hol vagy…")
+    msg?.let { Text(it, color = MaterialTheme.colorScheme.tertiary) }
+    if (p.home.isNotEmpty()) {
+        if (!always) {
+            Text("Még egy engedély kell: a helyhez válaszd a „Mindig engedélyezem” lehetőséget. Enélkül reggel nem tudom, otthon vagy-e, és csak értesítést küldök.", color = MaterialTheme.colorScheme.tertiary)
+            Button({ pressed = true; back.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) }) { Text("Engedélyezem") }
+        }
+        TextButton({ start() }, enabled = !busy) { Text("Itt az új otthonom") }
+        Muted("Az otthonod helye csak ezen a telefonon van meg. Reggel egyszer nézi meg, hol vagy.")
+    }
+}
+
 /** A reggeli köszöntés beállításai. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -231,6 +262,7 @@ private fun MorningPart() {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton({ pick = "from" }) { Text("Ettől: ${clockText(p.morningFrom)}") }; OutlinedButton({ pick = "to" }) { Text("Eddig: ${clockText(p.morningTo)}") } }
         SwitchRow("Hangszórón is", "Fülhallgató nélkül is megszólal; különben csak értesítés jön", p.morningLoud) { v -> put { it.copy(morningLoud = v) } }
         if (p.morningLoud) SwitchRow("Némított telefonon is", "Az ébresztő hangerején szól, mint egy ébresztőóra", p.morningMuted) { v -> put { it.copy(morningMuted = v) } }
+        HomePart()
         OutlinedButton({ TalkService.start(ctx, null) }) { Text("Kipróbálom most") }
         Muted("Az ébredést az óra alvásadatából tudja. Ez néha késve érkezik, ezért az is ébredésnek számít, ha leállítod az ébresztőt, vagy használod a telefont. Ne zavarjanak módban és hívás közben megvárja a végét.")
     }

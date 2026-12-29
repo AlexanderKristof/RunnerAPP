@@ -51,7 +51,8 @@ object Morning {
         if (!p.morning || !p.onboarded || greeted(p, now) || minute(now) !in p.morningFrom until p.morningTo || quiet(app)) return
         if (Reminders.told(p)["woke"] != now.toLocalDate().toString() && !using(app) && !slept(app, now)) return
         app.settings.update { it.copy(told = Reminders.mark(it, "morning", now.toLocalDate().toString())) }
-        if (!loud(app, p) || !TalkService.start(app, null)) greet(app)
+        // máshol, vagy ha nem tudni, hol vagy, csak az értesítés jön
+        if (!loud(app, p) || (p.home.isNotEmpty() && Place.atHome(app, p) != true) || !TalkService.start(app, null)) greet(app)
     }
 
     /** A leállított csengő ébresztő biztos jele az ébredésnek. */

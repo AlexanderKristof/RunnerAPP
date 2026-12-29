@@ -65,6 +65,20 @@ class MorningTest {
         assertTrue(shadowOf(nm).allNotifications.any { it.extras.getString("android.title") == "Jó reggelt!" })
     }
 
+    @Test fun `csak otthon szolal meg`() = runBlocking {
+        val real = Place.find; var at: Place.Spot? = Place.Spot(47.5, 19.0, 30.0); Place.find = { at }
+        try {
+            awake(true); assertTrue(Place.setHome(app, app.settings)); assertEquals("47.5000,19.0000", app.settings.value.home)
+            fun morning(): Boolean { nm.cancelAll(); app.settings.update { it.copy(told = "") }; runBlocking { Morning.run(app, t.atTime(7, 0)) }; return greeted() }
+            fun shown() = shadowOf(nm).allNotifications.any { it.extras.getString("android.title") == "Jó reggelt!" }
+            at = Place.Spot(47.501, 19.0, 60.0); assertTrue("a szomszéd szobában is otthon", morning())
+            at = Place.Spot(47.51, 19.0, 60.0); assertFalse("egy kilométerre már nem", morning()); assertTrue(shown())
+            at = Place.Spot(47.5, 19.0, 3000.0); assertFalse("pontatlan helynél nem szól", morning()); assertTrue(shown())
+            at = null; assertFalse("ismeretlen helynél nem szól", morning()); assertTrue(shown()); assertFalse(Place.setHome(app, app.settings))
+            app.settings.update { it.copy(home = "") }; assertTrue("kikapcsolva bárhol szól", morning())
+        } finally { Place.find = real; app.settings.update { it.copy(home = "") } }
+    }
+
     @Test fun `mikor nezi meg`() {
         val p = app.settings.value; val n = t.atTime(5, 0)
         assertEquals(t.atTime(6, 0), Morning.next(n, p)); assertEquals(t.atTime(6, 5), Morning.next(t.atTime(6, 0), p)); assertEquals(t.plusDays(1).atTime(6, 0), Morning.next(t.atTime(11, 0), p))
@@ -108,6 +122,7 @@ class MorningTest {
     }
 
     @Test fun beallitasai() {
+        app.settings.update { it.copy(home = "47.5,19.0") }
         rule.setContent { Root("settings") }; fun wait(x: String) = rule.waitUntil(20000) { rule.onAllNodesWithText(x, substring = true).fetchSemanticsNodes().isNotEmpty() }
         wait("Asszisztens"); rule.onNodeWithText("Asszisztens").performClick(); wait("Reggeli köszöntés"); rule.onNodeWithText("Kipróbálom most").performScrollTo(); rule.waitForIdle(); captureScreenRoboImage("$shots/morning_settings.png")
         rule.onNodeWithText("Letöltöm most").performScrollTo(); rule.waitForIdle(); captureScreenRoboImage("$shots/morning_voice.png")
